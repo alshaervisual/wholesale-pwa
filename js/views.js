@@ -215,7 +215,7 @@ function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, on
   const q = h('input', { id: idp + '-q', placeholder: 'بحث…', type: 'search', autocomplete: 'off' }); const showOff = toggle('عرض الموقوف', { id: idp + '-off' }); const box = h('div');
   const flt = filter ? sel(filter.options, '', { id: idp + '-flt' }) : null;
   const draw = () => { const n = norm(q.value); const list = rows().filter(r => (showOff.input.checked || r.is_active !== false) && (!flt || !flt.value || filter.test(r, flt.value)) && (!n || searchKeys.some(k => norm(r[k] || '').includes(n))));
-    box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج' })); box.dataset.count = list.length; };
+    box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج', stack: true })); box.dataset.count = list.length; };
   [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); draw();
   return h('div', {}, h('div', { class: 'row' }, h('div', {}, q), flt, showOff, canEdit ? h('button', { class: 'btn fix', id: idp === 'plist' ? 'new-product' : idp + '-new', onclick: onAdd }, addLabel) : null), box);
 }

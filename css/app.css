@@ -134,3 +134,20 @@ td input.f-disc,td input.f-qty,td input.f-price{min-width:64px}
 
 .pf-actions{display:flex;flex-wrap:wrap;gap:var(--sp-8);margin-top:var(--sp-8)}
 .pf-actions .btn{flex:0 0 auto}
+
+/* بحث الصنف: أيقونة باركود داخل الحقل */
+.has-ic{position:relative}.has-ic>input{padding-inline-start:44px}
+.in-ic{position:absolute;inset-inline-start:var(--sp-12);top:50%;transform:translateY(-50%);color:var(--text-secondary);display:flex;pointer-events:none}
+.btn.fix .ic+span{margin-inline-start:var(--sp-4)}
+.nl-short{display:none}
+@media (max-width:820px){
+  .bottom .nl-full{display:none}.bottom .nl-short{display:inline}
+  .bottom .sheet .nl-full{display:inline}.bottom .sheet .nl-short{display:none}
+  .tw.stack table,.tw.stack tbody{display:block}.tw.stack thead{display:none}
+  .tw.stack tr{display:block;border:1px solid var(--border-default);border-radius:var(--r-md);padding:var(--sp-8) var(--sp-12);margin-bottom:var(--sp-8);background:var(--bg-surface)}
+  .tw.stack td{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-12);border:0;padding:6px 0;text-align:start}
+  .tw.stack td::before{content:attr(data-label);color:var(--text-secondary);font-size:13px;flex:0 0 auto}
+  .tw.stack td:first-child{font-weight:500;font-size:16px}.tw.stack td:first-child::before{display:none}
+  .tw.stack td[data-label=""]::before{display:none}
+  .tw.stack td[data-label=""]{justify-content:flex-start;padding-top:var(--sp-8)}
+}

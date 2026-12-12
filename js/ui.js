@@ -34,15 +34,15 @@ export function productPicker(onPick, { placeholder = 'ابحث بالاسم أ�
   inp.addEventListener('input', show);   // فوري: لا نافذة تُظهر اقتراحات «الأخيرة» القديمة أثناء الكتابة
   inp.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const m = byBarcode(inp.value);
     if (m) return pick(m.product, m.unit); const r = searchProducts(inp.value); if (r.length === 1) pick(r[0]); else if (inp.value.trim()) { if (onNew) onNew(inp.value.trim()); else toast('لا يوجد صنف بهذا الباركود', 'error'); } });
-  const cam = cameraSupported() ? h('button', { type: 'button', class: 'btn sec fix', title: 'مسح بالكاميرا', 'aria-label': 'مسح باركود بالكاميرا', onclick: () => scanWithCamera(code => { const m = byBarcode(code); if (m) pick(m.product, m.unit); else toast('باركود غير مسجّل: ' + code, 'error'); }) }, iconEl('barcode')) : null;
-  const wrap = h('div', { class: 'rel' }, inp, box);
+  const cam = cameraSupported() ? h('button', { type: 'button', class: 'btn sec fix', title: 'مسح بالكاميرا', 'aria-label': 'مسح باركود بالكاميرا', onclick: () => scanWithCamera(code => { const m = byBarcode(code); if (m) pick(m.product, m.unit); else toast('باركود غير مسجّل: ' + code, 'error'); }) }, iconEl('scan-barcode'), h('span', { class: 'sr-or-sm' }, 'مسح')) : null;
+  const wrap = h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl('scan-barcode')), inp, box);
   // إغلاق قائمة الاقتراحات عند النقر خارجها أو الهروب (لا تبقى فوق الأزرار)
   const away = e => { if (!wrap.isConnected) return document.removeEventListener('click', away); if (!wrap.contains(e.target)) box.hidden = true; };
   document.addEventListener('click', away); inp.addEventListener('keydown', e => { if (e.key === 'Escape') box.hidden = true; });
-  return h('div', { class: 'row' }, wrap, cam);
+  return h('div', {}, h('div', { class: 'row' }, wrap, cam), h('div', { class: 'u-hint', style: 'margin-top:4px' }, 'اختر الصنف من القائمة أو امسح باركوده — يُضاف كسطر جديد ويبقى الحقل جاهزاً للصنف التالي.'));
 }
-export function dataTable(cols, rows, { empty = 'لا توجد بيانات' } = {}) {
+export function dataTable(cols, rows, { empty = 'لا توجد بيانات', stack = false } = {}) {
   if (!rows.length) return h('p', { class: 'muted' }, empty);
-  return h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(c => h('th', {}, c[0])))), h('tbody', {}, rows.map(r => h('tr', {}, cols.map(c => { const v = c[1](r); return h('td', { class: c[2] || '' }, v instanceof Node ? v : (v ?? '')); }))))));
+  return h('div', { class: 'tw' + (stack ? ' stack' : '') }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(c => h('th', {}, c[0])))), h('tbody', {}, rows.map(r => h('tr', {}, cols.map(c => { const v = c[1](r); return h('td', { class: c[2] || '', dataset: { label: c[0] } }, v instanceof Node ? v : (v ?? '')); }))))));
 }
 export const kpi = (label, value, cls = '') => h('div', { class: 'kpi ' + cls }, h('b', { class: 'num' }, value), h('span', {}, label));

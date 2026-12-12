@@ -1,6 +1,6 @@
 // خدمة العامل: تخزين الواجهة للعمل دون اتصال. لا نخزّن أبداً /rest أو /auth (بيانات حيّة/حساسة).
-const V = 'v3-assets';
-const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/api.js', 'js/idb.js', 'js/sync.js', 'js/util.js', 'js/data.js', 'js/ui.js', 'js/docs.js', 'js/views.js', 'js/importer.js', 'js/scanner.js', 'js/export.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const V = 'v8-assets';
+const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'css/tokens.css', 'css/app.css', 'fonts/Tajawal-Regular.ttf', 'fonts/Tajawal-Medium.ttf', 'fonts/Tajawal-Bold.ttf', 'js/app.js', 'js/api.js', 'js/idb.js', 'js/sync.js', 'js/util.js', 'js/data.js', 'js/ui.js', 'js/docs.js', 'js/views.js', 'js/importer.js', 'js/icons.js', 'js/fields.js', 'js/scanner.js', 'js/export.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

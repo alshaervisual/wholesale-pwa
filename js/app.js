@@ -67,7 +67,8 @@ function renderSetup() {
 let current = 'dashboard';
 function renderShell() {
   const items = NAV.filter(n => !n[3] || can(ctx.perms, n[3]) || (n[0] === 'reports' && can(ctx.perms, 'reports.view_cost')));
-  const link = (n, cls = '') => h('a', { href: '#/' + n[0], dataset: { nav: n[0] }, class: cls }, icon(NAVICON[n[2]]), h('span', {}, n[1]));
+  const SHORT = { items: 'الأصناف', inventory: 'المخزون', finance: 'المال' };
+  const link = (n, cls = '') => h('a', { href: '#/' + n[0], dataset: { nav: n[0] }, class: cls, 'aria-label': n[1] }, icon(NAVICON[n[2]]), h('span', { class: 'nl-full' }, n[1]), h('span', { class: 'nl-short' }, SHORT[n[0]] || n[1]));
   const bar = h('div', { class: 'bar', id: 'statusbar' });
   const main = h('main', { class: 'main', id: 'main' });
   $('#app').replaceChildren(h('div', {}, bar, h('div', { class: 'shell' }, h('nav', { class: 'side' }, h('h1', {}, h('i'), ctx.businesses[0]?.name || 'محل الجملة'), items.map(n => link(n))), main), bottomNav(items, link)));
