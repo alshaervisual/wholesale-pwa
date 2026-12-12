@@ -1,0 +1,33 @@
+// وصول للكتالوج المحلي (IndexedDB) + بحث + باركود
+import * as D from './idb.js';
+import { norm } from './util.js';
+export let cat = { products: [], units: [], barcodes: [], parties: [], warehouses: [], cash: [], expcats: [], stock: {} };
+export async function loadCatalog() {
+  const [p, u, b, pa, w, c, e, s, pc] = await Promise.all(['products', 'product_units', 'product_barcodes', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock', 'product_categories'].map(D.all));
+  cat = { products: p.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), units: u, barcodes: b, parties: pa.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), warehouses: w.filter(x => x.is_active !== false), cash: c.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), expcats: e, stock: {} };
+  cat.categories = [...pc].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.catById = Object.fromEntries(pc.map(x => [x.id, x]));
+  for (const r of s) cat.stock[r.k] = Number(r.qty_base);
+  cat.allProducts = [...p].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.allParties = [...pa].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.allCash = [...c].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  cat.byId = Object.fromEntries(p.map(x => [x.id, x])); cat.unitsOf = {};
+  for (const x of u.filter(x => x.is_active !== false)) (cat.unitsOf[x.product_id] ||= []).push(x);
+  for (const k in cat.unitsOf) cat.unitsOf[k].sort((a, b) => a.level_no - b.level_no);
+  cat.unitById = Object.fromEntries(u.map(x => [x.id, x]));
+  return cat;
+}
+export const stockOf = (pid, wh) => Number(cat.stock[pid + '|' + wh] || 0);
+export async function adjustStock(pid, wh, delta) {   // تقدير محلي فقط حتى السحب القادم (الخادم هو المرجع)
+  const k = pid + '|' + wh; const cur = cat.stock[k] || 0; cat.stock[k] = cur + delta; await D.put('stock', { k, product_id: pid, warehouse_id: wh, qty_base: cat.stock[k] });
+}
+export function searchProducts(q, limit = 30) {
+  const n = norm(q); if (!n) return cat.products.slice(0, limit);
+  const bc = cat.barcodes.filter(b => b.barcode.includes(q.trim())).map(b => b.product_id);
+  return cat.products.filter(p => norm(p.name).includes(n) || norm(p.sku || '').includes(n) || bc.includes(p.id)).slice(0, limit);
+}
+// مطابقة باركود تامة: ترجع الصنف والوحدة المرتبطة بالباركود
+export function byBarcode(code) {
+  const c = String(code).trim(); const b = cat.barcodes.find(x => x.barcode === c); if (!b) return null;
+  return { product: cat.byId[b.product_id], unit: cat.unitById[b.product_unit_id] };
+}
+export const partyName = id => cat.parties.find(p => p.id === id)?.name || '';
+export const baseUnit = pid => (cat.unitsOf[pid] || []).find(u => u.is_base) || (cat.unitsOf[pid] || [])[0];
+export const can = (perms, p) => (perms || []).includes(p);
