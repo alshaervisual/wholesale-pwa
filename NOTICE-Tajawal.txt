@@ -1,7 +1,0 @@
-Tajawal — (c) 2017 by Boutros International. All rights reserved.
-Designers: Boutros Fonts, Mourad Boutros, Soulaf Khalifeh.
-License: SIL Open Font License, Version 1.1 — http://scripts.sil.org/OFL (also https://openfontlicense.org).
-Upstream: Google Fonts (github.com/googlefonts/tajawal). The files here are the unmodified Regular/Medium/Bold weights.
-OFL terms in brief: may be used, embedded, redistributed and bundled with software (including commercial); may not be sold on its own;
-each redistributed copy must carry this notice and the license; modified versions may not reuse the Reserved Font Name.
-TODO(owner): add the verbatim OFL.txt from the upstream repository next to this file (the text was not copied here from memory).
