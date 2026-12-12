@@ -1,3 +1,4 @@
+import { iconEl } from './icons.js';
 // أدوات عامة: DOM، تنسيق، معرّفات، رسائل الأخطاء بالعربية
 export const $ = (s, r = document) => r.querySelector(s);
 export function h(tag, attrs, ...kids) {
@@ -24,10 +25,10 @@ export const num = v => { const n = parseFloat(String(v ?? '').replace(/[٠-٩]/
 export const fmt = (v, d = 2) => { const n = Number(v); if (!Number.isFinite(n)) return '—'; return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: d }); };
 export const money = v => fmt(v, 2);
 export function toast(msg, kind = 'info') {
-  const t = h('div', { class: 'toast ' + kind }, msg); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'error' ? 7000 : 3500);
+  const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' }, iconEl({ ok: 'circle-check', error: 'circle-x', warn: 'triangle-alert' }[kind] || 'info'), h('span', {}, msg)); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'error' ? 7000 : 3500);
 }
 export const ERR = {
-  INSUFFICIENT_STOCK: 'المخزون غير كافٍ لهذا الصنف', INSUFFICIENT_BATCH: 'كمية الدفعة غير كافية', BATCH_OVER_ISSUE: 'الكمية المطلوبة أكبر من رصيد الدفعة',
+  INSUFFICIENT_STOCK: 'المخزون غير كافٍ لهذا الصنف', BACKDATE_CONFLICT: 'لا يمكن ترحيل البيع بهذا التاريخ: يجعل فاتورة أحدث غير قابلة للتغطية من المخزون زمنياً (وحدات الدفعة الأقدم بيعت لاحقاً)', BACKDATE_BLOCKED: 'لا يمكن إعادة احتساب فاتورة أحدث لأنها تمس دفعة لها تسوية مواصلات', BACKDATE_PERMISSION_REQUIRED: 'هذا البيع بتاريخ سابق يستلزم إعادة احتساب تكلفة فواتير أحدث، ويحتاج صلاحية «بيع بتاريخ سابق» (المالك/المدير)', BACKDATE_PLAN_MISMATCH: 'تعذّر إعادة احتساب التكلفة الزمنية؛ لم يُحفظ شيء، أعد المحاولة', INSUFFICIENT_BATCH: 'كمية الدفعة غير كافية', BATCH_OVER_ISSUE: 'الكمية المطلوبة أكبر من رصيد الدفعة',
   BATCH_QTY_MISMATCH: 'مجموع كميات الدفعات لا يساوي كمية البند', OVERRIDE_REASON_REQUIRED: 'سبب اختيار الدفعة يدوياً مطلوب', OVER_ALLOCATION: 'المبلغ أكبر من المتبقي على الفاتورة',
   ALLOCATION_EXCEEDS_PAYMENT: 'مجموع التوزيع أكبر من الدفعة', RETURN_EXCEEDS_SOLD: 'كمية المرتجع أكبر من المباع', RETURN_EXCEEDS_PURCHASED: 'كمية المرتجع أكبر من المشتراة',
   WALKIN_MUST_BE_PAID: 'البيع بلا زبون يجب أن يُدفع كاملاً', INVALID_UNIT: 'وحدة غير صحيحة للصنف', INVALID_QTY: 'كمية غير صحيحة', INVALID_PRICE: 'سعر غير صحيح',

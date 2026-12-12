@@ -92,9 +92,9 @@ export async function pull() {
   const p = await rpc('sync_pull', { p_business: S.business });
   const unsent = (await D.all('outbox')).filter(o => o.status === 'pending' || o.status === 'sending');
   const pendingIds = new Set(unsent.filter(o => o.type === 'upsert').map(o => o.payload.row?.id));
-  for (const t of ['products', 'product_units', 'product_barcodes', 'parties', 'warehouses', 'cash_accounts', 'expense_categories']) {
+  for (const t of ['products', 'product_units', 'product_barcodes', 'product_categories', 'parties', 'warehouses', 'cash_accounts', 'expense_categories']) {
     const cur = await D.all(t); const keep = cur.filter(x => pendingIds.has(x.id));
-    await D.replaceAll(t, [...p[t].filter(x => !pendingIds.has(x.id)), ...keep]);
+    await D.replaceAll(t, [...(p[t] || []).filter(x => !pendingIds.has(x.id)), ...keep]);
   }
   await D.replaceAll('stock', p.stock.map(s => ({ k: s.product_id + '|' + s.warehouse_id, ...s })));
   await D.kvSet('permissions', p.permissions); await D.kvSet('last_pull', p.server_time);

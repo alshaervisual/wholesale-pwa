@@ -3,9 +3,11 @@ import * as D from './idb.js';
 import { norm } from './util.js';
 export let cat = { products: [], units: [], barcodes: [], parties: [], warehouses: [], cash: [], expcats: [], stock: {} };
 export async function loadCatalog() {
-  const [p, u, b, pa, w, c, e, s] = await Promise.all(['products', 'product_units', 'product_barcodes', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock'].map(D.all));
+  const [p, u, b, pa, w, c, e, s, pc] = await Promise.all(['products', 'product_units', 'product_barcodes', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock', 'product_categories'].map(D.all));
   cat = { products: p.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), units: u, barcodes: b, parties: pa.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), warehouses: w.filter(x => x.is_active !== false), cash: c.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), expcats: e, stock: {} };
+  cat.categories = [...pc].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.catById = Object.fromEntries(pc.map(x => [x.id, x]));
   for (const r of s) cat.stock[r.k] = Number(r.qty_base);
+  cat.allProducts = [...p].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.allParties = [...pa].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.allCash = [...c].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   cat.byId = Object.fromEntries(p.map(x => [x.id, x])); cat.unitsOf = {};
   for (const x of u.filter(x => x.is_active !== false)) (cat.unitsOf[x.product_id] ||= []).push(x);
   for (const k in cat.unitsOf) cat.unitsOf[k].sort((a, b) => a.level_no - b.level_no);

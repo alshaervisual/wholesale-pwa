@@ -1,44 +1,89 @@
 import { h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
-import { cat, baseUnit, stockOf, adjustStock, partyName, can } from './data.js';
-import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi } from './ui.js';
+import { cat, baseUnit, stockOf, adjustStock, partyName, can, loadCatalog } from './data.js';
+import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent } from './ui.js';
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
+import { dateField, notesField, hint, effect, toggle, smartSelect, numInput } from './fields.js';
+import { iconEl } from './icons.js';
 import * as SY from './sync.js';
 import * as D from './idb.js';
-import { rpc } from './api.js';
+import { rpc, select as dbSelect, getSession } from './api.js';
 import { toXlsx, toCsv, download, printPage } from './export.js';
 import { importCard } from './importer.js';
 
 const B = () => SY.state.business;
 const rerender = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+// يعيد الرسم بعد المزامنة فقط إن بقي المستخدم في الشاشة نفسها (لا نمسح ما يكتبه في شاشة أخرى)
+const flushThenRerender = async () => { const h0 = location.hash; await SY.flush(); if (location.hash === h0) rerender(); };
 const whOpts = () => cat.warehouses.map(w => [w.id, w.name]);
 const partyOpts = (types, blank) => [...(blank ? [['', blank]] : []), ...cat.parties.filter(p => types.includes(p.party_type)).map(p => [p.id, p.name])];
 const defaultWh = () => (cat.warehouses.find(w => w.is_default) || cat.warehouses[0])?.id;
-const dateInput = (v = today(), id = 'doc-date') => h('input', { type: 'date', id, value: v });
+const dateInput = (v = today(), id = 'doc-date') => dateField(v, id);
 
+
+// اختيار طرف (زبون/مورد) ببحث واقتراحات (الأحدث استعمالاً أولاً) + إضافة جديد + تعديل المختار دون مغادرة الفاتورة
+const PARTY_TYPES = { customer: 'زبون', supplier: 'مورد', both: 'زبون ومورد' };
+function partyField({ types, blank, id, canEdit, placeholder, onPick }) {
+  const defType = types[0];
+  const items = () => { const rec = recentIds('recent:party'); return cat.parties.filter(p => types.includes(p.party_type)).map(p => ({ id: p.id, label: p.name, sub: p.phone || '', r: rec.indexOf(p.id) })).sort((a, b) => (a.r < 0 ? 999 : a.r) - (b.r < 0 ? 999 : b.r)); };
+  const edit = h('button', { type: 'button', class: 'btn sm sec', id: id + '-edit', hidden: true, onclick: () => entityForm('parties', 'تعديل جهة', PARTY_FORM(types), cat.parties.find(p => p.id === ss.value()), r => ss.set(r.id), { existing: () => cat.allParties }) }, 'تعديل');
+  const ss = smartSelect({ id, items, placeholder, blank, onPick: x => { edit.hidden = !x || !canEdit; onPick?.(x); } });
+  const add = canEdit ? h('button', { type: 'button', class: 'btn sm sec', id: id + '-new', onclick: () => entityForm('parties', 'جهة جديدة', PARTY_FORM(types), { party_type: defType }, r => ss.set(r.id), { existing: () => cat.allParties }) }, '+ جديد') : null;
+  return { ...ss, el: h('div', {}, ss.el, h('div', { class: 'pf-actions' }, add, edit)), remember: () => ss.value() && bumpRecent(ss.value(), 'recent:party') };
+}
+let _cash = null, _cashAt = 0;
+async function cashBalance(id) {   // رصيد الصندوق الحالي (يحتاج اتصالاً وصلاحية reports.view؛ يُتجاهل بصمت)
+  try { if (!_cash || Date.now() - _cashAt > 30000) { _cash = await rpc('report_cash_movement', { p_business: B(), p_from: '2000-01-01', p_to: '2999-12-31' }); _cashAt = Date.now(); } const r = _cash.find(x => x.cash_account_id === id); return r ? Number(r.closing) : null; } catch { return null; }
+}
+// تلميح الرصيد المتاح تحت الصندوق + تحذير فوري إن كان المبلغ أكبر من الرصيد (الخادم يمنع الرصيد السالب)
+function cashGuard(cashSel, amtInput, outflow = () => true) {
+  const el = hint(); let bal = null;
+  const upd = () => { if (bal == null) return el.set(''); const over = outflow() && num(amtInput.value) > bal + 1e-9; el.set('الرصيد المتاح: ' + money(bal) + (over ? ' — المبلغ أكبر من الرصيد وسيرفضه النظام (لا رصيد سالب)' : ''), over ? 'err' : ''); };
+  const load = async () => { bal = await cashBalance(cashSel.value); upd(); };
+  cashSel.addEventListener('change', load); amtInput.addEventListener('input', upd); load(); el.update = upd; return el;
+}
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const PRESETS = [['اليوم', () => [today(), today()]], ['هذا الأسبوع', () => { const d = new Date(), s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return [iso(s), today()]; }], ['هذا الشهر', () => [monthStart(), today()]],
+  ['الشهر الماضي', () => { const d = new Date(); return [iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)), iso(new Date(d.getFullYear(), d.getMonth(), 0))]; }], ['هذه السنة', () => [today().slice(0, 4) + '-01-01', today()]]];
+let _debts = null, _debtsAt = 0;
+async function partyBalance(id) {   // رصيد الطرف (يحتاج اتصالاً وصلاحية reports.view؛ يُتجاهل بصمت إن تعذّر)
+  if (!id) return null;
+  try { if (!_debts || Date.now() - _debtsAt > 60000) { _debts = await rpc('report_debts', { p_business: B() }); _debtsAt = Date.now(); } const r = _debts.find(x => x.party_id === id); return r ? Number(r.balance) : 0; } catch { return null; }
+}
+function balanceText(kind, b) { if (b == null) return ''; if (Math.abs(b) < 0.005) return 'الرصيد الحالي: صفر'; const owes = kind === 'customer' ? b > 0 : b < 0; return (kind === 'customer' ? (owes ? 'عليه لنا: ' : 'له عندنا: ') : (owes ? 'علينا له: ' : 'له علينا دفعة زائدة: ')) + money(Math.abs(b)); }
+function summaryEffect(kind, total, paid, hasParty) {
+  const rest = Math.max(total - paid, 0); const over = paid - total;
+  if (total <= 0) return 'أضف بنوداً لترى أثر العملية على المخزون والرصيد.';
+  const inv = kind === 'sale' ? 'سينقص المخزون' : 'سيزيد المخزون';
+  const bal = kind === 'sale' ? 'ويزيد رصيد الزبون' : 'ويزيد رصيد المورد (علينا)';
+  return `${inv}. المدفوع ${money(Math.min(paid, total))} من ${money(total)}` + (rest > 0.005 ? ` — المتبقي ${money(rest)} ${hasParty ? bal : '(غير مسموح لزبون نقدي)'}.` : '.') + (over > 0.005 ? ` تنبيه: المدفوع يزيد ${money(over)} عن الإجمالي.` : '');
+}
 async function submitDoc(type, payload, label, okMsg, btn) {
   if (btn) btn.disabled = true;
-  try { const op = await SY.submit(type, payload, label); await afterSubmit(op, okMsg); return op; } finally { if (btn) btn.disabled = false; }
+  try { const op = await SY.submit(type, payload, label); _cash = null; await afterSubmit(op, okMsg); return op; } finally { if (btn) btn.disabled = false; }
 }
 function guardOnline(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { toast(e.offline ? 'هذه الشاشة تحتاج اتصالاً بالإنترنت' : errText(e), 'error'); } }; }
 
 // ---------------- المبيعات ----------------
 async function sales(ctx) {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
-  const date = dateInput(); const cust = sel(partyOpts(['customer', 'both'], 'زبون نقدي (بدون اسم)'), '', { id: 'customer' });
-  const ed = lineEditor({ kind: 'sale', whGetter: () => wh.value, canOverride: can(ctx.perms, 'inventory.batch_override'), dateGetter: () => date.value });
+  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const cust = partyField({ types: ['customer', 'both'], blank: 'زبون نقدي (بدون اسم)', id: 'customer', canEdit: canCat, placeholder: 'زبون نقدي — اكتب للبحث أو اختر', onPick: () => { custHint.set(''); refresh(); partyBalance(cust.value()).then(b => custHint.set(balanceText('customer', b), b > 0 ? 'warn' : '')); } });
+  const ed = lineEditor({ kind: 'sale', whGetter: () => wh.value, canOverride: can(ctx.perms, 'inventory.batch_override'), dateGetter: () => date.value, partyGetter: () => cust.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null });
+  const custHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
+  const dHint = hint(); const chkDate = () => dHint.set(date.value && date.value < today() ? 'فاتورة بتاريخ سابق: التكلفة تُحتسب من الدفعات المتاحة حتى ذلك التاريخ، وقد تُعاد تكلفة فواتير أحدث وفق FIFO الزمني (يتطلب صلاحية «بيع بتاريخ سابق» عند الحاجة).' : '', 'warn'); date.addEventListener('change', chkDate); date.addEventListener('input', chkDate);
   const pay = paymentRows(() => ed.total());
-  const notes = h('input', { id: 'notes', placeholder: 'ملاحظات' });
+  const notes = notesField('notes', 'ملاحظات (اختياري)');
+  const refresh = () => { effT.textContent = summaryEffect('sale', ed.total(), pay.total(), !!cust.value()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
   const save = h('button', { class: 'btn', id: 'save-sale', onclick: async () => {
     const items = ed.payload(); if (!items.length) return toast('أضف صنفاً واحداً على الأقل', 'error');
-    const payments = pay.payload(); if (!cust.value && pay.total() + 1e-9 < ed.total()) return toast('البيع لزبون نقدي يجب أن يُدفع كاملاً', 'error');
-    const payload = { date: date.value, warehouse_id: wh.value, customer_id: cust.value || null, items, payments, notes: notes.value };
+    const payments = pay.payload(); if (!cust.value() && pay.total() + 1e-9 < ed.total()) return toast('البيع لزبون نقدي يجب أن يُدفع كاملاً', 'error');
+    const payload = { date: date.value, warehouse_id: wh.value, customer_id: cust.value() || null, items, payments, notes: notes.value };
     const op = await submitDoc('sale', payload, 'بيع ' + money(ed.total()), 'تم حفظ فاتورة البيع', save);
-    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, -i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.lines.length = 0; ed.redraw(); pay.reset(); notes.value = ''; if (op.status === 'processed' && op.result?.id) showInvoice(op.result.id, 'sale'); }
+    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, -i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); cust.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); notes.value = ''; _debts = null; refresh(); if (op.status === 'processed' && op.result?.reallocated?.length) toast('أُعيد احتساب تكلفة ' + op.result.reallocated.length + ' فاتورة أحدث وفق FIFO الزمني (فرق التكلفة: ' + money(op.result.reallocated.reduce((s, x) => s + Number(x.delta), 0)) + ')', 'warn'); if (op.status === 'processed' && op.result?.id) showInvoice(op.result.id, 'sale'); }
   } }, 'حفظ الفاتورة');
   const recent = h('div', {}); loadDocs(recent, 'sale');
-  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, field('الزبون', cust), field('المستودع', wh), field('التاريخ', date)), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), h('h4', {}, 'الدفعات المستلمة (اختياري للزبون المعروف)'), pay.el, field('ملاحظات', notes), h('div', { style: 'margin-top:10px' }, save)),
-    h('div', { class: 'card' }, h('h3', {}, 'آخر الفواتير'), recent));
+  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'customer-q' }, 'الزبون'), cust.el, custHint), field('المستودع', wh), field('التاريخ', date), dHint), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
+    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', {}, 'الدفعات المستلمة (اختياري للزبون المعروف)'), pay.el, field('ملاحظات', notes), h('div', { style: 'margin-top:10px' }, save)),
+    h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر الفواتير'), recent));
 }
 async function loadDocs(box, kind) {
   try { const rows = await rpc('list_documents', { p_business: B(), p_kind: kind, p_from: '2000-01-01', p_to: '2999-12-31', p_limit: 15 });
@@ -46,7 +91,7 @@ async function loadDocs(box, kind) {
   } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'القوائم تحتاج اتصالاً' : errText(e))); }
 }
 const showInvoice = guardOnline(async (id, kind) => {
-  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id });
+  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id }); const { ctx: appCtx } = await import('./app.js'); const canReverse = can(appCtx.perms, 'documents.reverse');
   const m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
     dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
     h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), ' — المتبقي: ' + money(inv.outstanding)),
@@ -56,24 +101,33 @@ const showInvoice = guardOnline(async (id, kind) => {
         const its = [...m.el.querySelectorAll('.ret-qty')].filter(i => num(i.value) > 0).map(i => ({ [kind === 'sale' ? 'sales_invoice_item_id' : 'purchase_invoice_item_id']: i.dataset.line, qty: num(i.value) }));
         if (!its.length) return toast('اكتب كمية المرتجع', 'error'); if (!(await confirmBox('تأكيد المرتجع؟ لا يمكن حذفه لاحقاً.'))) return;
         const op = await submitDoc(kind === 'sale' ? 'sales_return' : 'purchase_return', { [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, date: today(), items: its }, 'مرتجع', 'تم تسجيل المرتجع', ev.target); if (op.status === 'processed') m.close(); } }, 'اعتماد المرتجع')),
+    kind === 'sale' && canReverse ? h('details', { class: 'noprint' }, h('summary', { id: 'reverse-toggle' }, 'عكس الفاتورة بالكامل'),
+      h('p', { class: 'muted' }, 'يُسجَّل مرتجع كامل لكل ما لم يُرجَع بعد، فتعود الكميات لدفعاتها بتكلفتها الأصلية ويُخفَّض رصيد الزبون. السبب إلزامي ويُحفظ في سجل التدقيق.'),
+      field('سبب العكس', h('input', { id: 'reverse-reason', placeholder: 'ثلاثة أحرف على الأقل' })),
+      h('button', { class: 'btn bad', id: 'save-reverse', onclick: async ev => {
+        const reason = m.el.querySelector('#reverse-reason').value.trim(); if (reason.length < 3) return toast('اكتب سبب العكس', 'error');
+        if (!(await confirmBox('عكس الفاتورة ' + inv.doc_no + ' بالكامل؟ لا يمكن التراجع.'))) return;
+        const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') m.close(); } }, 'عكس الفاتورة')) : '',
     h('div', { class: 'row noprint' }, h('button', { class: 'btn', onclick: printPage }, 'طباعة / PDF'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إغلاق'))));
 });
 
 // ---------------- المشتريات ----------------
 async function purchases(ctx) {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
-  const date = dateInput(); const sup = sel(partyOpts(['supplier', 'both']), '', { id: 'supplier' }); const invno = h('input', { id: 'invno', placeholder: 'رقم فاتورة المورد (اختياري)' });
-  const ed = lineEditor({ kind: 'purchase', whGetter: () => wh.value, dateGetter: () => date.value }); const pay = paymentRows(() => ed.total());
+  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const sup = partyField({ types: ['supplier', 'both'], id: 'supplier', canEdit: canCat, placeholder: 'اكتب للبحث عن المورد', onPick: () => { supHint.set(''); partyBalance(sup.value()).then(b => supHint.set(balanceText('supplier', b))); } }); const invno = h('input', { id: 'invno', placeholder: 'رقم فاتورة المورد (اختياري)' });
+  const ed = lineEditor({ kind: 'purchase', whGetter: () => wh.value, dateGetter: () => date.value, partyGetter: () => sup.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null }); const pay = paymentRows(() => ed.total());
+  const supHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
+  const refresh = () => { effT.textContent = summaryEffect('purchase', ed.total(), pay.total(), true); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
   const save = h('button', { class: 'btn', id: 'save-purchase', onclick: async () => {
-    const items = ed.payload(); if (!items.length) return toast('أضف صنفاً', 'error'); if (!sup.value) return toast('اختر المورد', 'error');
+    const items = ed.payload(); if (!items.length) return toast('أضف صنفاً', 'error'); if (!sup.value()) return toast('اختر المورد', 'error');
     if (items.some(i => i.price <= 0)) return toast('اكتب سعر الشراء لكل بند', 'error');
-    const op = await submitDoc('purchase', { date: date.value, warehouse_id: wh.value, supplier_id: sup.value, invoice_no: invno.value, items, payments: pay.payload() }, 'شراء ' + money(ed.total()), 'تم حفظ فاتورة الشراء', save);
-    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.lines.length = 0; ed.redraw(); pay.reset(); invno.value = ''; }
+    const op = await submitDoc('purchase', { date: date.value, warehouse_id: wh.value, supplier_id: sup.value(), invoice_no: invno.value, items, payments: pay.payload() }, 'شراء ' + money(ed.total()), 'تم حفظ فاتورة الشراء', save);
+    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); sup.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); invno.value = ''; _debts = null; refresh(); }
   } }, 'حفظ فاتورة الشراء');
   const recent = h('div', {}); loadDocs(recent, 'purchase');
-  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, field('المورد', sup), field('المستودع', wh), field('التاريخ', date), field('رقم فاتورة المورد', invno)), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), h('h4', {}, 'دفعات مدفوعة للمورد الآن (اختياري)'), pay.el, h('div', { style: 'margin-top:10px' }, save)),
-    h('div', { class: 'card' }, h('h3', {}, 'آخر فواتير الشراء'), recent));
+  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'supplier-q' }, 'المورد'), sup.el, supHint), field('المستودع', wh), field('التاريخ', date), field('رقم فاتورة المورد', invno)), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
+    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', {}, 'دفعات مدفوعة للمورد الآن (اختياري)'), pay.el, h('div', { style: 'margin-top:10px' }, save)),
+    h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر فواتير الشراء'), recent));
 }
 
 // ---------------- الأصناف والجهات ----------------
@@ -87,62 +141,102 @@ async function items(ctx) {
   });
 }
 function productsTab(canEdit) {
-  const q = h('input', { id: 'plist-q', placeholder: 'بحث في الأصناف' }); const box = h('div');
-  const draw = () => { const n = norm(q.value); const rows = cat.products.filter(p => !n || norm(p.name).includes(n) || norm(p.sku || '').includes(n) || cat.barcodes.some(b => b.product_id === p.id && b.barcode.includes(q.value.trim())));
-    box.replaceChildren(dataTable([['الصنف', r => r.name], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['', r => canEdit ? h('button', { class: 'btn sm sec', onclick: () => productForm(r) }, 'تعديل') : null]], rows)); };
-  q.addEventListener('input', draw); draw();
-  return h('div', {}, h('div', { class: 'row' }, q, canEdit ? h('button', { class: 'btn fix', id: 'new-product', onclick: () => productForm() }, '+ صنف جديد') : null), box);
+  return manageList({ idp: 'plist', rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { base_updated_at: r.updated_at }),
+    cols: [['الصنف', r => h('div', {}, r.name, r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => r.is_active === false ? badge('موقوف', 'pending') : badge('فعّال', 'processed')]] });
 }
-function productForm(p) {
-  const isNew = !p; p = p || { id: uuid(), name: '', sku: '', reorder_level_base: 0, allow_fractional: true };
+function productForm(p, onSaved, presetName = '') {
+  const isNew = !p; p = p || { id: uuid(), name: presetName, sku: '', reorder_level_base: 0, allow_fractional: true };
   const units = (cat.unitsOf[p.id] || []).map(u => ({ ...u, barcodes: cat.barcodes.filter(b => b.product_unit_id === u.id).map(b => b.barcode) }));
   if (!units.length) units.push({ id: uuid(), unit_name: '', conversion_to_base: 1, is_base: true, default_sale_price: '', level_no: 1, barcodes: [] , _new: true});
-  const name = h('input', { id: 'p-name', value: p.name, required: true }), sku = h('input', { id: 'p-sku', value: p.sku || '' }), rl = h('input', { id: 'p-reorder', type: 'number', step: 'any', value: p.reorder_level_base || 0 });
-  const frac = h('input', { type: 'checkbox', id: 'p-frac', checked: p.allow_fractional !== false });
-  const ubox = h('div'); const draw = () => ubox.replaceChildren(...units.map((u, i) => h('div', { class: 'row card', dataset: { unit: i } }, field(u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر', h('input', { class: 'u-name', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; } })),
-    field('تساوي كم وحدة أساسية', h('input', { class: 'u-conv num', type: 'number', min: '0', step: 'any', value: u.conversion_to_base, disabled: u.is_base, oninput: e => { u.conversion_to_base = e.target.value; } })),
-    field('سعر البيع', h('input', { class: 'u-price num', type: 'number', min: '0', step: 'any', value: u.default_sale_price ?? '', oninput: e => { u.default_sale_price = e.target.value; } })),
+  const name = h('input', { id: 'p-name', value: p.name, required: true, autocomplete: 'off' }), sku = h('input', { id: 'p-sku', value: p.sku || '', autocomplete: 'off' }), rl = numInput({ kind: 'qty', value: p.reorder_level_base || 0, attrs: { id: 'p-reorder' } });
+  const frac = toggle('يقبل كسوراً في الوحدة الأساسية (مثل 0.5 كيلو)', { id: 'p-frac', checked: p.allow_fractional !== false }); const catSel = sel([['', '— بلا تصنيف —'], ...cat.categories.map(c => [c.id, c.name])], p.category_id || '', { id: 'p-cat' }); const brand = h('input', { id: 'p-brand', value: p.brand || '', autocomplete: 'off', placeholder: 'اختياري' }); const pnotes = notesField('p-notes', 'ملاحظات عن الصنف (اختياري)'); pnotes.value = p.notes || ''; const active = toggle('فعّال (يظهر في الفواتير والبحث)', { id: 'p-active', checked: p.is_active !== false }); const nameHint = hint();
+  name.addEventListener('input', () => { const n = norm(name.value); const x = n.length >= 2 && cat.allProducts.find(y => y.id !== p.id && norm(y.name) === n); nameHint.set(x ? 'يوجد صنف بنفس الاسم' + (x.is_active === false ? ' (موقوف: فعّله بدل إنشاء جديد)' : '') : '', x ? 'warn' : ''); });
+  const ubox = h('div'); const baseU = () => units.find(x => x.is_base); const priceHint = u => { const bu = baseU(); if (!u || u.is_base || !bu || !(num(u.conversion_to_base) > 0) || !(num(u.default_sale_price) > 0)) return ''; return `الوحدة الأساسية تعادل ${fmt(num(u.default_sale_price) / num(u.conversion_to_base), 3)} من سعر هذه الوحدة` + (num(bu.default_sale_price) > 0 && num(bu.default_sale_price) * num(u.conversion_to_base) < num(u.default_sale_price) ? ' — تنبيه: أرخص منها مفردة!' : ''); };
+  const ph = hint(); const draw = () => ubox.replaceChildren(...units.map((u, i) => h('div', { class: 'row card', dataset: { unit: i } }, field(u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر', h('input', { class: 'u-name', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; } })),
+    field('تساوي كم وحدة أساسية', numInput({ kind: 'qty', value: u.conversion_to_base, attrs: { class: 'u-conv', disabled: u.is_base }, onValue: (_, i) => { u.conversion_to_base = i.value; ph.set(priceHint(u)); } })),
+    field('سعر البيع', numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, i) => { u.default_sale_price = i.value; ph.set(priceHint(u)); } })),
     field('باركود (نص، يمكن عدة أكواد بفاصلة)', h('input', { class: 'u-bc num', value: u.barcodes.join(','), oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); } })),
     u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', onclick: () => { units.splice(i, 1); draw(); } }, '✕'))));
   draw();
-  const m = modal(h('div', {}, h('h3', {}, isNew ? 'صنف جديد' : 'تعديل صنف'), field('اسم الصنف', name), h('div', { class: 'row' }, field('الرمز (SKU)', sku), field('حد إعادة الطلب (وحدة أساسية)', rl)), h('label', {}, frac, ' يقبل كسوراً في الوحدة الأساسية'),
-    h('h4', {}, 'الوحدات'), ubox, h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', level_no: units.length + 1, barcodes: [], _new: true }); draw(); } }, '+ وحدة أكبر (كرتونة…)'),
+  const m = modal(h('div', {}, h('h3', {}, isNew ? 'صنف جديد' : 'تعديل صنف'), field('اسم الصنف', name), nameHint, h('div', { class: 'row' }, field('الرمز (SKU)', sku), field('العلامة التجارية', brand)), field('التصنيف', catSel), h('div', { class: 'row' }, field('حد إعادة الطلب (وحدة أساسية)', rl)), field('ملاحظات', pnotes), frac, active,
+    h('h4', {}, 'الوحدات'), ubox, ph, h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', level_no: units.length + 1, barcodes: [], _new: true }); draw(); } }, '+ وحدة أكبر (كرتونة…)'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'save-product', onclick: async ev => {
       if (!name.value.trim()) return toast('اكتب اسم الصنف', 'error');
       for (const u of units) { if (!u.unit_name.trim()) return toast('اسم الوحدة مطلوب', 'error'); if (!u.is_base && !(num(u.conversion_to_base) > 1)) return toast('الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية', 'error'); }
+      for (const u of units) for (const bc of u.barcodes) { const t = cat.barcodes.find(b => b.barcode === String(bc).trim() && b.product_unit_id !== u.id); if (t) return toast(`الباركود ${bc} مستعمل لصنف «${cat.byId[t.product_id]?.name || 'آخر'}»`, 'error'); }
+      const allBc = units.flatMap(u => u.barcodes.map(x => String(x).trim())); if (new Set(allBc).size !== allBc.length) return toast('باركود مكرر داخل نفس الصنف', 'error');
       ev.target.disabled = true; const base = (cat.byId?.[p.id]?.updated_at) || null;
-      await SY.enqueue('upsert', { table: 'products', row: { id: p.id, name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.checked, ...(base ? { base_updated_at: base } : {}) } }, 'صنف ' + name.value);
+      await SY.enqueue('upsert', { table: 'products', row: { id: p.id, name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, is_active: active.input.checked, ...(base ? { base_updated_at: base } : {}) } }, 'صنف ' + name.value);
       for (const [i, u] of units.entries()) {
         await SY.enqueue('upsert', { table: 'product_units', row: { id: u.id, product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price) } }, 'وحدة ' + u.unit_name);
         const have = cat.barcodes.filter(b => b.product_unit_id === u.id).map(b => b.barcode);
         for (const bc of u.barcodes.filter(b => !have.includes(b))) await SY.enqueue('upsert', { table: 'product_barcodes', row: { id: uuid(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() } }, 'باركود ' + bc);
       }
-      m.close(); toast('حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)', 'ok'); await SY.flush(); rerender();
+      if (onSaved) {   // من داخل فاتورة: نحدّث الكتالوج المحلي فوراً دون إعادة رسم الصفحة (حتى دون اتصال)
+        await D.put('products', { ...(cat.byId?.[p.id] || {}), id: p.id, business_id: B(), name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, is_active: active.input.checked });
+        for (const [i, u] of units.entries()) { await D.put('product_units', { id: u.id, business_id: B(), product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), is_active: true });
+          for (const bc of u.barcodes) if (!cat.barcodes.some(b => b.barcode === String(bc).trim())) await D.put('product_barcodes', { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() }); }
+        await loadCatalog(); m.close(); toast('حُفظ الصنف', 'ok'); onSaved(cat.byId[p.id]); SY.flush(); return;
+      }
+      m.close(); toast('حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)', 'ok'); await flushThenRerender();
     } }, 'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
 }
 function simpleList(title, rows, cols, addLabel, form, canEdit, idp) {
   return h('div', {}, canEdit ? h('button', { class: 'btn', id: idp + '-new', onclick: () => form() }, addLabel) : null, dataTable(cols, rows));
 }
-function entityForm(table, title, fields, base = {}, after) {
-  const row = { id: uuid(), ...base }; const inputs = fields.map(f => { const i = f.type === 'select' ? sel(f.options, row[f.k] ?? f.def, { id: 'e-' + f.k }) : h('input', { id: 'e-' + f.k, type: f.type || 'text', step: 'any', value: row[f.k] ?? f.def ?? '' }); return [f, i]; });
-  const m = modal(h('div', {}, h('h3', {}, title), inputs.map(([f, i]) => field(f.label, i)), h('div', { class: 'row' }, h('button', { class: 'btn', id: 'entity-save', onclick: async () => {
-    const r = { ...row }; for (const [f, i] of inputs) { r[f.k] = f.type === 'number' ? num(i.value) : (i.value === '' ? null : i.value); if (f.req && !i.value) return toast(f.label + ' مطلوب', 'error'); }
-    await SY.enqueue('upsert', { table, row: r }, title + ' ' + (r.name || '')); m.close(); await SY.flush(); rerender(); } }, 'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
+function entityForm(table, title, fields, base = {}, after, { existing } = {}) {
+  const row = { id: uuid(), ...base };
+  const mk = f => { const v = row[f.k] ?? f.def ?? '', id = 'e-' + f.k;
+    if (f.type === 'select') return sel(f.options, v, { id });
+    if (f.type === 'textarea') return notesField(id, f.placeholder || '');
+    if (f.type === 'toggle') return toggle(f.label, { checked: row[f.k] ?? f.def ?? true, id });
+    if (f.type === 'number') return numInput({ kind: 'qty', value: v, attrs: { id } });
+    if (f.type === 'tel') return h('input', { id, type: 'tel', inputmode: 'tel', dir: 'ltr', autocomplete: 'off', value: v });
+    return h('input', { id, type: 'text', autocomplete: 'off', value: v });
+  };
+  const inputs = fields.map(f => [f, mk(f)]);
+  for (const [f, i] of inputs) if (f.type === 'textarea') i.value = row[f.k] ?? '';
+  const read = (f, i) => f.type === 'toggle' ? i.input.checked : f.type === 'number' ? num(i.value) : (i.value.trim() === '' ? null : i.value.trim());
+  const dup = hint();   // تنبيه تشابه الاسم أثناء الكتابة (لا يمنع الحفظ، فقد تتشابه الأسماء فعلاً)
+  const nameIn = inputs.find(([f]) => f.k === 'name')?.[1];
+  if (nameIn && existing) nameIn.addEventListener('input', () => { const n = norm(nameIn.value); const hit = n.length >= 2 && existing().find(x => x.id !== row.id && norm(x.name) === n); dup.set(hit ? 'يوجد «' + hit.name + '» بنفس الاسم' + (hit.is_active === false ? ' (موقوف: يمكنك إعادة تفعيله بدل إنشاء جديد)' : '') : '', hit ? 'warn' : ''); });
+  const m = modal(h('div', {}, h('h3', {}, title), inputs.map(([f, i]) => f.type === 'toggle' ? h('div', {}, i, f.hint ? h('div', { class: 'hint' }, f.hint) : null) : h('div', {}, field(f.label, i), f.k === 'name' ? dup : null, f.hint ? h('div', { class: 'hint' }, f.hint) : null)),
+    h('div', { class: 'row' }, h('button', { class: 'btn', id: 'entity-save', onclick: async () => {
+    const r = { ...row }; for (const [f, i] of inputs) { r[f.k] = read(f, i); if (f.req && (r[f.k] === null || r[f.k] === '')) return toast(f.label + ' مطلوب', 'error'); }
+    await SY.enqueue('upsert', { table, row: r }, title + ' ' + (r.name || ''));
+    if (table === 'product_categories') { await D.put('product_categories', { ...(cat.catById?.[r.id] || {}), ...r, business_id: B() }); await loadCatalog(); m.close(); toast('حُفظ', 'ok'); rerender(); SY.flush(); return; }
+    if (after) { if (table === 'parties') { const full = { ...(cat.parties.find(p => p.id === r.id) || {}), ...r, business_id: B(), is_active: r.is_active !== false }; await D.put('parties', full); await loadCatalog(); } m.close(); toast('حُفظ', 'ok'); after(r); SY.flush(); return; }
+    m.close(); await flushThenRerender(); } }, 'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
 }
+const PARTY_FORM = types => [{ k: 'name', label: 'الاسم', req: true }, { k: 'party_type', label: 'النوع', type: 'select', options: Object.entries(PARTY_TYPES).filter(([k]) => types.includes(k) || k === 'both'), def: types[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' }, { k: 'address', label: 'العنوان' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, { k: 'is_active', label: 'فعّال (يظهر في الفواتير)', type: 'toggle', def: true, hint: 'إيقاف الجهة يخفيها من الفواتير الجديدة دون حذف سجلها أو أرصدتها.' }];
+const badge = (t, cls = '') => h('span', { class: 'badge ' + cls }, t);
+// قائمة عامة: بحث + فلتر + إظهار الموقوف + أزرار تعديل/إيقاف
+function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle }) {
+  const q = h('input', { id: idp + '-q', placeholder: 'بحث…', type: 'search', autocomplete: 'off' }); const showOff = toggle('عرض الموقوف', { id: idp + '-off' }); const box = h('div');
+  const flt = filter ? sel(filter.options, '', { id: idp + '-flt' }) : null;
+  const draw = () => { const n = norm(q.value); const list = rows().filter(r => (showOff.input.checked || r.is_active !== false) && (!flt || !flt.value || filter.test(r, flt.value)) && (!n || searchKeys.some(k => norm(r[k] || '').includes(n))));
+    box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج' })); box.dataset.count = list.length; };
+  [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); draw();
+  return h('div', {}, h('div', { class: 'row' }, h('div', {}, q), flt, showOff, canEdit ? h('button', { class: 'btn fix', id: idp === 'plist' ? 'new-product' : idp + '-new', onclick: onAdd }, addLabel) : null), box);
+}
+const setActive = async (table, r, extra = {}) => { await SY.enqueue('upsert', { table, row: { id: r.id, is_active: r.is_active === false, ...extra } }, (r.is_active === false ? 'تفعيل ' : 'إيقاف ') + (r.name || '')); await flushThenRerender(); };
 function partiesTab(canEdit) {
-  const types = { customer: 'زبون', supplier: 'مورد', both: 'زبون ومورد' };
-  const form = r => entityForm('parties', 'جهة', [{ k: 'name', label: 'الاسم', req: true }, { k: 'party_type', label: 'النوع', type: 'select', options: Object.entries(types), def: 'customer' }, { k: 'phone', label: 'الهاتف' }, { k: 'address', label: 'العنوان' }], r || {});
-  return simpleList('', cat.parties, [['الاسم', r => r.name], ['النوع', r => types[r.party_type]], ['الهاتف', r => r.phone || '', 'num'], ['', r => canEdit ? h('button', { class: 'btn sm sec', onclick: () => form(r) }, 'تعديل') : null]], '+ جهة جديدة', form, canEdit, 'party');
+  const all = ['customer', 'supplier', 'both']; const form = r => entityForm('parties', r ? 'تعديل جهة' : 'جهة جديدة', PARTY_FORM(all), r || { party_type: 'customer' }, null, { existing: () => cat.allParties });
+  return manageList({ idp: 'party', rows: () => cat.allParties, searchKeys: ['name', 'phone', 'address', 'notes'], canEdit, addLabel: '+ جهة جديدة', onAdd: () => form(), onEdit: form, onToggle: r => setActive('parties', r),
+    filter: { options: [['', 'كل الأنواع'], ...Object.entries(PARTY_TYPES)], test: (r, v) => r.party_type === v },
+    cols: [['الاسم', r => r.name], ['النوع', r => PARTY_TYPES[r.party_type]], ['الهاتف', r => r.phone ? h('a', { href: 'tel:' + r.phone, class: 'num' }, r.phone) : '', 'num'], ['ملاحظات', r => (r.notes || '').slice(0, 40)], ['الحالة', r => r.is_active === false ? badge('موقوف', 'pending') : badge('فعّال', 'processed')]] });
 }
 function accountsTab(canEdit) {
   const types = { cash: 'نقدي', bank: 'بنك', wallet: 'محفظة', other: 'أخرى' };
-  const form = r => entityForm('cash_accounts', 'حساب', [{ k: 'name', label: 'الاسم', req: true }, { k: 'account_type', label: 'النوع', type: 'select', options: Object.entries(types), def: 'cash' }, { k: 'currency_code', label: 'العملة', def: 'ILS' }], r || {});
-  return simpleList('', cat.cash, [['الاسم', r => r.name], ['النوع', r => types[r.account_type]], ['', r => canEdit ? h('button', { class: 'btn sm sec', onclick: () => form(r) }, 'تعديل') : null]], '+ صندوق/بنك/محفظة', form, canEdit, 'acct');
+  const form = r => entityForm('cash_accounts', r ? 'تعديل حساب' : 'حساب جديد', [{ k: 'name', label: 'الاسم', req: true }, { k: 'account_type', label: 'النوع', type: 'select', options: Object.entries(types), def: 'cash' }, { k: 'currency_code', label: 'العملة', def: 'ILS', hint: 'رمز من ثلاثة أحرف مثل ILS أو USD.' }, { k: 'is_active', label: 'فعّال (يظهر في الدفعات)', type: 'toggle', def: true, hint: 'لا يُحذف الحساب أبداً؛ الإيقاف يخفيه فقط من الاختيار.' }], r || {}, null, { existing: () => cat.allCash });
+  return manageList({ idp: 'acct', rows: () => cat.allCash, searchKeys: ['name'], canEdit, addLabel: '+ صندوق/بنك/محفظة', onAdd: () => form(), onEdit: form, onToggle: r => setActive('cash_accounts', r),
+    cols: [['الاسم', r => r.name], ['النوع', r => types[r.account_type]], ['الحالة', r => r.is_active === false ? badge('موقوف', 'pending') : badge('فعّال', 'processed')]] });
 }
 function moreTab(canEdit, canFin) {
   const wf = r => entityForm('warehouses', 'مستودع', [{ k: 'code', label: 'الرمز', req: true }, { k: 'name', label: 'الاسم', req: true }], r || {});
   const cf = r => entityForm('expense_categories', 'تصنيف مصروف', [{ k: 'name', label: 'الاسم', req: true }, { k: 'is_landed_cost', label: 'يُضاف لتكلفة البضاعة (مواصلات)', type: 'select', options: [['false', 'لا'], ['true', 'نعم']], def: 'false' }], r || {});
-  return h('div', {}, h('h3', {}, 'المستودعات'), simpleList('', cat.warehouses, [['الرمز', r => r.code], ['الاسم', r => r.name]], '+ مستودع', wf, canEdit, 'wh'),
+  const pcf = r => entityForm('product_categories', 'تصنيف أصناف', [{ k: 'name', label: 'الاسم', req: true }], r || {}, undefined, { existing: () => cat.categories });
+  return h('div', {}, h('h3', { class: 'h-ic' }, iconEl('tag'), 'تصنيفات الأصناف'), simpleList('', cat.categories, [['الاسم', r => r.name], ['عدد الأصناف', r => String(cat.allProducts.filter(p => p.category_id === r.id).length), 'num'], ['', r => canEdit ? h('button', { class: 'btn sm sec', onclick: () => pcf(r) }, 'تعديل') : '']], '+ تصنيف أصناف', pcf, canEdit, 'pc'), h('h3', {}, 'المستودعات'), simpleList('', cat.warehouses, [['الرمز', r => r.code], ['الاسم', r => r.name]], '+ مستودع', wf, canEdit, 'wh'),
     h('h3', {}, 'تصنيفات المصاريف'), simpleList('', cat.expcats, [['الاسم', r => r.name], ['تكلفة بضاعة', r => r.is_landed_cost ? 'نعم' : '']], '+ تصنيف', cf, canFin, 'ec'));
 }
 
@@ -165,12 +259,13 @@ function stockTab(canCost) {
   wh.addEventListener('change', draw); draw(); return h('div', {}, field('المستودع', wh), box);
 }
 function unitsText(pid, q) { let left = q; const us = [...(cat.unitsOf[pid] || [])].sort((a, b) => b.conversion_to_base - a.conversion_to_base); const out = []; for (const u of us) { const n = Math.floor(left / u.conversion_to_base + 1e-9); if (n > 0 && u.conversion_to_base > 1) { out.push(`${n} ${u.unit_name}`); left -= n * u.conversion_to_base; } } if (left > 1e-9 || !out.length) out.push(`${fmt(left, 3)} ${baseUnit(pid)?.unit_name || ''}`); return out.join(' + '); }
+const diffText = (l, sys) => { if (l.qty === '' || l.qty == null) return ''; const d = num(l.qty) * (cat.unitById[l.unit_id]?.conversion_to_base || 1) - sys; return Math.abs(d) < 1e-9 ? 'مطابق' : (d > 0 ? '+' : '') + fmt(d, 3); };
 function countTab() {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); const type = sel([['periodic', 'جرد دوري'], ['opening', 'جرد افتتاحي']], 'periodic', { id: 'count-type' }); const date = dateInput();
   const lines = []; const tbody = h('tbody');
   const draw = () => tbody.replaceChildren(...lines.map((l, i) => { const sys = stockOf(l.product_id, wh.value);
-    return h('tr', { dataset: { line: i } }, h('td', {}, cat.byId[l.product_id].name), h('td', {}, sel((cat.unitsOf[l.product_id] || []).map(u => [u.id, u.unit_name]), l.unit_id, { class: 'c-unit', onchange: e => { l.unit_id = e.target.value; } })),
-      h('td', {}, h('input', { class: 'c-qty num', type: 'number', min: '0', step: 'any', value: l.qty, oninput: e => { l.qty = e.target.value; } })), h('td', { class: 'num' }, fmt(sys, 3)),
+    return h('tr', { dataset: { line: i } }, h('td', {}, cat.byId[l.product_id].name), h('td', {}, sel((cat.unitsOf[l.product_id] || []).map(u => [u.id, u.unit_name]), l.unit_id, { class: 'c-unit', onchange: e => { l.unit_id = e.target.value; e.target.closest('tr').querySelector('.c-diff').textContent = diffText(l, sys); } })),
+      h('td', {}, numInput({ kind: 'qty', value: l.qty, attrs: { class: 'c-qty', 'aria-label': 'الكمية المعدودة' }, onValue: (_, i) => { l.qty = i.value; i.closest('tr').querySelector('.c-diff').textContent = diffText(l, sys); } })), h('td', { class: 'num' }, fmt(sys, 3)), h('td', { class: 'num c-diff' }, diffText(l, sys)),
       type.value === 'opening' ? h('td', {}, h('input', { class: 'c-cost num', type: 'number', min: '0', step: 'any', placeholder: 'تكلفة الوحدة الأساسية', value: l.cost, oninput: e => { l.cost = e.target.value; } })) :
         h('td', {}, sel([['adjust_stock', 'نقص حقيقي (خسارة)'], ['unitemized_sales', 'مبيعات غير مفصلة'], ['informational', 'للعلم فقط']], l.disp, { class: 'c-disp', onchange: e => { l.disp = e.target.value; } })), h('td', {}, h('button', { class: 'btn sm bad', onclick: () => { lines.splice(i, 1); draw(); } }, '✕'))); }));
   type.addEventListener('change', draw);
@@ -181,11 +276,11 @@ function countTab() {
     const payload = { date: date.value, warehouse_id: wh.value, type: type.value, items: lines.map(l => ({ product_id: l.product_id, unit_id: l.unit_id, qty: num(l.qty), disposition: l.disp, ...(type.value === 'opening' ? { unit_cost_base: num(l.cost) } : {}) })) };
     const op = await submitDoc('stock_count', payload, 'جرد', 'تم اعتماد الجرد', save); if (op.status === 'processed') { lines.length = 0; draw(); }
   } }, 'اعتماد الجرد');
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('النوع', type), field('المستودع', wh), field('التاريخ', date)), h('div', { style: 'margin:10px 0' }, productPicker(add)), h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'المعدود', 'رصيد النظام (أساسي)', 'التصنيف / التكلفة', ''].map(t => h('th', {}, t)))), tbody)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('النوع', type), field('المستودع', wh), field('التاريخ', date)), h('div', { style: 'margin:10px 0' }, productPicker(add)), h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'المعدود', 'رصيد النظام (أساسي)', 'الفرق (أساسي)', 'التصنيف / التكلفة', ''].map(t => h('th', {}, t)))), tbody)), h('div', { style: 'margin-top:10px' }, save));
 }
 function damageTab() {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); let prod = null; const info = h('p', { id: 'dmg-prod', class: 'muted' }, 'اختر الصنف'); const unit = h('select', { id: 'dmg-unit' });
-  const qty = h('input', { id: 'dmg-qty', type: 'number', min: '0', step: 'any' }), reason = h('input', { id: 'dmg-reason', placeholder: 'السبب (مطلوب)' }), type = sel([['damage', 'تالف'], ['expiry', 'منتهي الصلاحية'], ['breakage', 'كسر'], ['theft', 'سرقة'], ['loss', 'فقد'], ['other', 'أخرى']], 'damage', { id: 'dmg-type' }), date = dateInput();
+  const qty = numInput({ kind: 'qty', value: '', attrs: { id: 'dmg-qty' } }), reason = h('input', { id: 'dmg-reason', placeholder: 'السبب (مطلوب)' }), type = sel([['damage', 'تالف'], ['expiry', 'منتهي الصلاحية'], ['breakage', 'كسر'], ['theft', 'سرقة'], ['loss', 'فقد'], ['other', 'أخرى']], 'damage', { id: 'dmg-type' }), date = dateInput();
   const pick = (p, u) => { prod = p; info.textContent = p.name; unit.replaceChildren(...(cat.unitsOf[p.id] || []).map(x => h('option', { value: x.id, selected: u ? x.id === u.id : x.is_base }, x.unit_name))); };
   const save = h('button', { class: 'btn', id: 'save-damage', onclick: async () => {
     if (!prod || !(num(qty.value) > 0)) return toast('اختر الصنف والكمية', 'error'); if (reason.value.trim().length < 3) return toast('اكتب السبب', 'error');
@@ -196,43 +291,47 @@ function damageTab() {
 
 // ---------------- المال ----------------
 async function finance(ctx) {
-  return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية']], 'receive', async t => ({
-    receive: () => paymentForm('customer'), pay: () => paymentForm('supplier'), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm }[t])());
+  return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية'], ...(can(ctx.perms, 'documents.reverse') ? [['reverse', 'عكس مستند']] : []), ...(can(ctx.perms, 'finance.manage') ? [['settle', 'تسوية غير المفصلة']] : [])], 'receive', async t => ({
+    receive: () => paymentForm('customer'), pay: () => paymentForm('supplier'), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized }[t])());
 }
 async function paymentForm(ledger) {
-  const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), '', { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = h('input', { id: 'pay-amount', type: 'number', min: '0', step: 'any' }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
+  const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), '', { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'pay-amount' } }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
   const auto = h('input', { type: 'checkbox', id: 'pay-auto', checked: true });
   party.addEventListener('change', async () => { box.replaceChildren(); open = []; save.disabled = true; if (!party.value) { save.disabled = false; return; } try { open = await rpc('open_invoices', { p_business: B(), p_party: party.value, p_ledger: ledger });
     box.replaceChildren(h('h4', {}, 'الفواتير المفتوحة'), dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['المتبقي', r => money(r.outstanding), 'num']], open, { empty: 'لا توجد فواتير مفتوحة — سيُسجَّل المبلغ رصيداً غير موزع' })); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, 'الفواتير المفتوحة تحتاج اتصالاً — يمكنك تسجيل الدفعة غير موزعة')); } finally { save.disabled = false; } });
+  const prev = hint(); const cg = cashGuard(cash, amt, () => ledger === 'supplier');
+  const showPrev = () => { const a = num(amt.value); if (!(a > 0)) return prev.set(''); if (!auto.checked) return prev.set('بلا توزيع تلقائي: يُسجَّل المبلغ رصيداً غير موزع'); let left = a; const parts = []; for (const inv of open) { if (left <= 0) break; const x = Math.min(left, Number(inv.outstanding)); parts.push(`${inv.doc_no}: ${money(x)}`); left -= x; }
+    prev.set((parts.length ? 'سيُوزَّع على: ' + parts.join(' ، ') : 'لا فواتير مفتوحة') + (left > 0.000001 ? ` — غير موزع: ${money(left)} (رصيد للطرف)` : '')); };
+  amt.addEventListener('input', showPrev); auto.addEventListener('change', showPrev); party.addEventListener('change', () => setTimeout(showPrev, 400));
   const save = h('button', { class: 'btn', id: 'save-payment', onclick: async () => {
     const a = num(amt.value); if (!party.value || !(a > 0)) return toast('اختر الطرف وأدخل المبلغ', 'error'); let left = a; const allocations = [];
     if (auto.checked) for (const inv of open) { if (left <= 0) break; const x = Math.min(left, Number(inv.outstanding)); allocations.push({ [ledger === 'customer' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(x.toFixed(6)) }); left -= x; }
     const op = await submitDoc('payment', { date: date.value, party_id: party.value, cash_account_id: cash.value, amount: a, direction: ledger === 'customer' ? 'in' : 'out', ledger, allocations }, ledger === 'customer' ? 'قبض' : 'دفع', left > 0.000001 ? `تم الحفظ (غير موزع: ${money(left)} رصيد للطرف)` : 'تم الحفظ', save);
     if (op.status === 'processed') { amt.value = ''; party.dispatchEvent(new Event('change')); }
   } }, 'حفظ');
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الطرف', party), field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), h('label', {}, auto, ' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)'), box, h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الطرف', party), h('div', {}, field('الصندوق', cash), cg), h('div', {}, field('المبلغ', amt), prev), field('التاريخ', date)), h('label', {}, auto, ' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)'), box, h('div', { style: 'margin-top:10px' }, save));
 }
 function expenseForm() {
-  const c = sel(cat.expcats.map(x => [x.id, x.name + (x.is_landed_cost ? ' (يُضاف للتكلفة)' : '')]), '', { id: 'exp-cat' }); const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'exp-cash' }); const amt = h('input', { id: 'exp-amount', type: 'number', min: '0', step: 'any' }); const date = dateInput(); const notes = h('input', { id: 'exp-notes' });
+  const c = sel(cat.expcats.map(x => [x.id, x.name + (x.is_landed_cost ? ' (يُضاف للتكلفة)' : '')]), '', { id: 'exp-cat' }); const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'exp-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'exp-amount' } }); const date = dateInput(); const notes = notesField('exp-notes', 'ملاحظات (اختياري)'); const cg = cashGuard(cash, amt);
   const save = h('button', { class: 'btn', id: 'save-expense', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error');
     const op = await submitDoc('expense', { date: date.value, category_id: c.value, cash_account_id: cash.value, amount: num(amt.value), notes: notes.value }, 'مصروف', 'تم تسجيل المصروف', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'مصروف «مواصلات» مبلغ فعلي يُوزَّع على قيمة مشتريات نفس اليوم بنسبة قيمة كل بند، ولا يظهر في فواتير الموردين. يُوزَّع على كل وحدات الدفعة: حصة الوحدات المتبقية تُضاف لتكلفة المخزون، وحصة الوحدات المباعة تُسجَّل «تسوية تكلفة» بتاريخ المصروف دون تعديل فواتير البيع القديمة.'), h('div', { class: 'row' }, field('التصنيف', c), field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), field('ملاحظات', notes), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'مصروف «مواصلات» مبلغ فعلي يُوزَّع على قيمة مشتريات نفس اليوم بنسبة قيمة كل بند، ولا يظهر في فواتير الموردين. يُوزَّع على كل وحدات الدفعة: حصة الوحدات المتبقية تُضاف لتكلفة المخزون، وحصة الوحدات المباعة تُسجَّل «تسوية تكلفة» بتاريخ المصروف دون تعديل فواتير البيع القديمة.'), h('div', { class: 'row' }, field('التصنيف', c), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), field('ملاحظات', notes), h('div', { style: 'margin-top:10px' }, save));
 }
 function transferForm() {
-  const o = cat.cash.map(x => [x.id, x.name]); const f = sel(o, '', { id: 'tr-from' }), t = sel(o, o[1]?.[0] || '', { id: 'tr-to' }); const amt = h('input', { id: 'tr-amount', type: 'number', min: '0', step: 'any' }), fee = h('input', { id: 'tr-fee', type: 'number', min: '0', step: 'any', value: 0 }); const date = dateInput();
+  const o = cat.cash.map(x => [x.id, x.name]); const f = sel(o, '', { id: 'tr-from' }), t = sel(o, o[1]?.[0] || '', { id: 'tr-to' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'tr-amount' } }), fee = numInput({ kind: 'money', value: 0, attrs: { id: 'tr-fee' } }); const date = dateInput(); const cg = cashGuard(f, amt);
   const save = h('button', { class: 'btn', id: 'save-transfer', onclick: async () => { if (f.value === t.value) return toast('اختر حسابين مختلفين', 'error'); if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error');
     const op = await submitDoc('transfer', { date: date.value, from_account_id: f.value, to_account_id: t.value, amount: num(amt.value), fee: num(fee.value) }, 'تحويل', 'تم التحويل', save); if (op.status === 'processed') amt.value = ''; } }, 'تحويل');
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'العمولة تُخصم من الحساب المحوِّل وتُسجَّل مصروفاً.'), h('div', { class: 'row' }, field('من', f), field('إلى', t), field('المبلغ', amt), field('العمولة', fee), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'العمولة تُخصم من الحساب المحوِّل وتُسجَّل مصروفاً.'), h('div', { class: 'row' }, h('div', {}, field('من', f), cg), field('إلى', t), field('المبلغ', amt), field('العمولة', fee), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
 }
 function unitemizedForm() {
-  const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'un-cash' }); const amt = h('input', { id: 'un-amount', type: 'number', min: '0', step: 'any' }); const date = dateInput(); const desc = h('input', { id: 'un-desc' });
+  const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'un-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'un-amount' } }); const date = dateInput(); const desc = h('input', { id: 'un-desc' });
   const save = h('button', { class: 'btn', id: 'save-unitemized', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error'); const op = await submitDoc('unitemized_sale', { date: date.value, cash_account_id: cash.value, amount: num(amt.value), description: desc.value }, 'مبيعات غير مفصلة', 'تم التسجيل', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
   return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'مبلغ مقبوض دون تفصيل أصناف: يدخل الصندوق ويبقى معلّقاً حتى تُصنَّف تكلفته من الجرد (خيار «مبيعات غير مفصلة»).'), h('div', { class: 'row' }, field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), field('وصف', desc), h('div', { style: 'margin-top:10px' }, save));
 }
 async function simpleTx(type, kind, entities, typeOpts, needCash) {
-  const e = sel(entities, '', { id: 'tx-entity' }), t = sel(typeOpts, '', { id: 'tx-type' }), cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'tx-cash' }), amt = h('input', { id: 'tx-amount', type: 'number', min: '0', step: 'any' }), date = dateInput();
+  const e = sel(entities, '', { id: 'tx-entity' }), t = sel(typeOpts, '', { id: 'tx-type' }), cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'tx-cash' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'tx-amount' } }), date = dateInput(); const cg = cashGuard(cash, amt, () => ['cash_advance', 'payment', 'personal_withdrawal'].includes(t.value)); t.addEventListener('change', () => cg.update());
   const save = h('button', { class: 'btn', id: 'save-tx', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error'); const op = await submitDoc(type, { date: date.value, [kind]: e.value, type: t.value, amount: num(amt.value), cash_account_id: cash.value }, 'حركة', 'تم التسجيل', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الشخص', e), field('النوع', t), field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الشخص', e), field('النوع', t), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
 }
 async function workersForm() {
   const emps = (await D.all('employees').catch(() => []));
@@ -245,13 +344,38 @@ async function ownersForm() {
   const add = h('button', { class: 'btn sec', id: 'new-owner', onclick: () => entityForm('owners', 'مالك', [{ k: 'name', label: 'الاسم', req: true }, { k: 'ownership_ratio', label: 'نسبة الملكية (0–1)', type: 'number', def: 1 }], {}) }, '+ مالك');
   return h('div', {}, add, list.length ? await simpleTx('owner_tx', 'owner_id', list.map(x => [x.owner_id, x.name]), [['capital_contribution', 'إيداع رأس مال'], ['personal_withdrawal', 'سحب شخصي']]) : h('p', { class: 'muted' }, 'أضف مالكاً أولاً'));
 }
+const KINDS = [['payments', 'قبض ودفع'], ['expenses', 'مصاريف'], ['cash_transfers', 'تحويلات'], ['employee_transactions', 'حركات العمال'], ['owner_transactions', 'حركات الملاك'], ['supplier_discounts', 'خصومات الموردين']];
+const STATUS_AR = { posted: 'مرحّل', reversed: 'معكوس', pending: 'معلّق', settled: 'مسوّى' };
+// سبب إلزامي (≥3 أحرف) + تأكيد، ثم العملية تمر عبر المزامنة كأي مستند (تُحفظ في السجل)
+function reasonModal({ title, warn, okLabel, icon, cls, onOk }) {
+  const reason = h('input', { id: 'rv-reason', placeholder: 'ثلاثة أحرف على الأقل', autocomplete: 'off' }); const m = modal(h('div', {}, h('h3', {}, title), h('p', { class: 'muted' }, warn), field('السبب (يُحفظ في سجل التدقيق)', reason),
+    h('div', { class: 'row' }, h('button', { class: 'btn ' + cls, id: 'rv-ok', onclick: async ev => { if (reason.value.trim().length < 3) { reason.classList.add('invalid'); return toast('اكتب السبب', 'error'); } ev.target.disabled = true; const ok = await onOk(reason.value.trim()); if (ok) m.close(); else ev.target.disabled = false; } }, iconEl(icon), okLabel), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء')))); reason.focus();
+}
+async function reverseDocs() {
+  const kind = sel(KINDS, 'payments', { id: 'rv-kind' }); const from = dateField(iso(new Date(Date.now() - 30 * 864e5)), 'rv-from'), to = dateField(today(), 'rv-to'); const box = h('div');
+  const load = guardOnline(async () => { box.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); const rows = await rpc('list_finance_documents', { p_business: B(), p_kind: kind.value, p_from: from.value, p_to: to.value, p_limit: 200 });
+    box.replaceChildren(dataTable([['التاريخ', r => r.date], ['البيان', r => r.label + (r.doc_no ? ' — ' + r.doc_no : '')], ['الصندوق', r => r.account || ''], ['المبلغ', r => money(r.amount), 'num'], ['الحالة', r => h('span', { class: 'badge ' + (r.status === 'reversed' ? 'discarded' : 'processed') }, STATUS_AR[r.status] || r.status)],
+      ['', r => r.status === 'reversed' ? null : (r.landed ? h('span', { class: 'muted' }, 'موزَّع على التكلفة: لا يُعكس') : h('button', { class: 'btn sm reverse', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'عكس ' + r.label, warn: `يُنشأ قيد عكسي بمبلغ ${money(r.amount)} بتاريخ اليوم، ويبقى المستند الأصلي في السجل. لا يمكن التراجع.`, okLabel: 'عكس المستند', icon: 'undo-2', cls: 'reverse',
+        onOk: async reason => { const op = await submitDoc('reverse_document', { table: kind.value, id: r.id, reason }, 'عكس ' + r.label, 'تم عكس المستند'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('undo-2'), 'عكس'))]], rows, { empty: 'لا توجد مستندات في هذه الفترة' })); });
+  [kind, from.input, to.input].forEach(x => x.addEventListener('change', load)); load();
+  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'العكس يحتاج صلاحية «عكس المستندات» ويُسجَّل بسبب إلزامي. القوائم تحتاج اتصالاً.'), h('div', { class: 'row' }, field('النوع', kind), field('من', from), field('إلى', to)), box);
+}
+async function settleUnitemized() {
+  const st = sel([['pending', 'معلّقة'], ['settled', 'مسوّاة'], ['', 'الكل']], 'pending', { id: 'un-status' }); const box = h('div');
+  const load = guardOnline(async () => { const rows = await rpc('list_unitemized_sales', { p_business: B(), p_status: st.value || null });
+    box.replaceChildren(dataTable([['التاريخ', r => r.date], ['الوصف', r => r.description || ''], ['الصندوق', r => r.account], ['المبلغ', r => money(r.amount), 'num'], ['الحالة', r => h('span', { class: 'badge ' + (r.status === 'settled' ? 'processed' : 'pending') }, STATUS_AR[r.status])],
+      ['', r => r.status === 'pending' ? h('button', { class: 'btn sm sec', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'تسوية مبيعات غير مفصلة', warn: `تُغلق هذه الدفعة (${money(r.amount)}) كمسوّاة بعد أن صُنّفت تكلفتها من الجرد. تُحفظ ملاحظتك في السجل.`, okLabel: 'تسوية', icon: 'check', cls: '',
+        onOk: async reason => { const op = await submitDoc('settle_unitemized', { id: r.id, reason }, 'تسوية غير مفصلة', 'تمت التسوية'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('check'), 'تسوية') : (r.settle_reason ? h('span', { class: 'muted' }, r.settle_reason) : null)]], rows, { empty: 'لا توجد مبيعات غير مفصلة' })); });
+  st.addEventListener('change', load); load();
+  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'المبالغ المقبوضة دون تفصيل أصناف تبقى معلّقة حتى تسوّيها بعد مطابقتها مع الجرد.'), field('الحالة', st), box);
+}
 function discountForm() {
-  const s = sel(partyOpts(['supplier', 'both']), '', { id: 'ds-sup' }), amt = h('input', { id: 'ds-amount', type: 'number', min: '0', step: 'any' }), date = dateInput();
+  const s = sel(partyOpts(['supplier', 'both']), '', { id: 'ds-sup' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'ds-amount' } }), date = dateInput();
   const save = h('button', { class: 'btn', id: 'save-discount', onclick: async () => { const op = await submitDoc('supplier_discount', { date: date.value, supplier_id: s.value, amount: num(amt.value) }, 'خصم مورد', 'تم تسجيل الخصم', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
   return h('div', { class: 'card' }, h('div', { class: 'row' }, field('المورد', s), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
 }
 function openingForm() {
-  const kind = sel([['party', 'زبون/مورد'], ['cash', 'صندوق/بنك'], ['employee', 'عامل']], 'party', { id: 'op-kind' }); const ent = h('select', { id: 'op-entity' }); const dir = sel([['party_owes_business', 'الطرف مدين لنا'], ['business_owes_party', 'نحن مدينون للطرف']], '', { id: 'op-dir' }); const amt = h('input', { id: 'op-amount', type: 'number', min: '0', step: 'any' }), date = dateInput();
+  const kind = sel([['party', 'زبون/مورد'], ['cash', 'صندوق/بنك'], ['employee', 'عامل']], 'party', { id: 'op-kind' }); const ent = h('select', { id: 'op-entity' }); const dir = sel([['party_owes_business', 'الطرف مدين لنا'], ['business_owes_party', 'نحن مدينون للطرف']], '', { id: 'op-dir' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'op-amount' } }), date = dateInput();
   const fill = () => { const list = kind.value === 'party' ? cat.parties.map(p => [p.id, p.name]) : kind.value === 'cash' ? cat.cash.map(c => [c.id, c.name]) : []; ent.replaceChildren(...list.map(([v, t]) => h('option', { value: v }, t))); dir.parentElement && (dir.parentElement.hidden = kind.value !== 'party'); }; kind.addEventListener('change', fill);
   const save = h('button', { class: 'btn', id: 'save-opening', onclick: async () => { const op = await submitDoc('opening_balance', { kind: kind.value, entity_id: ent.value, amount: num(amt.value), direction: dir.value, date: date.value }, 'رصيد افتتاحي', 'تم تسجيل الرصيد الافتتاحي', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
   const w = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'يُسجَّل مرة واحدة لكل طرف/صندوق. الجرد الافتتاحي للبضاعة من تبويب «المخزون والجرد».'), h('div', { class: 'row' }, field('النوع', kind), field('الجهة', ent), field('الاتجاه', dir), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save)); fill(); return w;
@@ -289,7 +413,9 @@ function reportTab(k) {
   });
   const ex = h('div', { class: 'row noprint' }, h('button', { class: 'btn sm sec', id: 'exp-xlsx', onclick: () => rows.length ? download(`تقرير-${k}.xlsx`, toXlsx(rows, k)) : toast('شغّل التقرير أولاً', 'error') }, 'Excel'), h('button', { class: 'btn sm sec', id: 'exp-csv', onclick: () => rows.length ? download(`تقرير-${k}.csv`, toCsv(rows)) : toast('شغّل التقرير أولاً', 'error') }, 'CSV'), h('button', { class: 'btn sm sec', id: 'exp-pdf', onclick: printPage }, 'PDF / طباعة'));
   if (k === 'summary' || k === 'compare') setTimeout(run, 0);
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, ['stock', 'debts', 'integrity'].includes(k) ? null : [field('من', from), field('إلى', to)], extra, h('button', { class: 'btn fix', id: 'run-report', onclick: run }, 'عرض'), ), ex, out);
+  const hasRange = !['stock', 'debts', 'integrity'].includes(k);
+  const chips = hasRange ? h('div', { class: 'chips noprint', style: 'margin-bottom:12px;flex-wrap:wrap' }, PRESETS.map(([t, fn]) => h('button', { type: 'button', class: 'chip', onclick: () => { [from.value, to.value] = fn(); if (['summary', 'compare'].includes(k)) run(); } }, t))) : null;
+  return h('div', { class: 'card' }, chips, h('div', { class: 'row' }, !hasRange ? null : [field('من', from), field('إلى', to)], extra, h('button', { class: 'btn fix', id: 'run-report', onclick: run }, 'عرض'), ), ex, out);
 }
 
 // ---------------- لوحة التحكم / المزامنة / الإعدادات ----------------
@@ -309,11 +435,26 @@ async function syncView() {
         ['', o => (o.status === 'conflict' || o.status === 'rejected') ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { await SY.retry(o); draw(); } }, 'إعادة المحاولة'), h('button', { class: 'btn sm bad', onclick: async () => { if (await confirmBox('تجاهل هذه العملية نهائياً؟ لن تُسجَّل في النظام.')) { await SY.discard(o); draw(); } } }, 'تجاهل')) : null]], ops, { empty: 'لا توجد عمليات' })); };
   window.addEventListener('syncstate', draw, { once: true }); await draw(); return h('div', {}, top('المزامنة وسجل العمليات'), h('div', { class: 'card' }, box));
 }
+const ACTION_AR = { import_opening_data: 'استيراد بيانات', deactivate_member: 'إيقاف مستخدم', add_member: 'إضافة مستخدم', reverse_sale: 'عكس فاتورة بيع', reverse_document: 'عكس مستند', settle_unitemized_sale: 'تسوية غير مفصلة', override_batch: 'اختيار دفعة يدوياً' };
+function lazyCard(id, title, note, loader) {
+  const body = h('div'); let done = false; const d = h('details', { class: 'sect', id }, h('summary', {}, title), h('p', { class: 'muted' }, note), body);
+  d.addEventListener('toggle', async () => { if (!d.open || done) return; done = true; body.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); try { body.replaceChildren(await loader()); } catch (e) { done = false; body.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'هذا السجل يحتاج اتصالاً بالإنترنت' : errText(e))); } });
+  return h('div', { class: 'card' }, d);
+}
+const serverLogCard = () => lazyCard('server-log', 'سجل المزامنة على الخادم', 'آخر العمليات الواردة من كل الأجهزة وحالتها (يشمل المرفوضة وسبب الرفض).', async () => {
+  const rows = await rpc('list_sync_log', { p_business: B(), p_limit: 100 });
+  return dataTable([['الوقت', r => new Date(r.received_at).toLocaleString('ar')], ['الجهاز', r => r.device || ''], ['العملية', r => r.type], ['الحالة', r => h('span', { class: 'badge ' + r.status }, { processed: 'نُفِّذت', rejected: 'مرفوضة', conflict: 'تعارض', pending: 'معلّقة' }[r.status] || r.status)], ['السبب', r => r.reason || r.error || '']], rows, { empty: 'لا توجد عمليات' });
+});
+const auditCard = () => lazyCard('audit-log', 'سجل التدقيق', 'العمليات الحساسة (عكس، تسوية، اختيار دفعة يدوياً، استيراد، إدارة المستخدمين) مع السبب والفاعل. للقراءة فقط.', async () => {
+  const rows = await dbSelect('audit_logs', `business_id=eq.${B()}&order=occurred_at.desc&limit=100`);
+  return dataTable([['الوقت', r => new Date(r.occurred_at).toLocaleString('ar')], ['الإجراء', r => ACTION_AR[r.action] || r.action], ['الجدول', r => r.entity_table || ''], ['السبب', r => r.reason || '']], rows, { empty: 'لا توجد سجلات' });
+});
 async function settings(ctx) {
   const { doLogout } = await import('./app.js'); const canU = can(ctx.perms, 'users.manage'); let members = []; if (canU && navigator.onLine) { try { members = await rpc('list_members', { p_business: B() }); } catch {} }
   const email = h('input', { id: 'm-email', type: 'email' }), role = sel([['cashier', 'بائع'], ['manager', 'مدير']], 'cashier', { id: 'm-role' });
-  return h('div', {}, top('الإعدادات'), canU ? h('div', { class: 'card' }, h('h3', {}, 'المستخدمون'), dataTable([['البريد', m => m.email], ['الدور', m => m.roles.join('، ')], ['نشط', m => m.active ? 'نعم' : 'لا']], members),
+  return h('div', {}, top('الإعدادات'), canU ? h('div', { class: 'card' }, h('h3', {}, 'المستخدمون'), dataTable([['البريد', m => m.email], ['الدور', m => m.roles.join('، ')], ['نشط', m => m.active ? 'نعم' : 'لا'], ['', m => (m.active && m.user_id !== getSession()?.user?.id) ? h('button', { class: 'btn sm bad', dataset: { user: m.user_id }, onclick: async () => { if (!(await confirmBox('إيقاف المستخدم ' + m.email + '؟ لن يستطيع الدخول لهذه المنشأة، وتبقى سجلاته.'))) return; await guardOnline(async () => { await rpc('deactivate_member', { p_business: B(), p_user: m.user_id }); toast('أُوقف المستخدم', 'ok'); rerender(); })(); } }, iconEl('lock'), 'إيقاف') : null]], members),
     h('div', { class: 'row' }, field('بريد مستخدم مسجّل في النظام', email), field('الدور', role), h('button', { class: 'btn fix', id: 'add-member', onclick: guardOnline(async () => { await rpc('add_member', { p_business: B(), p_email: email.value, p_role_code: role.value }); toast('أُضيف المستخدم', 'ok'); rerender(); }) }, 'إضافة'))) : null,
+    canU ? serverLogCard() : null, (canU || can(ctx.perms, 'reports.view_cost')) ? auditCard() : null,
     (can(ctx.perms, 'catalog.manage') && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust')) ? importCard(B) : null,
     h('div', { class: 'card' }, h('p', {}, 'الجهاز: ' + (SY.state.device || '—')), h('button', { class: 'btn bad', id: 'logout', onclick: async () => { const c = await SY.counts(); if (c.pending && !(await confirmBox(`توجد ${c.pending} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`))) return; doLogout(); } }, 'تسجيل الخروج')));
 }

@@ -1,6 +1,6 @@
 // طبقة IndexedDB أصلية (بدون مكتبات)
-const DB_NAME = 'wholesale-pwa', VERSION = 1;
-const STORES = ['kv', 'outbox', 'products', 'product_units', 'product_barcodes', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock'];
+const DB_NAME = 'wholesale-pwa', VERSION = 2;
+const STORES = ['kv', 'outbox', 'products', 'product_units', 'product_barcodes', 'product_categories', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock'];
 let dbp;
 export function db() {
   if (dbp) return dbp;
@@ -8,9 +8,10 @@ export function db() {
     const r = indexedDB.open(DB_NAME, VERSION);
     r.onupgradeneeded = () => {
       const d = r.result;
-      d.createObjectStore('kv', { keyPath: 'key' });
-      const o = d.createObjectStore('outbox', { keyPath: 'op_id' }); o.createIndex('seq', 'seq'); o.createIndex('status', 'status');
-      for (const s of STORES.slice(2)) d.createObjectStore(s, { keyPath: s === 'stock' ? 'k' : 'id' });
+      // إنشاء ما ينقص فقط: الترقية من الإصدار 1 تحافظ على صندوق الصادر والكتالوج المحلي
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv', { keyPath: 'key' });
+      if (!d.objectStoreNames.contains('outbox')) { const o = d.createObjectStore('outbox', { keyPath: 'op_id' }); o.createIndex('seq', 'seq'); o.createIndex('status', 'status'); }
+      for (const s of STORES.slice(2)) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'stock' ? 'k' : 'id' });
     };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
