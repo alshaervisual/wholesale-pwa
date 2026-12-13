@@ -78,7 +78,8 @@ function bottomNav(items, link) {
   const main = items.slice(0, 4), more = items.slice(4);
   const nav = h('nav', { class: 'bottom' }, main.map(n => link(n)));
   if (!more.length) return nav;
-  const sheet = h('div', { class: 'sheet', id: 'moresheet', hidden: true }, more.map(n => link(n)));
+  const closeBtn = h('button', { type: 'button', class: 'iconbtn', id: 'moreclose', 'aria-label': 'إغلاق', onclick: e => { e.stopPropagation(); setMore(false); } }, icon('x'));
+  const sheet = h('div', { class: 'sheet', id: 'moresheet', hidden: true, role: 'dialog', 'aria-label': 'المزيد من الأقسام' }, h('div', { class: 'sheet-head' }, h('h2', {}, 'المزيد من الأقسام'), closeBtn), h('div', { class: 'sheet-grid' }, more.map(n => link(n))));
   const btn = h('button', { class: 'morebtn', id: 'morebtn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); setMore(sheet.hidden); } }, icon('ellipsis'), h('span', {}, 'المزيد'));
   function setMore(open) { sheet.hidden = !open; btn.setAttribute('aria-expanded', String(open)); }
   sheet.addEventListener('click', () => setMore(false));

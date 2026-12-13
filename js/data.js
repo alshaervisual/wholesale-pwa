@@ -31,3 +31,14 @@ export function byBarcode(code) {
 export const partyName = id => cat.parties.find(p => p.id === id)?.name || '';
 export const baseUnit = pid => (cat.unitsOf[pid] || []).find(u => u.is_base) || (cat.unitsOf[pid] || [])[0];
 export const can = (perms, p) => (perms || []).includes(p);
+
+// باركود داخلي تلقائي EAN-13 (يبدأ بـ 2 = استعمال داخلي) وفريد داخل الكتالوج المحلي
+export function genBarcode(extra = []) {
+  for (let n = 0; n < 50; n++) {
+    const body = '2' + String(Date.now() % 1e8).padStart(8, '0') + String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+    let s = 0; for (let i = 0; i < 12; i++) s += Number(body[i]) * (i % 2 ? 3 : 1);
+    const code = body + ((10 - s % 10) % 10);
+    if (!cat.barcodes.some(b => b.barcode === code) && !extra.includes(code)) return code;
+  }
+  throw new Error('تعذّر توليد باركود فريد');
+}

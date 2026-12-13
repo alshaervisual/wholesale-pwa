@@ -1,7 +1,7 @@
 import { h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
-import { cat, baseUnit, stockOf, adjustStock, partyName, can, loadCatalog } from './data.js';
+import { cat, baseUnit, stockOf, adjustStock, partyName, can, loadCatalog, genBarcode } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent } from './ui.js';
-import { lineEditor, paymentRows, afterSubmit } from './docs.js';
+import { lineEditor, paymentRows, summaryBar, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, effect, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
 import * as SY from './sync.js';
@@ -61,28 +61,36 @@ async function submitDoc(type, payload, label, okMsg, btn) {
   if (btn) btn.disabled = true;
   try { const op = await SY.submit(type, payload, label); _cash = null; await afterSubmit(op, okMsg); return op; } finally { if (btn) btn.disabled = false; }
 }
+// باركود تلقائي لأي صنف/وحدة يُضاف لفاتورة وليس له باركود (يتطلب صلاحية إدارة الأصناف)
+async function ensureBarcode(p, u) {
+  if (!p || !u || cat.barcodes.some(b => b.product_unit_id === u.id)) return;
+  const code = genBarcode(); const row = { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: code };
+  cat.barcodes.push(row);
+  try { await SY.enqueue('upsert', { table: 'product_barcodes', row: { id: row.id, product_id: p.id, product_unit_id: u.id, barcode: code } }, 'باركود ' + code); await D.put('product_barcodes', row); toast('أُنشئ باركود تلقائي للصنف «' + p.name + '»: ' + code, 'info'); }
+  catch { cat.barcodes.splice(cat.barcodes.indexOf(row), 1); }
+}
 function guardOnline(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { toast(e.offline ? 'هذه الشاشة تحتاج اتصالاً بالإنترنت' : errText(e), 'error'); } }; }
 
 // ---------------- المبيعات ----------------
 async function sales(ctx) {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
   const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const cust = partyField({ types: ['customer', 'both'], blank: 'زبون نقدي (بدون اسم)', id: 'customer', canEdit: canCat, placeholder: 'زبون نقدي — اكتب للبحث أو اختر', onPick: () => { custHint.set(''); refresh(); partyBalance(cust.value()).then(b => custHint.set(balanceText('customer', b), b > 0 ? 'warn' : '')); } });
-  const ed = lineEditor({ kind: 'sale', whGetter: () => wh.value, canOverride: can(ctx.perms, 'inventory.batch_override'), dateGetter: () => date.value, partyGetter: () => cust.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null });
+  const ed = lineEditor({ kind: 'sale', whGetter: () => wh.value, canOverride: can(ctx.perms, 'inventory.batch_override'), dateGetter: () => date.value, partyGetter: () => cust.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null, onAdded: canCat ? ensureBarcode : null });
   const custHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
   const dHint = hint(); const chkDate = () => dHint.set(date.value && date.value < today() ? 'فاتورة بتاريخ سابق: التكلفة تُحتسب من الدفعات المتاحة حتى ذلك التاريخ، وقد تُعاد تكلفة فواتير أحدث وفق FIFO الزمني (يتطلب صلاحية «بيع بتاريخ سابق» عند الحاجة).' : '', 'warn'); date.addEventListener('change', chkDate); date.addEventListener('input', chkDate);
-  const pay = paymentRows(() => ed.total());
+  const pay = paymentRows(() => ed.total()); const sb = summaryBar(); const invno = h('input', { id: 'sale-invno', placeholder: 'تلقائي إن تُرك فارغاً', autocomplete: 'off' });
   const notes = notesField('notes', 'ملاحظات (اختياري)');
-  const refresh = () => { effT.textContent = summaryEffect('sale', ed.total(), pay.total(), !!cust.value()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
-  const save = h('button', { class: 'btn', id: 'save-sale', onclick: async () => {
+  const refresh = () => { pay.sync(); effT.textContent = summaryEffect('sale', ed.total(), pay.total(), !!cust.value()); sb.update(ed.total(), pay.total()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
+  const save = h('button', { class: 'btn cta', id: 'save-sale', onclick: async () => {
     const items = ed.payload(); if (!items.length) return toast('أضف صنفاً واحداً على الأقل', 'error');
     const payments = pay.payload(); if (!cust.value() && pay.total() + 1e-9 < ed.total()) return toast('البيع لزبون نقدي يجب أن يُدفع كاملاً', 'error');
-    const payload = { date: date.value, warehouse_id: wh.value, customer_id: cust.value() || null, items, payments, notes: notes.value };
+    const payload = { date: date.value || today(), warehouse_id: wh.value, customer_id: cust.value() || null, items, payments, notes: notes.value, ...(invno.value.trim() ? { invoice_no: invno.value.trim() } : {}) };
     const op = await submitDoc('sale', payload, 'بيع ' + money(ed.total()), 'تم حفظ فاتورة البيع', save);
-    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, -i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); cust.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); notes.value = ''; _debts = null; refresh(); if (op.status === 'processed' && op.result?.reallocated?.length) toast('أُعيد احتساب تكلفة ' + op.result.reallocated.length + ' فاتورة أحدث وفق FIFO الزمني (فرق التكلفة: ' + money(op.result.reallocated.reduce((s, x) => s + Number(x.delta), 0)) + ')', 'warn'); if (op.status === 'processed' && op.result?.id) showInvoice(op.result.id, 'sale'); }
+    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, -i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); cust.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); notes.value = ''; invno.value = ''; _debts = null; refresh(); if (op.status === 'processed' && op.result?.reallocated?.length) toast('أُعيد احتساب تكلفة ' + op.result.reallocated.length + ' فاتورة أحدث وفق FIFO الزمني (فرق التكلفة: ' + money(op.result.reallocated.reduce((s, x) => s + Number(x.delta), 0)) + ')', 'warn'); if (op.status === 'processed' && op.result?.id) showInvoice(op.result.id, 'sale'); }
   } }, 'حفظ الفاتورة');
   const recent = h('div', {}); loadDocs(recent, 'sale');
-  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'customer-q' }, 'الزبون'), cust.el, custHint), field('المستودع', wh), field('التاريخ', date), dHint), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', {}, 'الدفعات المستلمة (اختياري للزبون المعروف)'), pay.el, field('ملاحظات', notes), h('div', { style: 'margin-top:10px' }, save)),
+  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'customer-q' }, 'الزبون'), cust.el, custHint), field('المستودع', wh), field('التاريخ', date), field('رقم الفاتورة', invno), dHint), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
+    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', { class: 'h-ic' }, iconEl('wallet'), 'الدفع'), pay.el, field('ملاحظات', notes), sb.el, h('div', { style: 'margin-top:12px' }, save)),
     h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر الفواتير'), recent));
 }
 async function loadDocs(box, kind) {
@@ -114,19 +122,19 @@ const showInvoice = guardOnline(async (id, kind) => {
 // ---------------- المشتريات ----------------
 async function purchases(ctx) {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
-  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const sup = partyField({ types: ['supplier', 'both'], id: 'supplier', canEdit: canCat, placeholder: 'اكتب للبحث عن المورد', onPick: () => { supHint.set(''); partyBalance(sup.value()).then(b => supHint.set(balanceText('supplier', b))); } }); const invno = h('input', { id: 'invno', placeholder: 'رقم فاتورة المورد (اختياري)' });
-  const ed = lineEditor({ kind: 'purchase', whGetter: () => wh.value, dateGetter: () => date.value, partyGetter: () => sup.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null }); const pay = paymentRows(() => ed.total());
+  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const sup = partyField({ types: ['supplier', 'both'], id: 'supplier', canEdit: canCat, placeholder: 'اكتب للبحث عن المورد', onPick: () => { supHint.set(''); partyBalance(sup.value()).then(b => supHint.set(balanceText('supplier', b))); } }); const invno = h('input', { id: 'invno', placeholder: 'تلقائي إن تُرك فارغاً', autocomplete: 'off' });
+  const ed = lineEditor({ kind: 'purchase', whGetter: () => wh.value, dateGetter: () => date.value, partyGetter: () => sup.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, (np, extra) => { const ln = add(np); if (ln && extra) { if (extra.price > 0) ln.price = String(extra.price); if (extra.qty > 0) ln.qty = extra.qty; ed.redraw(); } }, q, { purchase: true }) : null, onAdded: canCat ? ensureBarcode : null }); const pay = paymentRows(() => ed.total()); const sb = summaryBar();
   const supHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
-  const refresh = () => { effT.textContent = summaryEffect('purchase', ed.total(), pay.total(), true); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
-  const save = h('button', { class: 'btn', id: 'save-purchase', onclick: async () => {
+  const refresh = () => { pay.sync(); effT.textContent = summaryEffect('purchase', ed.total(), pay.total(), true); sb.update(ed.total(), pay.total()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
+  const save = h('button', { class: 'btn cta', id: 'save-purchase', onclick: async () => {
     const items = ed.payload(); if (!items.length) return toast('أضف صنفاً', 'error'); if (!sup.value()) return toast('اختر المورد', 'error');
     if (items.some(i => i.price <= 0)) return toast('اكتب سعر الشراء لكل بند', 'error');
-    const op = await submitDoc('purchase', { date: date.value, warehouse_id: wh.value, supplier_id: sup.value(), invoice_no: invno.value, items, payments: pay.payload() }, 'شراء ' + money(ed.total()), 'تم حفظ فاتورة الشراء', save);
+    const op = await submitDoc('purchase', { date: date.value || today(), warehouse_id: wh.value, supplier_id: sup.value(), invoice_no: invno.value.trim() || null, items, payments: pay.payload() }, 'شراء ' + money(ed.total()), 'تم حفظ فاتورة الشراء', save);
     if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); sup.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); invno.value = ''; _debts = null; refresh(); }
   } }, 'حفظ فاتورة الشراء');
   const recent = h('div', {}); loadDocs(recent, 'purchase');
-  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'supplier-q' }, 'المورد'), sup.el, supHint), field('المستودع', wh), field('التاريخ', date), field('رقم فاتورة المورد', invno)), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', {}, 'دفعات مدفوعة للمورد الآن (اختياري)'), pay.el, h('div', { style: 'margin-top:10px' }, save)),
+  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'supplier-q' }, 'المورد'), sup.el, supHint), field('المستودع', wh), field('التاريخ', date), field('رقم الفاتورة (فاتورة المورد)', invno)), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
+    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', { class: 'h-ic' }, iconEl('wallet'), 'الدفع للمورد'), pay.el, sb.el, h('div', { style: 'margin-top:12px' }, save)),
     h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر فواتير الشراء'), recent));
 }
 
@@ -144,7 +152,7 @@ function productsTab(canEdit) {
   return manageList({ idp: 'plist', rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { base_updated_at: r.updated_at }),
     cols: [['الصنف', r => h('div', {}, r.name, r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => r.is_active === false ? badge('موقوف', 'pending') : badge('فعّال', 'processed')]] });
 }
-function productForm(p, onSaved, presetName = '') {
+function productForm(p, onSaved, presetName = '', opts = {}) {
   const isNew = !p; p = p || { id: uuid(), name: presetName, sku: '', reorder_level_base: 0, allow_fractional: true };
   const units = (cat.unitsOf[p.id] || []).map(u => ({ ...u, barcodes: cat.barcodes.filter(b => b.product_unit_id === u.id).map(b => b.barcode) }));
   if (!units.length) units.push({ id: uuid(), unit_name: '', conversion_to_base: 1, is_base: true, default_sale_price: '', level_no: 1, barcodes: [] , _new: true});
@@ -155,14 +163,17 @@ function productForm(p, onSaved, presetName = '') {
   const ph = hint(); const draw = () => ubox.replaceChildren(...units.map((u, i) => h('div', { class: 'row card', dataset: { unit: i } }, field(u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر', h('input', { class: 'u-name', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; } })),
     field('تساوي كم وحدة أساسية', numInput({ kind: 'qty', value: u.conversion_to_base, attrs: { class: 'u-conv', disabled: u.is_base }, onValue: (_, i) => { u.conversion_to_base = i.value; ph.set(priceHint(u)); } })),
     field('سعر البيع', numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, i) => { u.default_sale_price = i.value; ph.set(priceHint(u)); } })),
-    field('باركود (نص، يمكن عدة أكواد بفاصلة)', h('input', { class: 'u-bc num', value: u.barcodes.join(','), oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); } })),
+    field('باركود (نص، يمكن عدة أكواد بفاصلة)', h('input', { class: 'u-bc num', placeholder: 'يُنشأ تلقائياً إن تُرك فارغاً', value: u.barcodes.join(','), oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); } })),
     u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', onclick: () => { units.splice(i, 1); draw(); } }, '✕'))));
   draw();
+  const pPrice = numInput({ kind: 'money', value: '', attrs: { id: 'p-buyprice' } }), pQty = numInput({ kind: 'qty', value: '', attrs: { id: 'p-buyqty' } });
   const m = modal(h('div', {}, h('h3', {}, isNew ? 'صنف جديد' : 'تعديل صنف'), field('اسم الصنف', name), nameHint, h('div', { class: 'row' }, field('الرمز (SKU)', sku), field('العلامة التجارية', brand)), field('التصنيف', catSel), h('div', { class: 'row' }, field('حد إعادة الطلب (وحدة أساسية)', rl)), field('ملاحظات', pnotes), frac, active,
+    opts.purchase ? h('div', { class: 'card' }, h('h4', { style: 'margin-top:0' }, 'بيانات الشراء لهذه الفاتورة'), h('div', { class: 'row' }, field('سعر الشراء (لهذه الفاتورة)', pPrice), field('الكمية المشتراة الآن (بالوحدة الأساسية)', pQty))) : null,
     h('h4', {}, 'الوحدات'), ubox, ph, h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', level_no: units.length + 1, barcodes: [], _new: true }); draw(); } }, '+ وحدة أكبر (كرتونة…)'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'save-product', onclick: async ev => {
       if (!name.value.trim()) return toast('اكتب اسم الصنف', 'error');
       for (const u of units) { if (!u.unit_name.trim()) return toast('اسم الوحدة مطلوب', 'error'); if (!u.is_base && !(num(u.conversion_to_base) > 1)) return toast('الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية', 'error'); }
+      { const used = []; for (const u of units) { u.barcodes = u.barcodes.map(x => String(x).trim()).filter(Boolean); used.push(...u.barcodes); } for (const u of units) if (!u.barcodes.length && !cat.barcodes.some(b => b.product_unit_id === u.id)) { const c = genBarcode(used); u.barcodes = [c]; used.push(c); } }   // باركود تلقائي لكل وحدة بلا باركود
       for (const u of units) for (const bc of u.barcodes) { const t = cat.barcodes.find(b => b.barcode === String(bc).trim() && b.product_unit_id !== u.id); if (t) return toast(`الباركود ${bc} مستعمل لصنف «${cat.byId[t.product_id]?.name || 'آخر'}»`, 'error'); }
       const allBc = units.flatMap(u => u.barcodes.map(x => String(x).trim())); if (new Set(allBc).size !== allBc.length) return toast('باركود مكرر داخل نفس الصنف', 'error');
       ev.target.disabled = true; const base = (cat.byId?.[p.id]?.updated_at) || null;
@@ -176,7 +187,7 @@ function productForm(p, onSaved, presetName = '') {
         await D.put('products', { ...(cat.byId?.[p.id] || {}), id: p.id, business_id: B(), name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, is_active: active.input.checked });
         for (const [i, u] of units.entries()) { await D.put('product_units', { id: u.id, business_id: B(), product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), is_active: true });
           for (const bc of u.barcodes) if (!cat.barcodes.some(b => b.barcode === String(bc).trim())) await D.put('product_barcodes', { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() }); }
-        await loadCatalog(); m.close(); toast('حُفظ الصنف', 'ok'); onSaved(cat.byId[p.id]); SY.flush(); return;
+        await loadCatalog(); m.close(); toast('حُفظ الصنف', 'ok'); onSaved(cat.byId[p.id], opts.purchase ? { price: num(pPrice.value), qty: num(pQty.value) } : null); SY.flush(); return;
       }
       m.close(); toast('حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)', 'ok'); await flushThenRerender();
     } }, 'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
@@ -422,7 +433,7 @@ function reportTab(k) {
 async function dashboard(ctx) {
   const box = h('div', { class: 'grid g4', id: 'kpis' });
   if (can(ctx.perms, 'reports.view_cost') && navigator.onLine) { try { const r = await rpc('report_summary', { p_business: B(), p_from: monthStart(), p_to: today() });
-    box.append(kpi('مبيعات الشهر', money(r.net_sales)), kpi('ربح الشهر', money(r.net_profit), r.net_profit >= 0 ? 'pos' : 'neg'), kpi('قيمة المخزون', money(r.stock_value_now)), kpi('ديون الزبائن', money(r.receivables)), kpi('ديون الموردين', money(r.payables)), kpi('الصناديق', money(r.cash_total))); } catch (e) { box.append(h('p', { class: 'muted' }, errText(e))); } }
+    box.append(kpi('مبيعات الشهر', money(r.net_sales), 'k-pos', 'shopping-cart'), kpi('ربح الشهر', money(r.net_profit), r.net_profit >= 0 ? 'k-pos' : 'k-neg', 'trending-up'), kpi('قيمة المخزون', money(r.stock_value_now), 'k-info', 'package'), kpi('ديون الزبائن', money(r.receivables), 'k-warn', 'receipt'), kpi('ديون الموردين', money(r.payables), 'k-warn', 'receipt'), kpi('الصناديق', money(r.cash_total), 'k-pos', 'wallet')); } catch (e) { box.append(h('p', { class: 'muted' }, errText(e))); } }
   else box.append(h('p', { class: 'muted' }, 'اختر من القائمة. (المؤشرات المالية تتطلب صلاحية واتصالاً)'));
   const low = cat.products.filter(p => cat.warehouses.reduce((a, w) => a + stockOf(p.id, w.id), 0) <= (p.reorder_level_base || 0) && p.reorder_level_base > 0);
   return h('div', {}, top('لوحة التحكم'), box, low.length ? h('div', { class: 'card' }, h('h3', {}, 'أصناف تحت حد إعادة الطلب'), dataTable([['الصنف', r => r.name]], low)) : null);

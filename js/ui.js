@@ -39,10 +39,11 @@ export function productPicker(onPick, { placeholder = 'ابحث بالاسم أ�
   // إغلاق قائمة الاقتراحات عند النقر خارجها أو الهروب (لا تبقى فوق الأزرار)
   const away = e => { if (!wrap.isConnected) return document.removeEventListener('click', away); if (!wrap.contains(e.target)) box.hidden = true; };
   document.addEventListener('click', away); inp.addEventListener('keydown', e => { if (e.key === 'Escape') box.hidden = true; });
-  return h('div', {}, h('div', { class: 'row' }, wrap, cam), h('div', { class: 'u-hint', style: 'margin-top:4px' }, 'اختر الصنف من القائمة أو امسح باركوده — يُضاف كسطر جديد ويبقى الحقل جاهزاً للصنف التالي.'));
+  const nw = onNew ? h('button', { type: 'button', class: 'btn sec fix', id: 'pick-new', onclick: () => onNew(inp.value.trim()) }, iconEl('plus'), 'صنف جديد') : null;
+  return h('div', {}, h('div', { class: 'row picker-row' }, wrap, cam, nw), h('div', { class: 'u-hint', style: 'margin-top:4px' }, 'اختر الصنف من القائمة أو امسح باركوده — يُضاف كسطر جديد ويبقى الحقل جاهزاً للصنف التالي.'));
 }
 export function dataTable(cols, rows, { empty = 'لا توجد بيانات', stack = false } = {}) {
   if (!rows.length) return h('p', { class: 'muted' }, empty);
   return h('div', { class: 'tw' + (stack ? ' stack' : '') }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(c => h('th', {}, c[0])))), h('tbody', {}, rows.map(r => h('tr', {}, cols.map(c => { const v = c[1](r); return h('td', { class: c[2] || '', dataset: { label: c[0] } }, v instanceof Node ? v : (v ?? '')); }))))));
 }
-export const kpi = (label, value, cls = '') => h('div', { class: 'kpi ' + cls }, h('b', { class: 'num' }, value), h('span', {}, label));
+export const kpi = (label, value, cls = '', ic = '') => h('div', { class: 'kpi ' + cls }, ic ? iconEl(ic) : null, h('b', { class: 'num' }, value), h('span', {}, label));
