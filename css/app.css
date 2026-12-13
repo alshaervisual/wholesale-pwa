@@ -261,3 +261,38 @@ input:focus,select:focus,textarea:focus{border-color:var(--pos);box-shadow:0 0 0
   .tw.stack.lines td.l-act{grid-column:1 / -1;display:flex}
   .tw.stack.lines td.l-total{align-self:end;font-size:18px;font-weight:700}
 }
+
+/* ===== بطاقات البنود (كما في الفيديو): شارة المتوفر + بطاقة فارغة باختيار الصنف ===== */
+.stock-pill{display:inline-block;margin-top:var(--sp-4);padding:2px var(--sp-12);border-radius:var(--r-full);font-size:12px;line-height:20px;background:var(--pos-soft);color:var(--pos)}
+.stock-pill.zero{background:var(--warn-soft);color:var(--warn)}
+.tw.lines{overflow:visible}
+tr.blank td.blank-cell{display:flex;gap:var(--sp-8);align-items:flex-start}
+tr.blank .picker-row{flex-wrap:nowrap}.blank-cell>div:first-child{flex:1 1 auto;min-width:0}
+.add-more{width:100%}
+@media (max-width:820px){
+  tr.blank td.blank-cell{grid-column:1 / -1;padding-inline-end:0}
+  tr.blank .line-del{position:static;flex:0 0 48px;width:48px;height:48px}
+  .tw.stack.lines tr.blank{display:block}
+}
+
+/* ===== هوامش وتباعد الجوال (سلّم موحّد 4/8/12/16/24) =====
+   هامش الشاشة 16 · حشوة البطاقة 16 · الفراغ بين البطاقات 16 · بين الحقول 12 · التسمية→الحقل 6 · بين الأقسام 24 */
+@media (max-width:820px){
+  .main{padding-inline:max(var(--sp-16),env(safe-area-inset-right)) max(var(--sp-16),env(safe-area-inset-left));padding-top:var(--sp-16)}
+  .card{padding:var(--sp-16);margin-bottom:var(--sp-16);border-radius:var(--r-lg)}
+  .card>h4,.card>div>h4{margin:var(--sp-24) 0 var(--sp-8)}
+  .card>.sale-head+*,.card>*+*{margin-top:0}
+  label{margin:var(--sp-12) 0 6px}
+  .top{margin-bottom:var(--sp-12)}
+  .row{gap:var(--sp-12)}.row>*{flex:1 1 140px}
+  .sale-head{gap:var(--sp-12)}
+  .sumbar{margin-top:var(--sp-16)}
+  .add-more{margin-top:var(--sp-12)}
+  .tw.stack.lines tr{margin-bottom:var(--sp-12)}
+  .pay-note{margin:var(--sp-8) 0 var(--sp-12)}
+  .pf-actions{margin-top:var(--sp-8)}
+  .hint,.u-hint{margin-top:6px}
+  .suggest{max-height:50vh;overflow:auto}
+}
+@media (max-width:360px){.main{padding-inline:var(--sp-12)}.card{padding:var(--sp-12)}.seg-b{font-size:13px}}
+.sumbar .sb{background:none;border:0}.sumbar .sb+.sb{border-inline-start:1px solid var(--soft-line);border-radius:0}

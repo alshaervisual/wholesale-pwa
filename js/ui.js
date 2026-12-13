@@ -22,8 +22,8 @@ export function confirmBox(msg) { return new Promise(res => { const m = modal(h(
 const RK = 'recent:prod';
 export const recentIds = (k = RK) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
 export const bumpRecent = (id, k = RK) => { try { localStorage.setItem(k, JSON.stringify([id, ...recentIds(k).filter(x => x !== id)].slice(0, 30))); } catch { /* التخزين غير متاح */ } };
-export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew } = {}) {
-  const inp = h('input', { id: 'prodsearch', placeholder, autocomplete: 'off', inputmode: 'search' }); const box = h('div', { class: 'suggest', hidden: true });
+export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, id = 'prodsearch', compact = false } = {}) {
+  const inp = h('input', { id, 'aria-label': 'اسم الصنف', placeholder, autocomplete: 'off', inputmode: 'search' }); const box = h('div', { class: 'suggest', hidden: true });
   const pick = (p, u) => { box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
   const show = () => { const q = inp.value.trim(); const r = q ? searchProducts(inp.value) : recentIds().map(id => cat.byId?.[id]).filter(Boolean).slice(0, 8);
     const rows = r.map(p => h('div', { dataset: { pid: p.id }, onclick: () => pick(p) }, p.name, h('span', { class: 'muted' }, p.sku ? '  ' + p.sku : '')));
@@ -39,8 +39,8 @@ export function productPicker(onPick, { placeholder = 'ابحث بالاسم أ�
   // إغلاق قائمة الاقتراحات عند النقر خارجها أو الهروب (لا تبقى فوق الأزرار)
   const away = e => { if (!wrap.isConnected) return document.removeEventListener('click', away); if (!wrap.contains(e.target)) box.hidden = true; };
   document.addEventListener('click', away); inp.addEventListener('keydown', e => { if (e.key === 'Escape') box.hidden = true; });
-  const nw = onNew ? h('button', { type: 'button', class: 'btn sec fix', id: 'pick-new', onclick: () => onNew(inp.value.trim()) }, iconEl('plus'), 'صنف جديد') : null;
-  return h('div', {}, h('div', { class: 'row picker-row' }, wrap, cam, nw), h('div', { class: 'u-hint', style: 'margin-top:4px' }, 'اختر الصنف من القائمة أو امسح باركوده — يُضاف كسطر جديد ويبقى الحقل جاهزاً للصنف التالي.'));
+  const nw = onNew && !compact ? h('button', { type: 'button', class: 'btn sec fix', id: 'pick-new', onclick: () => onNew(inp.value.trim()) }, iconEl('plus'), 'صنف جديد') : null;
+  return h('div', {}, h('div', { class: 'row picker-row' }, wrap, cam, nw), compact ? null : h('div', { class: 'u-hint', style: 'margin-top:4px' }, 'اختر الصنف من القائمة أو امسح باركوده — يُضاف كسطر جديد ويبقى الحقل جاهزاً للصنف التالي.'));
 }
 export function dataTable(cols, rows, { empty = 'لا توجد بيانات', stack = false } = {}) {
   if (!rows.length) return h('p', { class: 'muted' }, empty);
