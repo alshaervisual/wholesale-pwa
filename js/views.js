@@ -78,7 +78,7 @@ async function sales(ctx) {
   const ed = lineEditor({ kind: 'sale', whGetter: () => wh.value, canOverride: can(ctx.perms, 'inventory.batch_override'), dateGetter: () => date.value, partyGetter: () => cust.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null, onAdded: canCat ? ensureBarcode : null });
   const custHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
   const dHint = hint(); const chkDate = () => dHint.set(date.value && date.value < today() ? 'فاتورة بتاريخ سابق: التكلفة تُحتسب من الدفعات المتاحة حتى ذلك التاريخ، وقد تُعاد تكلفة فواتير أحدث وفق FIFO الزمني (يتطلب صلاحية «بيع بتاريخ سابق» عند الحاجة).' : '', 'warn'); date.addEventListener('change', chkDate); date.addEventListener('input', chkDate);
-  const pay = paymentRows(() => ed.total()); const sb = summaryBar(); const invno = h('input', { id: 'sale-invno', placeholder: 'تلقائي إن تُرك فارغاً', autocomplete: 'off' });
+  const pay = paymentRows(() => ed.total()); const sb = summaryBar(); const invno = h('input', { id: 'sale-invno', placeholder: 'تلقائي', autocomplete: 'off' });
   const notes = notesField('notes', 'ملاحظات (اختياري)');
   const refresh = () => { pay.sync(); effT.textContent = summaryEffect('sale', ed.total(), pay.total(), !!cust.value()); sb.update(ed.total(), pay.total()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
   const save = h('button', { class: 'btn cta', id: 'save-sale', onclick: async () => {
@@ -89,8 +89,13 @@ async function sales(ctx) {
     if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, -i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); cust.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); notes.value = ''; invno.value = ''; _debts = null; refresh(); if (op.status === 'processed' && op.result?.reallocated?.length) toast('أُعيد احتساب تكلفة ' + op.result.reallocated.length + ' فاتورة أحدث وفق FIFO الزمني (فرق التكلفة: ' + money(op.result.reallocated.reduce((s, x) => s + Number(x.delta), 0)) + ')', 'warn'); if (op.status === 'processed' && op.result?.id) showInvoice(op.result.id, 'sale'); }
   } }, 'حفظ الفاتورة');
   const recent = h('div', {}); loadDocs(recent, 'sale');
-  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'customer-q' }, 'الزبون'), cust.el, custHint), field('المستودع', wh), field('التاريخ', date), field('رقم الفاتورة', invno), dHint), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', { class: 'h-ic' }, iconEl('wallet'), 'الدفع'), pay.el, field('ملاحظات', notes), sb.el, h('div', { style: 'margin-top:12px' }, save)),
+  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' },
+    h('div', { class: 'sale-head' }, field('التاريخ', date), field('رقم الفاتورة (اختياري)', invno)), dHint,
+    h('div', {}, h('label', { for: 'customer-q' }, 'الزبون'), cust.el, custHint),
+    cat.warehouses.length > 1 ? field('المستودع', wh) : h('div', { hidden: true }, wh),
+    h('h4', { class: 'h-ic' }, iconEl('wallet'), 'طريقة الدفع'), pay.el,
+    h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
+    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, field('ملاحظات', notes), sb.el, h('div', { style: 'margin-top:12px' }, save)),
     h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر الفواتير'), recent));
 }
 async function loadDocs(box, kind) {
@@ -122,7 +127,7 @@ const showInvoice = guardOnline(async (id, kind) => {
 // ---------------- المشتريات ----------------
 async function purchases(ctx) {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
-  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const sup = partyField({ types: ['supplier', 'both'], id: 'supplier', canEdit: canCat, placeholder: 'اكتب للبحث عن المورد', onPick: () => { supHint.set(''); partyBalance(sup.value()).then(b => supHint.set(balanceText('supplier', b))); } }); const invno = h('input', { id: 'invno', placeholder: 'تلقائي إن تُرك فارغاً', autocomplete: 'off' });
+  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const sup = partyField({ types: ['supplier', 'both'], id: 'supplier', canEdit: canCat, placeholder: 'اكتب للبحث عن المورد', onPick: () => { supHint.set(''); partyBalance(sup.value()).then(b => supHint.set(balanceText('supplier', b))); } }); const invno = h('input', { id: 'invno', placeholder: 'تلقائي', autocomplete: 'off' });
   const ed = lineEditor({ kind: 'purchase', whGetter: () => wh.value, dateGetter: () => date.value, partyGetter: () => sup.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, (np, extra) => { const ln = add(np); if (ln && extra) { if (extra.price > 0) ln.price = String(extra.price); if (extra.qty > 0) ln.qty = extra.qty; ed.redraw(); } }, q, { purchase: true }) : null, onAdded: canCat ? ensureBarcode : null }); const pay = paymentRows(() => ed.total()); const sb = summaryBar();
   const supHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
   const refresh = () => { pay.sync(); effT.textContent = summaryEffect('purchase', ed.total(), pay.total(), true); sb.update(ed.total(), pay.total()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
@@ -133,8 +138,9 @@ async function purchases(ctx) {
     if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); sup.remember(); ed.lines.length = 0; ed.redraw(); pay.reset(); invno.value = ''; _debts = null; refresh(); }
   } }, 'حفظ فاتورة الشراء');
   const recent = h('div', {}); loadDocs(recent, 'purchase');
-  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('label', { for: 'supplier-q' }, 'المورد'), sup.el, supHint), field('المستودع', wh), field('التاريخ', date), field('رقم الفاتورة (فاتورة المورد)', invno)), h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, h('h4', { class: 'h-ic' }, iconEl('wallet'), 'الدفع للمورد'), pay.el, sb.el, h('div', { style: 'margin-top:12px' }, save)),
+  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'sale-head' }, field('التاريخ', date), field('رقم الفاتورة (فاتورة المورد)', invno)), h('div', {}, h('label', { for: 'supplier-q' }, 'المورد'), sup.el, supHint), cat.warehouses.length > 1 ? field('المستودع', wh) : h('div', { hidden: true }, wh),
+    h('h4', { class: 'h-ic' }, iconEl('wallet'), 'الدفع للمورد'), pay.el, h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el,
+    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, sb.el, h('div', { style: 'margin-top:12px' }, save)),
     h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر فواتير الشراء'), recent));
 }
 

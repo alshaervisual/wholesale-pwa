@@ -74,6 +74,7 @@ export function paymentRows(totalGetter) {
       mode === 'partial' ? h('button', { type: 'button', class: 'btn sm bad fix', 'aria-label': 'حذف الدفعة', onclick: () => { rows.splice(i, 1); draw(); fire(); } }, iconEl('x')) : null)));
     seg.querySelectorAll('.seg-b').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     tools.hidden = mode !== 'partial';
+    el.classList.toggle('mode-full', mode === 'full');
     note.textContent = mode === 'debt' ? 'لا دفعات الآن: يُسجَّل كامل المبلغ ديناً على الطرف (يتطلب جهة معروفة).' : mode === 'full' ? 'يُدفع كامل الإجمالي من القناة المختارة.' : 'أضف دفعة أو أكثر؛ الباقي يُسجَّل ديناً.';
   };
   const add = amt => { rows.push({ cash: cat.cash[0]?.id, amount: amt ?? '' }); draw(); };
