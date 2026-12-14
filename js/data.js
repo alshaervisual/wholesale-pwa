@@ -42,3 +42,4 @@ export function genBarcode(extra = []) {
   }
   throw new Error('تعذّر توليد باركود فريد');
 }
+export const barcodesOfUnit = id => cat.barcodes.filter(b => b.product_unit_id === id).map(b => b.barcode);

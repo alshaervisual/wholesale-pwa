@@ -296,3 +296,17 @@ tr.blank .picker-row{flex-wrap:nowrap}.blank-cell>div:first-child{flex:1 1 auto;
 }
 @media (max-width:360px){.main{padding-inline:var(--sp-12)}.card{padding:var(--sp-12)}.seg-b{font-size:13px}}
 .sumbar .sb{background:none;border:0}.sumbar .sb+.sb{border-inline-start:1px solid var(--soft-line);border-radius:0}
+
+/* ===== مسح الباركود: الزر بجانب الحقل لا تحته؛ تفاصيل الوحدات؛ ترتيب الوحدات من الأكبر ===== */
+.picker-row{flex-wrap:wrap}
+.picker-row>.rel{flex:1 1 200px;min-width:0}
+@media (max-width:820px){.picker-row>.rel{flex:1 1 200px}.picker-row #pick-new{flex:1 1 100%}}
+.ubox{display:flex;flex-direction:column;gap:var(--sp-12)}
+.ubox>.card{margin-bottom:0}
+details.unit-details{margin-top:var(--sp-8);border:1px solid var(--soft-line);border-radius:var(--r-md);padding:var(--sp-8) var(--sp-12);background:var(--bg-subtle)}
+details.unit-details>summary{cursor:pointer;font-size:14px;font-weight:500;min-height:36px;display:flex;align-items:center;color:var(--text-primary)}
+.ud-row{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8) var(--sp-12);padding:var(--sp-12) 0;border-top:1px solid var(--soft-line)}
+.ud-name{grid-column:1 / -1;display:flex;gap:var(--sp-8);align-items:baseline}
+.ud-buy{display:flex;flex-direction:column;justify-content:flex-end}
+.ud-row .ud-bc{grid-column:1 / -1}.ud-row>div:last-child{grid-column:1 / -1}
+.l-estwrap .l-est{display:block}

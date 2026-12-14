@@ -1,39 +1,55 @@
 // محرر بنود المبيعات/المشتريات المشترك + الدفعات
 import { h, num, money, fmt, today, toast, errText } from './util.js';
-import { cat, baseUnit, stockOf, adjustStock, partyName } from './data.js';
+import { cat, baseUnit, stockOf, adjustStock, partyName, barcodesOfUnit } from './data.js';
 import { iconEl } from './icons.js';
 import { productPicker, field, sel, modal } from './ui.js';
 import { numInput, hint, lastPrice, rememberPrice } from './fields.js';
 import * as SY from './sync.js';
 import { rpc } from './api.js';
 
-export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGetter, onEditProduct, onNewProduct, onAdded }) {
+export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGetter, onEditProduct, onNewProduct, onAdded, costOf, unitDetails }) {
   const lines = []; let manual = null; const tbody = h('tbody'); const totalEl = h('b', { id: 'doc-total', class: 'num' }, '0'); const onchange = [];
   const gross = () => lines.reduce((a, l) => a + (l.product_id ? num(l.qty) * num(l.price) - num(l.discount) : 0), 0);
   const total = () => (manual != null && manual >= 0 && manual < gross() ? manual : gross());   // سعر يدوي للفاتورة (أقل من المجموع) = خصم موزَّع على البنود
   const fill = (l, p, u) => { l.product_id = p.id; l.unit_id = u.id; l.qty = l.qty || 1; l.price = kind === 'sale' ? (u.default_sale_price ?? '') : ''; l.discount = 0; l.batches = null; onAdded?.(p, u); redraw(); return l; };
   const convText = l => { const u = cat.unitById[l.unit_id]; const b = baseUnit(l.product_id); if (!u || !b || u.is_base) return ''; return `${fmt(num(l.qty), 3)} ${u.unit_name} = ${fmt(num(l.qty) * u.conversion_to_base, 3)} ${b.unit_name}`; };
   const priceHint = l => { const lp = lastPrice(kind, l.product_id, l.unit_id, partyGetter?.() || ''); if (lp == null) return ''; return h('button', { type: 'button', class: 'lastp', title: 'استخدم آخر سعر', onclick: () => { l.price = String(lp); redraw(); } }, 'آخر سعر: ' + money(lp)); };
+  const estCostOf = l => { const c = costOf?.(l.product_id); const u = cat.unitById[l.unit_id]; return c == null || !u ? null : num(l.qty) * u.conversion_to_base * c; };
+  const estText = l => { const c = estCostOf(l); if (c == null) return 'التكلفة: غير معروفة بعد'; const net = num(l.qty) * num(l.price) - num(l.discount); return `التكلفة ≈ ${money(c)} · الربح ≈ ${money(net - c)}`; };
+  // تفاصيل الوحدات (من الأكبر إلى الأصغر): سعر الشراء المشتق + سعر البيع + الباركود لكل وحدة
+  const unitsDesc = pid => [...(cat.unitsOf[pid] || [])].sort((a, b) => b.conversion_to_base - a.conversion_to_base);
+  const unitBuy = (l, u) => { const lu = cat.unitById[l.unit_id]; if (!lu || !(num(l.price) > 0)) return '—'; return money(num(l.price) / lu.conversion_to_base * u.conversion_to_base); };
+  const detailsEl = l => {
+    const ue = (l.ue ||= {});
+    const rows = unitsDesc(l.product_id).map(u => { const e = (ue[u.id] ||= { sale: u.default_sale_price ?? '', barcode: cat.barcodes.find(b => b.product_unit_id === u.id)?.barcode || '' });
+      return h('div', { class: 'ud-row' }, h('div', { class: 'ud-name' }, h('b', {}, u.unit_name), h('span', { class: 'u-hint' }, u.is_base ? ' (الأساسية)' : ` = ${fmt(u.conversion_to_base, 3)} أساسية`)),
+        h('div', { class: 'ud-buy' }, h('span', { class: 'u-hint' }, 'سعر الشراء'), h('b', { class: 'num ud-buyv', dataset: { unit: u.id } }, unitBuy(l, u))),
+        h('div', {}, h('label', {}, 'سعر البيع'), numInput({ kind: 'money', value: e.sale, attrs: { class: 'ud-sale', 'aria-label': 'سعر بيع ' + u.unit_name }, onValue: (_, i) => { e.sale = i.value; } })),
+        h('div', {}, h('label', {}, 'الباركود'), h('input', { class: 'ud-bc num', value: e.barcode, placeholder: 'يُنشأ تلقائياً إن تُرك فارغاً', 'aria-label': 'باركود ' + u.unit_name, oninput: ev => { e.barcode = ev.target.value; } })));
+    });
+    return h('details', { class: 'unit-details', open: !!l.ueOpen, ontoggle: ev => { l.ueOpen = ev.target.open; } }, h('summary', {}, 'تفاصيل الوحدات (أسعار وباركود)'), ...rows);
+  };
   const redraw = () => {
     tbody.replaceChildren(...lines.map((l, i) => {
-      if (!l.product_id) return h('tr', { dataset: { line: i }, class: 'blank' }, h('td', { colspan: 8, class: 'blank-cell', dataset: { label: 'الصنف' } }, productPicker((p, u) => { const un = u || baseUnit(p.id); if (!un) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error'); fill(l, p, un); }, { id: 'line-q-' + i, compact: true, placeholder: 'اسم الصنف — ابحث أو امسح الباركود', onNew: onNewProduct ? q => onNewProduct(q, (np) => { const un = baseUnit(np.id); if (un) fill(l, np, un); }) : null }), h('button', { type: 'button', class: 'btn sm bad line-del', title: 'حذف البند', 'aria-label': 'حذف البند', onclick: () => { lines.splice(i, 1); redraw(); upd(); } }, iconEl('x'))));
+      if (!l.product_id) return h('tr', { dataset: { line: i }, class: 'blank' }, h('td', { colspan: 10, class: 'blank-cell', dataset: { label: 'الصنف' } }, productPicker((p, u) => { const un = u || baseUnit(p.id); if (!un) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error'); fill(l, p, un); }, { id: 'line-q-' + i, compact: true, placeholder: 'اسم الصنف — ابحث أو امسح الباركود', onNew: onNewProduct ? q => onNewProduct(q, (np) => { const un = baseUnit(np.id); if (un) fill(l, np, un); }) : null }), h('button', { type: 'button', class: 'btn sm bad line-del', title: 'حذف البند', 'aria-label': 'حذف البند', onclick: () => { lines.splice(i, 1); redraw(); upd(); } }, iconEl('x'))));
       const units = cat.unitsOf[l.product_id] || []; const u = cat.unitById[l.unit_id]; const bq = num(l.qty) * (u?.conversion_to_base || 1);
       const avail = stockOf(l.product_id, whGetter()); const low = kind === 'sale' && bq > avail;
       const lab = t => ({ dataset: { label: t } });
       return h('tr', { dataset: { line: i } },
         h('td', lab('الصنف'), cat.byId[l.product_id]?.name, kind === 'sale' ? h('div', { class: 'stock-pill' + (avail <= 0 ? ' zero' : '') }, `المتوفر ${fmt(avail, 3)} ${baseUnit(l.product_id)?.unit_name || ''}`) : null, low ? h('div', { class: 'warn', style: 'font-size:12px' }, '⚠ أكبر من المتاح محلياً (الخادم يقرر)') : null,
-          l.batches?.length ? h('div', { class: 'badge' }, 'دفعة يدوية') : null),
-        h('td', lab('الوحدة'), sel(units.map(x => [x.id, x.unit_name]), l.unit_id, { class: 'f-unit', onchange: e => { l.unit_id = e.target.value; const nu = cat.unitById[l.unit_id]; if (kind === 'sale' && nu?.default_sale_price != null) l.price = nu.default_sale_price; l.batches = null; redraw(); upd(); } })),
+          l.batches?.length ? h('div', { class: 'badge' }, 'دفعة يدوية') : null, unitDetails ? detailsEl(l) : null),
+        h('td', lab('الوحدة'), sel([...units].sort((a, b) => b.conversion_to_base - a.conversion_to_base).map(x => [x.id, x.unit_name]), l.unit_id, { class: 'f-unit', onchange: e => { l.unit_id = e.target.value; const nu = cat.unitById[l.unit_id]; if (kind === 'sale' && nu?.default_sale_price != null) l.price = nu.default_sale_price; l.batches = null; redraw(); upd(); } })),
         h('td', lab('الكمية'), numInput({ kind: 'qty', value: l.qty, attrs: { class: 'f-qty', 'aria-label': 'الكمية' } }), h('div', { class: 'u-hint l-conv' }, convText(l))),
         h('td', lab('السعر'), numInput({ kind: 'money', value: l.price, attrs: { class: 'f-price', 'aria-label': 'السعر' } }), priceHint(l)),
         h('td', lab('الخصم'), numInput({ kind: 'money', value: l.discount, attrs: { class: 'f-disc', 'aria-label': 'الخصم' } })),
-        h('td', lab('الباركود'), kind === 'purchase' ? h('input', { class: 'f-barcode', placeholder: 'تلقائي إن تُرك فارغاً', 'aria-label': 'الباركود', value: l.barcode || cat.barcodes.find(b => b.product_unit_id === l.unit_id)?.barcode || '', oninput: e => { l.barcode = e.target.value; } }) : h('span', { class: 'num u-hint l-bc' }, cat.barcodes.find(b => b.product_unit_id === l.unit_id)?.barcode || 'يُنشأ عند الإضافة')),
+        h('td', lab('الباركود'), kind === 'purchase' ? h('input', { class: 'f-barcode', placeholder: 'تلقائي إن تُرك فارغاً', 'aria-label': 'الباركود', value: l.barcode || cat.barcodes.find(b => b.product_unit_id === l.unit_id)?.barcode || '', oninput: e => { l.barcode = e.target.value; } }) : h('span', { class: 'num u-hint l-bc' }, barcodesOfUnit(l.unit_id).join('، ') || 'يُنشأ عند الإضافة')),
         h('td', { class: 'num l-total', dataset: { label: 'الإجمالي' } }, money(num(l.qty) * num(l.price) - num(l.discount))),
+        costOf ? h('td', { class: 'l-estwrap', dataset: { label: 'تكلفة تقديرية' } }, h('span', { class: 'l-est u-hint num' }, estText(l))) : null,
         h('td', { class: 'l-act', dataset: { label: '' } }, h('button', { type: 'button', class: 'btn sm bad line-del', title: 'حذف البند', 'aria-label': 'حذف البند', onclick: () => { lines.splice(i, 1); redraw(); upd(); } }, iconEl('x')), onEditProduct ? h('button', { type: 'button', class: 'btn sm sec', title: 'تعديل بيانات الصنف', 'aria-label': 'تعديل الصنف', onclick: () => onEditProduct(cat.byId[l.product_id]) }, 'تعديل') : null, ' ', kind === 'sale' && canOverride ? h('button', { type: 'button', class: 'btn sm sec', onclick: () => chooseBatches(l) }, 'اختيار الدفعة') : null));
     }));
     upd();
   };
-  const upd = () => { totalEl.textContent = money(total()); tbody.querySelectorAll('tr').forEach((tr, i) => { const l = lines[i]; const lt = tr.querySelector('.l-total'); if (l && lt) lt.textContent = money(num(l.qty) * num(l.price) - num(l.discount)); }); onchange.forEach(f => f()); };
+  const upd = () => { totalEl.textContent = money(total()); tbody.querySelectorAll('tr').forEach((tr, i) => { const l = lines[i]; const lt = tr.querySelector('.l-total'); if (l && lt) lt.textContent = money(num(l.qty) * num(l.price) - num(l.discount)); const le = tr.querySelector('.l-est'); if (l && le) le.textContent = estText(l); if (l && unitDetails && l.product_id) tr.querySelectorAll('.ud-buyv').forEach(b => { const u = cat.unitById[b.dataset.unit]; if (u) b.textContent = unitBuy(l, u); }); }); onchange.forEach(f => f()); };
   const add = (p, unit) => {
     const u = unit || baseUnit(p.id); if (!u) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error');
     const blank = lines.find(l => !l.product_id); if (blank) return fill(blank, p, u);
@@ -60,8 +76,10 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
     if (c.contains('f-qty')) { l.qty = e.target.value; l.batches = null; const cv = tr.querySelector('.l-conv'); if (cv) cv.textContent = convText(l); }
     else if (c.contains('f-price')) l.price = e.target.value; else if (c.contains('f-disc')) l.discount = e.target.value; else return; upd(); });
   const addMore = h('button', { type: 'button', class: 'btn sec add-more', id: 'add-line', onclick: () => { if (!lines.some(l => !l.product_id)) lines.push({ product_id: null, qty: 1, price: '', discount: 0 }); redraw(); const k = lines.findIndex(l => !l.product_id); setTimeout(() => { const i = document.getElementById('line-q-' + k); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus(); } }, 30); } }, iconEl('plus'), 'إضافة صنف');
-  const el = h('div', {}, h('div', { class: 'tw stack lines' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'الكمية', 'السعر', 'خصم', 'باركود', 'الإجمالي', ''].map(t => h('th', {}, t)))), tbody)), addMore);
-  return { el, add, lines, total, redraw, picker: () => productPicker(add, { onNew: onNewProduct ? q => onNewProduct(q, add) : null }), totalEl, onchange: f => onchange.push(f),
+  const el = h('div', {}, h('div', { class: 'tw stack lines' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'الكمية', 'السعر', 'خصم', 'باركود', 'الإجمالي', costOf ? 'تقديري' : null, ''].filter(x => x !== null).map(t => h('th', {}, t)))), tbody)), addMore);
+  const estCost = () => { let c = 0, unknown = 0; for (const l of lines) { if (!l.product_id) continue; const x = estCostOf(l); if (x == null) unknown++; else c += x; } return { cost: c, unknown }; };
+  const unitEdits = () => { const out = []; for (const l of lines) { if (!l.product_id || !l.ue) continue; for (const [uid, e] of Object.entries(l.ue)) { const u = cat.unitById[uid]; if (!u) continue; const cur = cat.barcodes.find(b => b.product_unit_id === uid)?.barcode || ''; const saleChanged = String(e.sale ?? '') !== '' && num(e.sale) !== Number(u.default_sale_price ?? NaN); const bc = String(e.barcode || '').trim(); if (saleChanged || (bc && bc !== cur)) out.push({ unit: u, sale: saleChanged ? num(e.sale) : null, barcode: bc && bc !== cur ? bc : null, product_id: l.product_id }); } } return out; };
+  return { el, add, lines, total, redraw, estCost, unitEdits, picker: () => productPicker(add, { onNew: onNewProduct ? q => onNewProduct(q, add) : null }), totalEl, onchange: f => onchange.push(f),
     remember: () => lines.forEach(l => rememberPrice(kind, l.product_id, l.unit_id, num(l.price), partyGetter?.() || '')),
     setManual: v => { manual = v == null || v === '' ? null : num(v); upd(); }, gross, discountInfo: () => { const g = gross(); return manual != null && manual >= 0 && manual < g ? g - manual : 0; },
     payload: () => { const ls = lines.filter(l => l.product_id && num(l.qty) > 0); const g = ls.reduce((a, l) => a + num(l.qty) * num(l.price) - num(l.discount), 0); let d = manual != null && manual >= 0 && manual < g ? Math.round((g - manual) * 100) / 100 : 0, left = d;
