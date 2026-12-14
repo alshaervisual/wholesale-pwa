@@ -310,3 +310,18 @@ details.unit-details>summary{cursor:pointer;font-size:14px;font-weight:500;min-h
 .ud-buy{display:flex;flex-direction:column;justify-content:flex-end}
 .ud-row .ud-bc{grid-column:1 / -1}.ud-row>div:last-child{grid-column:1 / -1}
 .l-estwrap .l-est{display:block}
+
+/* نموذج الصنف: سلّم الوحدات */
+.ubox>.card .u-head{display:flex;justify-content:space-between;align-items:center;flex:1 0 100%}
+.ubox .bc-row{display:flex;gap:8px;align-items:stretch}
+.ubox .bc-row .u-bc{flex:1;min-width:0}
+.ubox .bc-row .btn{flex:0 0 auto;min-width:48px;min-height:48px}
+.ubox input.auto{background:var(--info-soft,#eef2ff);font-style:italic}
+.ubox .u-profit:empty,.ubox .u-hint:empty{display:none}
+#add-unit{width:100%;min-height:48px;margin-top:12px}
+
+/* استيراد من شيت */
+.si-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-12,12px)}
+.si-table input.si-in{width:100%}
+.si-table tr.si-bad td{background:var(--neg-soft,#fef3f2)}
+.si-table tr.si-skip td{background:var(--warn-soft,#fffaeb)}

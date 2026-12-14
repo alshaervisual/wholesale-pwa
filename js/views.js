@@ -4,6 +4,8 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, summaryBar, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, effect, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
+import { scanWithCamera } from './scanner.js';
+import { sheetImport } from './sheetimport.js';
 import * as SY from './sync.js';
 import * as D from './idb.js';
 import { rpc, select as dbSelect, getSession } from './api.js';
@@ -175,8 +177,9 @@ async function purchases(ctx) {
 // ---------------- الأصناف والجهات ----------------
 async function items(ctx) {
   const canEdit = can(ctx.perms, 'catalog.manage');
-  return tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات']], 'products', async t => {
+  return tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ...(canEdit && can(ctx.perms, 'finance.manage') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {
     if (t === 'products') return productsTab(canEdit);
+    if (t === 'import') return sheetImport();
     if (t === 'parties') return partiesTab(canEdit);
     if (t === 'accounts') return accountsTab(can(ctx.perms, 'finance.manage'));
     return moreTab(canEdit, can(ctx.perms, 'finance.manage'));
@@ -194,19 +197,53 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
   const frac = toggle('يقبل كسوراً في الوحدة الأساسية (مثل 0.5 كيلو)', { id: 'p-frac', checked: p.allow_fractional !== false }); const catSel = sel([['', '— بلا تصنيف —'], ...cat.categories.map(c => [c.id, c.name])], p.category_id || '', { id: 'p-cat' }); const brand = h('input', { id: 'p-brand', value: p.brand || '', autocomplete: 'off', placeholder: 'اختياري' }); const pnotes = notesField('p-notes', 'ملاحظات عن الصنف (اختياري)'); pnotes.value = p.notes || ''; const active = toggle('فعّال (يظهر في الفواتير والبحث)', { id: 'p-active', checked: p.is_active !== false }); const nameHint = hint();
   name.addEventListener('input', () => { const n = norm(name.value); const x = n.length >= 2 && cat.allProducts.find(y => y.id !== p.id && norm(y.name) === n); nameHint.set(x ? 'يوجد صنف بنفس الاسم' + (x.is_active === false ? ' (موقوف: فعّله بدل إنشاء جديد)' : '') : '', x ? 'warn' : ''); });
   const ubox = h('div', { class: 'ubox' }); const baseU = () => units.find(x => x.is_base); const priceHint = u => { const bu = baseU(); if (!u || u.is_base || !bu || !(num(u.conversion_to_base) > 0) || !(num(u.default_sale_price) > 0)) return ''; return `الوحدة الأساسية تعادل ${fmt(num(u.default_sale_price) / num(u.conversion_to_base), 3)} من سعر هذه الوحدة` + (num(bu.default_sale_price) > 0 && num(bu.default_sale_price) * num(u.conversion_to_base) < num(u.default_sale_price) ? ' — تنبيه: أرخص منها مفردة!' : ''); };
-  const ph = hint(); const draw = () => ubox.replaceChildren(...units.map((u, i) => h('div', { class: 'row card', dataset: { unit: i }, style: 'order:' + (-Math.round(num(u.conversion_to_base || 0) * 1000) || 0) }, field(u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر', h('input', { class: 'u-name', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; } })),
-    field('تساوي كم وحدة أساسية', numInput({ kind: 'qty', value: u.conversion_to_base, attrs: { class: 'u-conv', disabled: u.is_base }, onValue: (_, i) => { u.conversion_to_base = i.value; const cd = i.closest('.card'); if (cd) cd.style.order = String(-Math.round(num(i.value) * 1000) || 0); ph.set(priceHint(u)); } })),
-    field('سعر البيع', numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, i) => { u.default_sale_price = i.value; ph.set(priceHint(u)); } })),
-    field('سعر الشراء', numInput({ kind: 'money', value: u.default_purchase_price ?? '', attrs: { class: 'u-buy' }, onValue: (_, i) => { u.default_purchase_price = i.value; } })),
-    field('باركود (نص، يمكن عدة أكواد بفاصلة)', h('input', { class: 'u-bc num', placeholder: 'يُنشأ تلقائياً إن تُرك فارغاً', value: u.barcodes.join(','), oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); } })),
-    u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', onclick: () => { units.splice(i, 1); draw(); } }, '✕'))));
-  draw();
+  const ph = hint();
+  // سلّم الوحدات: بطاقة لكل وحدة (الأكبر أولاً بصرياً). أسعار الشراء/البيع تُحسب تلقائياً للوحدات الأصغر من سعر الأكبر ما دامت لم تُكتب يدوياً.
+  const hasV = v => v !== '' && v != null;
+  for (const u of units) u._m ||= { buy: hasV(u.default_purchase_price), sale: hasV(u.default_sale_price) };
+  const convOf = u => u.is_base ? 1 : num(u.conversion_to_base);
+  const ladder = () => [...units].sort((a, b) => convOf(b) - convOf(a));
+  const setBox = (inp, v) => { if (inp) inp.value = v === '' ? '' : String(Math.round(v * 10000) / 10000); };
+  const recalc = () => {
+    for (const [key, mk, ref] of [['default_purchase_price', 'buy', 'buy'], ['default_sale_price', 'sale', 'sale']]) {
+      let prev = null;
+      for (const u of ladder()) {
+        if (!u._m[mk]) {
+          const c = convOf(u);
+          if (prev && prev.p > 0 && c > 0 && prev.c > c) { u[key] = Math.round(prev.p / (prev.c / c) * 10000) / 10000; setBox(u._r?.[ref], u[key]); u._r?.[ref]?.classList.add('auto'); }
+          else { u[key] = ''; setBox(u._r?.[ref], ''); u._r?.[ref]?.classList.remove('auto'); }
+        } else u._r?.[ref]?.classList.remove('auto');
+        const pv = num(u[key]); prev = pv > 0 && convOf(u) > 0 ? { p: pv, c: convOf(u) } : prev;
+      }
+    }
+    const bu = baseU();
+    for (const u of units) { const b = num(u.default_purchase_price), s = num(u.default_sale_price); u._r?.profit && (u._r.profit.textContent = b > 0 && s > 0 ? `الربح للوحدة: ${fmt(s - b, 2)} (${fmt((s - b) / b * 100, 1)}%)` + (s < b ? ' — تنبيه: البيع أقل من الشراء!' : '') : ''); u._r?.eq && (u._r.eq.textContent = !u.is_base && bu && convOf(u) > 0 ? `= ${fmt(convOf(u), 3)} ${bu.unit_name || 'وحدة أساسية'}` : ''); }
+    ph.set(units.filter(x => !x.is_base).map(priceHint).filter(Boolean).join(' • '));
+  };
+  const codeOk = (u, code) => { const t = cat.barcodes.find(b => b.barcode === code && b.product_unit_id !== u.id); if (t) return `الباركود ${code} مستعمل لصنف «${cat.byId[t.product_id]?.name || 'آخر'}»`; const o = units.find(x => x !== u && x.barcodes.includes(code)); return o ? 'نفس الباركود مكتوب لوحدة أخرى في هذا الصنف' : ''; };
+  const draw = () => ubox.replaceChildren(...units.map((u, i) => {
+    u._r = {}; const bcIn = h('input', { class: 'u-bc num', placeholder: 'امسح بالكاميرا أو بالماسح أو اكتب', inputmode: 'numeric', autocomplete: 'off', dir: 'ltr', value: u.barcodes.join(','), 'aria-label': 'باركود ' + (u.unit_name || 'الوحدة'),
+      oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const n = [...ubox.querySelectorAll('input')]; const k = n.indexOf(e.target); n[k + 1]?.focus(); } } });
+    const setCode = code => { const err = codeOk(u, code); if (err) return toast(err, 'error'); u.barcodes = [code]; bcIn.value = code; toast('تم تسجيل الباركود ' + code, 'ok'); };
+    u._r.eq = h('div', { class: 'u-hint', 'aria-live': 'polite' }); u._r.profit = h('div', { class: 'u-hint u-profit' });
+    const buyI = numInput({ kind: 'money', value: u.default_purchase_price ?? '', attrs: { class: 'u-buy' }, onValue: (_, inp) => { u._m.buy = inp.value.trim() !== ''; u.default_purchase_price = inp.value; recalc(); } });
+    const saleI = numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, inp) => { u._m.sale = inp.value.trim() !== ''; u.default_sale_price = inp.value; recalc(); } });
+    u._r.buy = buyI; u._r.sale = saleI;
+    return h('div', { class: 'row card', dataset: { unit: i }, style: 'order:' + (-Math.round(num(u.conversion_to_base || 0) * 1000) || 0) },
+      h('div', { class: 'u-head' }, h('b', {}, u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر'), u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', 'aria-label': 'حذف الوحدة', onclick: () => { units.splice(i, 1); draw(); recalc(); } }, '✕')),
+      field('اسم الوحدة', h('input', { class: 'u-name', placeholder: u.is_base ? 'مثال: حبة' : 'مثال: كرتونة', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; recalc(); } })),
+      u.is_base ? null : field('عدد الوحدات الأساسية داخلها', numInput({ kind: 'qty', value: u.conversion_to_base, attrs: { class: 'u-conv', placeholder: 'مثال: 12' }, onValue: (_, inp) => { u.conversion_to_base = inp.value; const cd = inp.closest('.card'); if (cd) cd.style.order = String(-Math.round(num(inp.value) * 1000) || 0); recalc(); } })), u.is_base ? null : u._r.eq,
+      field('سعر الشراء لهذه الوحدة', buyI), field('سعر البيع لهذه الوحدة', saleI), u._r.profit,
+      field('باركود هذه الوحدة', h('div', { class: 'bc-row' }, bcIn, h('button', { type: 'button', class: 'btn sm sec u-scan', 'aria-label': 'مسح الباركود بالكاميرا', onclick: () => scanWithCamera(setCode) }, iconEl('scan-barcode')), h('button', { type: 'button', class: 'btn sm sec u-gen', 'aria-label': 'توليد باركود', onclick: () => { const used = [...cat.barcodes.map(b => b.barcode), ...units.flatMap(x => x.barcodes)]; setCode(genBarcode(used)); } }, 'توليد'))));
+  }));
+  draw(); recalc();
   const pPrice = numInput({ kind: 'money', value: '', attrs: { id: 'p-buyprice' } }), pQty = numInput({ kind: 'qty', value: '', attrs: { id: 'p-buyqty' } });
   const m = modal(h('div', {}, h('h3', {}, isNew ? 'صنف جديد' : 'تعديل صنف'), field('اسم الصنف', name), nameHint, h('div', { class: 'row' }, field('الرمز (SKU)', sku), field('العلامة التجارية', brand)), field('التصنيف', catSel), h('div', { class: 'row' }, field('حد إعادة الطلب (وحدة أساسية)', rl)), field('ملاحظات', pnotes), frac, active,
     opts.purchase ? h('div', { class: 'card' }, h('h4', { style: 'margin-top:0' }, 'بيانات الشراء لهذه الفاتورة'), h('div', { class: 'row' }, field('سعر الشراء (لهذه الفاتورة)', pPrice), field('الكمية المشتراة الآن (بالوحدة الأساسية)', pQty))) : null,
-    h('h4', {}, 'الوحدات'), ubox, ph, h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', level_no: units.length + 1, barcodes: [], _new: true }); draw(); } }, '+ وحدة أكبر (كرتونة…)'),
+    h('h4', {}, 'الوحدات'), ubox, ph, h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', default_purchase_price: '', level_no: units.length + 1, barcodes: [], _new: true, _m: { buy: false, sale: false } }); draw(); recalc(); ubox.querySelector('.card:last-child .u-name')?.focus(); } }, '+ إضافة وحدة أكبر (كرتونة، علبة…)'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'save-product', onclick: async ev => {
       if (!name.value.trim()) return toast('اكتب اسم الصنف', 'error');
+      for (const u of units.filter(x => x._new && !x.is_base && !x.unit_name.trim() && !String(x.conversion_to_base).trim() && !x.barcodes.length)) units.splice(units.indexOf(u), 1);
       for (const u of units) { if (!u.unit_name.trim()) return toast('اسم الوحدة مطلوب', 'error'); if (!u.is_base && !(num(u.conversion_to_base) > 1)) return toast('الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية', 'error'); }
       { const used = []; for (const u of units) { u.barcodes = u.barcodes.map(x => String(x).trim()).filter(Boolean); used.push(...u.barcodes); } for (const u of units) if (!u.barcodes.length && !cat.barcodes.some(b => b.product_unit_id === u.id)) { const c = genBarcode(used); u.barcodes = [c]; used.push(c); } }   // باركود تلقائي لكل وحدة بلا باركود
       for (const u of units) for (const bc of u.barcodes) { const t = cat.barcodes.find(b => b.barcode === String(bc).trim() && b.product_unit_id !== u.id); if (t) return toast(`الباركود ${bc} مستعمل لصنف «${cat.byId[t.product_id]?.name || 'آخر'}»`, 'error'); }
@@ -292,7 +329,7 @@ async function inventory(ctx) {
   return tabs([['stock', 'الأرصدة'], ['count', 'جرد'], ['damage', 'تالف/فاقد']], 'stock', async t => {
     if (t === 'stock') return stockTab(canCost);
     if (!canAdj) return h('p', { class: 'muted' }, 'ليست لديك صلاحية الجرد والتالف');
-    return t === 'count' ? countTab() : damageTab();
+    return t === 'count' ? countTab(can(ctx.perms, 'catalog.manage')) : damageTab();
   });
 }
 function stockTab(canCost) {
@@ -306,7 +343,7 @@ function stockTab(canCost) {
 }
 function unitsText(pid, q) { let left = q; const us = [...(cat.unitsOf[pid] || [])].sort((a, b) => b.conversion_to_base - a.conversion_to_base); const out = []; for (const u of us) { const n = Math.floor(left / u.conversion_to_base + 1e-9); if (n > 0 && u.conversion_to_base > 1) { out.push(`${n} ${u.unit_name}`); left -= n * u.conversion_to_base; } } if (left > 1e-9 || !out.length) out.push(`${fmt(left, 3)} ${baseUnit(pid)?.unit_name || ''}`); return out.join(' + '); }
 const diffText = (l, sys) => { if (l.qty === '' || l.qty == null) return ''; const d = num(l.qty) * (cat.unitById[l.unit_id]?.conversion_to_base || 1) - sys; return Math.abs(d) < 1e-9 ? 'مطابق' : (d > 0 ? '+' : '') + fmt(d, 3); };
-function countTab() {
+function countTab(canCat) {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); const type = sel([['periodic', 'جرد دوري'], ['opening', 'جرد افتتاحي']], 'periodic', { id: 'count-type' }); const date = dateInput();
   const lines = []; const tbody = h('tbody');
   const draw = () => tbody.replaceChildren(...lines.map((l, i) => { const sys = stockOf(l.product_id, wh.value);
@@ -317,7 +354,8 @@ function countTab() {
       type.value === 'opening' ? h('td', { dataset: { label: 'تكلفة الوحدة الأساسية' } }, h('input', { class: 'c-cost num', type: 'number', min: '0', step: 'any', placeholder: 'تكلفة الوحدة الأساسية', value: l.cost, oninput: e => { l.cost = e.target.value; } })) :
         h('td', { dataset: { label: 'التصنيف' } }, sel([['adjust_stock', 'نقص حقيقي (خسارة)'], ['unitemized_sales', 'مبيعات غير مفصلة'], ['informational', 'للعلم فقط']], l.disp, { class: 'c-disp', onchange: e => { l.disp = e.target.value; } })), h('td', { dataset: { label: '' } }, h('button', { type: 'button', class: 'btn sm bad', 'aria-label': 'حذف', onclick: () => { lines.splice(i, 1); draw(); } }, iconEl('x')))); }));
   type.addEventListener('change', draw);
-  const add = (p, u) => { const un = u || baseUnit(p.id); if (!un) return toast('الصنف بلا وحدات', 'error'); lines.push({ product_id: p.id, unit_id: un.id, qty: '', cost: '', disp: 'adjust_stock' }); draw(); };
+  const guessCost = pid => { for (const u of cat.unitsOf[pid] || []) { const dp = Number(u.default_purchase_price); if (dp > 0 && Number(u.conversion_to_base) > 0) return String(Math.round(dp / Number(u.conversion_to_base) * 1e6) / 1e6); } return ''; };   // تكلفة الوحدة الأساسية من سعر الشراء المحفوظ
+  const add = (p, u) => { const un = u || baseUnit(p.id); if (!un) return toast('الصنف بلا وحدات', 'error'); lines.push({ product_id: p.id, unit_id: un.id, qty: '', cost: guessCost(p.id), disp: 'adjust_stock' }); draw(); };
   const save = h('button', { class: 'btn', id: 'save-count', onclick: async () => {
     if (!lines.length) return toast('أضف أصنافاً', 'error'); if (lines.some(l => l.qty === '')) return toast('اكتب الكمية المعدودة لكل صنف (صفر إن لم يوجد)', 'error');
     for (const l of lines) { const u = cat.unitById[l.unit_id]; if (l.bc && l.bc.trim() && u) { const err = await persistBarcode(u, l.bc); if (err) return toast(err, 'error'); } }
@@ -325,7 +363,7 @@ function countTab() {
     const payload = { date: date.value, warehouse_id: wh.value, type: type.value, items: lines.map(l => ({ product_id: l.product_id, unit_id: l.unit_id, qty: num(l.qty), disposition: l.disp, ...(type.value === 'opening' ? { unit_cost_base: num(l.cost) } : {}) })) };
     const op = await submitDoc('stock_count', payload, 'جرد', 'تم اعتماد الجرد', save); if (op.status === 'processed') { lines.length = 0; draw(); }
   } }, 'اعتماد الجرد');
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('النوع', type), field('المستودع', wh), field('التاريخ', date)), h('div', { style: 'margin:10px 0' }, productPicker(add)), h('div', { class: 'tw stack' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'الباركود', 'المعدود', 'رصيد النظام (أساسي)', 'الفرق (أساسي)', 'التصنيف / التكلفة', ''].map(t => h('th', {}, t)))), tbody)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('النوع', type), field('المستودع', wh), field('التاريخ', date)), h('div', { style: 'margin:10px 0' }, productPicker(add, { onNew: canCat ? q => productForm(null, np => add(np), q) : null })), h('div', { class: 'tw stack' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'الباركود', 'المعدود', 'رصيد النظام (أساسي)', 'الفرق (أساسي)', 'التصنيف / التكلفة', ''].map(t => h('th', {}, t)))), tbody)), h('div', { style: 'margin-top:10px' }, save));
 }
 function damageTab() {
   const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); let prod = null; const info = h('p', { id: 'dmg-prod', class: 'muted' }, 'اختر الصنف'); const unit = h('select', { id: 'dmg-unit' });

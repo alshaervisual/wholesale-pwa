@@ -1,0 +1,170 @@
+// استيراد مرن من شيت (xlsx أو CSV): اختيار الورقة وسطر العناوين، ربط الأعمدة، معاينة قابلة للتعديل، ثم تنفيذ ذرّي.
+// الكتابة تمر عبر RPC import_opening_data الموجودة (فحص تجريبي ثم تنفيذ) — لا منطق محاسبي جديد: أصناف ووحداتها وباركوداتها + جرد افتتاحي بتكلفة.
+// سعر الشراء لكل وحدة يُحفظ بعد الاستيراد عبر مسار الكتالوج العادي (product_units.default_purchase_price).
+import { h, toast, errText, num, fmt, today, uuid } from './util.js';
+import { field, confirmBox } from './ui.js';
+import { readWorkbook } from './importer.js';
+import { cat, loadCatalog } from './data.js';
+import { rpc } from './api.js';
+import * as SY from './sync.js';
+
+const B = () => SY.state.business;
+const colName = n => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+const colIdx = ref => { let n = 0; for (const c of ref.replace(/[0-9]/g, '')) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
+const rowIdx = ref => parseInt(ref.replace(/[A-Z]/g, ''), 10) - 1;
+const txt = v => v == null ? '' : (typeof v === 'number' ? String(v) : String(v)).replace(/\s+/g, ' ').trim();
+const toNum = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : num(v); return Number.isFinite(n) ? n : NaN; };
+const normName = s => String(s ?? '').replace(/[ً-ٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
+
+function parseCsv(text) {
+  const first = text.split('\n')[0] || ''; const d = [',', ';', '\t'].map(c => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === d) { row.push(cur); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; } else cur += c; }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); } return rows;
+}
+const gridOf = cells => { const g = []; let mc = 0; for (const [ref, v] of Object.entries(cells)) { const r = rowIdx(ref), c = colIdx(ref); (g[r] ||= [])[c] = v; mc = Math.max(mc, c + 1); } for (let r = 0; r < g.length; r++) g[r] ||= []; return { grid: g, cols: mc }; };
+
+// الحقول التي يمكن ربطها بأعمدة، مع كلمات تخمين من عنوان العمود
+const FIELDS = [
+  { k: 'name', label: 'اسم الصنف', req: true, re: /اسم\s*الصنف|اسم\s*المنتج|^الصنف|^الاسم|\bname\b|item/i },
+  { k: 'category', label: 'التصنيف', re: /تصنيف|فئة|قسم|category/i },
+  { k: 'pack', label: 'اسم الوحدة الأكبر (كرتونة/علبة…)', re: /وحدة\s*الجرد|وحدة\s*الشراء|وحدة\s*العبوة|^الوحدة$|^وحدة$|unit/i },
+  { k: 'contain', label: 'عدد الوحدات الصغيرة داخلها', re: /داخل\s*العبوة|عدد\s*الوحدات|معامل|يحتوي|contains|pack\s*size/i },
+  { k: 'buy', label: 'سعر الشراء للعبوة (الوحدة الأكبر)', re: /سعر\s*الشراء|تكلفة|سعر\s*الجملة\s*للعبوة|buy|cost/i },
+  { k: 'sale', label: 'سعر البيع للعبوة (الوحدة الأكبر)', re: /سعر\s*البيع|sale|sell|price/i },
+  { k: 'bcPack', label: 'باركود العبوة', re: /باركود\s*(ال)?(عبوة|كرتونة|باكو)|^الباركود$|^باركود$|barcode/i },
+  { k: 'bcSmall', label: 'باركود الوحدة الصغرى', re: /باركود\s*(ال)?(حبة|صغر|وحدة)/i },
+  { k: 'qty', label: 'الكمية الموجودة (جرد)', re: /كمية\s*الجرد|^الكمية|المتبقي|الموجود|qty|quantity|stock/i }
+];
+
+// يبني صفاً قابلاً للتعديل من سطر الشيت
+const buildRow = (grid, r, map, opt) => { const g = k => map[k] == null ? null : grid[r][map[k]];
+  const R = { src: r + 1, include: true, name: txt(g('name')), category: txt(g('category')), pack: txt(g('pack')), contain: toNum(g('contain')), small: opt.small, buy: toNum(g('buy')), sale: toNum(g('sale')), bcPack: txt(g('bcPack')), bcSmall: txt(g('bcSmall')), qty: toNum(g('qty')) };
+  return R; };
+
+// تحويل الصفوف إلى حمولة RPC + قائمة مشاكل لكل صف
+export function toPayload(rows, opt) {
+  const products = [], stock = [], problems = []; const seen = new Set(), seenBc = new Set();
+  rows.forEach((R, i) => { const P = []; R.problems = P; if (!R.include) return;
+    const key = normName(R.name); if (!key) { P.push('الاسم ناقص'); return; }
+    if (seen.has(key)) P.push('اسم مكرر في الملف'); seen.add(key);
+    if (cat.allProducts.some(p => normName(p.name) === key)) { P.push('موجود مسبقاً في النظام — لن يُستورد (عدّل الاسم أو ألغِ التحديد)'); R.exists = true; }
+    for (const [lbl, v] of [['العدد داخل العبوة', R.contain], ['سعر الشراء', R.buy], ['سعر البيع', R.sale], ['الكمية', R.qty]]) if (Number.isNaN(v) || (v != null && v < 0)) P.push(lbl + ' غير صالح');
+    const twoUnits = R.pack && R.contain > 1 && R.small && normName(R.pack) !== normName(R.small);
+    const units = [];
+    const bcs = x => { const a = x ? [x] : []; for (const b of a) { if (seenBc.has(b)) P.push('باركود مكرر في الملف: ' + b); else if (cat.barcodes.some(c => c.barcode === b)) P.push('الباركود ' + b + ' موجود مسبقاً'); seenBc.add(b); } return a; };
+    if (twoUnits) {
+      units.push({ name: R.pack, conv_to_base: R.contain, price: R.sale ?? null, barcodes: bcs(R.bcPack) });
+      units.push({ name: R.small, conv_to_base: 1, price: R.sale > 0 ? Math.round(R.sale / R.contain * 10000) / 10000 : null, barcodes: bcs(R.bcSmall) });
+    } else units.push({ name: R.pack || R.small || 'حبة', conv_to_base: 1, price: R.sale ?? null, barcodes: bcs(R.bcPack || R.bcSmall) });
+    R.units = units; R.conv = twoUnits ? R.contain : 1;
+    R.buyBase = R.buy > 0 ? Math.round(R.buy / (twoUnits && !opt.qtyInSmall ? 1 : 1) / (twoUnits ? R.contain : 1) * 1e6) / 1e6 : null;
+    if (R.qty > 0) { const qb = twoUnits && !opt.qtyInSmall ? R.qty * R.contain : R.qty; if (R.buyBase == null) P.push('الكمية موجودة لكن سعر الشراء ناقص (مطلوب لتقييم المخزون)'); else stock.push({ product: R.name, qty_base: qb, unit_cost_base: R.buyBase }); }
+    if (!P.length || (P.length === 1 && R.exists)) { if (!R.exists) products.push({ name: R.name, category: R.category || null, units }); }
+  });
+  rows.forEach(R => { if (R.include && R.problems?.length && !(R.problems.length === 1 && R.exists)) problems.push(`الصف ${R.src} «${R.name || '—'}»: ${R.problems.join('، ')}`); });
+  const names = new Set(products.map(p => p.name)); const stockOk = stock.filter(s => names.has(s.product));
+  return { payload: { source_name: opt.fileName, opening_date: opt.date, products, opening_stock: stockOk }, problems };
+}
+
+const sha = async o => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(o))))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+export function sheetImport() {
+  const st = { wb: null, sheets: [], sheet: '', grid: [], cols: 0, headRow: 1, map: {}, rows: [], fileName: '' };
+  const root = h('div', { class: 'card', id: 'sheet-import' });
+  const file = h('input', { type: 'file', id: 'si-file', accept: '.xlsx,.csv,.txt' });
+  const body = h('div', { id: 'si-body' }); const out = h('div', { id: 'si-out' });
+  const dateI = h('input', { type: 'date', id: 'si-date', value: today() });
+  const smallI = h('input', { id: 'si-small', value: 'حبة', placeholder: 'مثال: حبة' });
+  const qtyUnit = h('select', { id: 'si-qtyunit' }, h('option', { value: 'pack' }, 'الكمية بالوحدة الأكبر (العبوة)'), h('option', { value: 'small' }, 'الكمية بالوحدة الصغرى'));
+
+  const loadFile = async () => {
+    const f = file.files[0]; if (!f) return; st.fileName = f.name; out.replaceChildren(); body.replaceChildren();
+    try {
+      if (/\.xlsx$/i.test(f.name)) { st.wb = await readWorkbook(await f.arrayBuffer()); st.sheets = st.wb.sheetNames; }
+      else { const g = parseCsv(new TextDecoder('utf-8').decode(await f.arrayBuffer())); st.wb = { csv: g }; st.sheets = ['CSV']; }
+      await pickSheet(st.sheets.find(n => /جرد|أصناف|الأصناف|items|stock/i.test(n)) || st.sheets[0]);
+    } catch (e) { toast('تعذّرت قراءة الملف: ' + errText(e), 'error'); }
+  };
+  const pickSheet = async name => {
+    st.sheet = name;
+    if (st.wb.csv) { st.grid = st.wb.csv.map(r => r.map(c => (c ?? '').trim() === '' ? undefined : c)); st.cols = Math.max(0, ...st.grid.map(r => r.length)); }
+    else { const cells = await st.wb.load(name); const g = gridOf(cells || {}); st.grid = g.grid; st.cols = g.cols; }
+    // سطر العناوين: أول سطر (ضمن 15) فيه 3 نصوص غير رقمية على الأقل
+    let hr = 1, best = 0;   // أفضل سطر عناوين = الأكثر مطابقة لأسماء الحقول المعروفة (ضمن أول 40 سطراً)، وإلا أول سطر فيه 3 نصوص قصيرة
+    for (let r = 0; r < Math.min(40, st.grid.length); r++) { const cells = (st.grid[r] || []).map(v => txt(v)).filter(t => t && t.length < 60 && isNaN(Number(t))); const sc = FIELDS.filter(f => cells.some(t => f.re.test(t))).length; if (sc > best) { best = sc; hr = r + 1; } }
+    if (best < 2) for (let r = 0; r < Math.min(15, st.grid.length); r++) { const t = (st.grid[r] || []).filter(v => typeof v === 'string' && txt(v) && txt(v).length < 60 && isNaN(Number(v))).length; if (t >= 3) { hr = r + 1; break; } }
+    st.headRow = hr; guess(); render();
+  };
+  const heads = () => Array.from({ length: st.cols }, (_, c) => ({ c, t: txt((st.grid[st.headRow - 1] || [])[c]) }));
+  const guess = () => { st.map = {}; const used = new Set(); for (const f of FIELDS) { const hit = heads().find(x => x.t && !used.has(x.c) && f.re.test(x.t)); if (hit) { st.map[f.k] = hit.c; used.add(hit.c); } } };
+
+  const render = () => {
+    const hd = heads(); const opts = [['', '— لا تستورد —'], ...hd.filter(x => x.t).map(x => [String(x.c), `${colName(x.c)} — ${x.t}`])];
+    const sheetSel = h('select', { id: 'si-sheet', onchange: e => pickSheet(e.target.value) }, st.sheets.map(n => h('option', { value: n, selected: n === st.sheet }, n)));
+    const headI = h('input', { id: 'si-head', type: 'number', min: '1', max: '50', value: st.headRow, style: 'max-width:90px', onchange: e => { st.headRow = Math.max(1, +e.target.value || 1); guess(); render(); } });
+    const mapGrid = h('div', { class: 'si-map' }, FIELDS.map(f => field(f.label + (f.req ? ' *' : ''), h('select', { class: 'si-col', dataset: { k: f.k }, onchange: e => { st.map[f.k] = e.target.value === '' ? null : +e.target.value; } }, opts.map(([v, t]) => h('option', { value: v, selected: String(st.map[f.k] ?? '') === v }, t))))));
+    body.replaceChildren(
+      h('div', { class: 'row' }, field('الورقة (الشيت)', sheetSel), field('رقم سطر العناوين', headI), field('اسم الوحدة الصغرى (ثابت)', smallI)),
+      h('h4', {}, 'اربط أعمدة الملف بالحقول'), h('p', { class: 'muted' }, 'جرى تخمين الأعمدة من عناوينها؛ غيّر أي ربط أو اختر «لا تستورد». الحقل المميّز بنجمة إلزامي.'), mapGrid,
+      h('div', { class: 'row' }, field('تاريخ الجرد الافتتاحي', dateI), field('وحدة الكمية', qtyUnit)),
+      h('button', { class: 'btn', id: 'si-preview', onclick: preview }, 'معاينة وتعديل الصفوف'));
+  };
+
+  const drawRows = () => {
+    const opt = { small: smallI.value.trim() || 'حبة', date: dateI.value, qtyInSmall: qtyUnit.value === 'small', fileName: st.fileName };
+    const { payload, problems } = toPayload(st.rows, opt); st.payload = payload; st.problems = problems;
+    const inc = st.rows.filter(r => r.include).length;
+    const cell = (R, k, w = 90, t = 'text') => h('input', { class: 'si-in', dataset: { k }, type: t, style: `min-width:${w}px`, value: R[k] ?? '', oninput: e => { R[k] = t === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value; }, onchange: drawRows });
+    const tbl = h('div', { class: 'tw stack' }, h('table', { class: 'si-table' }, h('thead', {}, h('tr', {}, ['✓', 'سطر', 'الاسم', 'الوحدة الأكبر', 'داخلها', 'سعر الشراء', 'سعر البيع', 'باركود العبوة', 'باركود الصغرى', 'الكمية', 'ملاحظات'].map(t => h('th', {}, t)))),
+      h('tbody', {}, st.rows.map(R => h('tr', { class: R.problems?.length ? (R.exists ? 'si-skip' : 'si-bad') : '', dataset: { src: R.src } },
+        h('td', { dataset: { label: 'استيراد' } }, h('input', { type: 'checkbox', class: 'si-inc', checked: R.include, 'aria-label': 'استيراد السطر ' + R.src, onchange: e => { R.include = e.target.checked; drawRows(); } })), h('td', { dataset: { label: 'السطر' } }, String(R.src)),
+        h('td', { dataset: { label: 'الاسم' } }, cell(R, 'name', 160)), h('td', { dataset: { label: 'الوحدة الأكبر' } }, cell(R, 'pack', 80)), h('td', { dataset: { label: 'داخلها' } }, cell(R, 'contain', 70, 'number')), h('td', { dataset: { label: 'سعر الشراء' } }, cell(R, 'buy', 80, 'number')), h('td', { dataset: { label: 'سعر البيع' } }, cell(R, 'sale', 80, 'number')),
+        h('td', { dataset: { label: 'باركود العبوة' } }, cell(R, 'bcPack', 120)), h('td', { dataset: { label: 'باركود الصغرى' } }, cell(R, 'bcSmall', 120)), h('td', { dataset: { label: 'الكمية' } }, cell(R, 'qty', 70, 'number')), h('td', { class: 'u-hint', dataset: { label: 'ملاحظات' } }, (R.problems || []).join('، ')))))));
+    const s = payload;
+    out.replaceChildren(h('div', { class: 'row', id: 'si-summary' }, ...[['صفوف محددة', inc], ['ستُنشأ أصناف', s.products.length], ['بجرد افتتاحي', s.opening_stock.length], ['مشاكل', problems.length]].map(([l, v]) => h('div', { class: 'kpi' }, h('span', {}, l), h('b', {}, String(v))))),
+      problems.length ? h('ul', { class: 'warn', id: 'si-problems' }, problems.slice(0, 40).map(x => h('li', {}, x))) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: () => { st.rows.forEach(r => r.include = true); drawRows(); } }, 'تحديد الكل'), h('button', { class: 'btn sec', onclick: () => { st.rows.forEach(r => r.include = false); drawRows(); } }, 'إلغاء الكل'), h('button', { class: 'btn sec', onclick: () => { st.rows.forEach(r => { if (r.problems?.length) r.include = false; }); drawRows(); } }, 'استبعاد الصفوف ذات المشاكل')),
+      tbl, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'si-check', disabled: !s.products.length || !!problems.length, onclick: check }, 'فحص مع الخادم (بلا كتابة)')));
+  };
+  const preview = () => {
+    if (st.map.name == null) return toast('اربط عمود «اسم الصنف» أولاً', 'error');
+    const opt = { small: smallI.value.trim() || 'حبة' }; const rows = [];
+    for (let r = st.headRow; r < st.grid.length; r++) { const row = st.grid[r] || []; const nm = txt(row[st.map.name]); if (!nm) continue; rows.push(buildRow(st.grid, r, st.map, opt)); }
+    if (!rows.length) return toast('لا صفوف تحت سطر العناوين', 'error'); st.rows = rows; drawRows();
+  };
+  let ready = null;
+  const check = async () => {
+    if (!navigator.onLine) return toast('الاستيراد يحتاج اتصالاً بالإنترنت', 'error');
+    const p = { ...st.payload, source_hash: await sha({ ...st.payload, t: 'dry' }) };
+    try {
+      const r = await rpc('import_opening_data', { p_business: B(), p_payload: { ...st.payload, source_hash: await sha(st.payload) }, p_dry_run: true });
+      const box = h('div', { id: 'si-server' }, h('p', {}, `الخادم: أصناف ${r.summary.products} • وحدات ${r.summary.units} • باركودات ${r.summary.barcodes} • أسطر جرد ${r.summary.opening_stock_lines} • قيمة المخزون ${fmt(r.summary.opening_stock_value)}`));
+      if (!r.ok) { box.append(h('ul', { class: 'warn', id: 'si-srv-err' }, r.errors.map(e => h('li', {}, e.message)))); ready = null; }
+      else { ready = { ...st.payload, source_hash: await sha(st.payload) }; box.append(h('p', { class: 'ok', id: 'si-ok' }, 'الفحص ناجح: لن يُكتب شيء قبل «تنفيذ الاستيراد».'), h('button', { class: 'btn fix', id: 'si-run', onclick: run }, 'تنفيذ الاستيراد')); }
+      out.querySelector('#si-server')?.remove(); out.append(box);
+    } catch (e) { toast(errText(e), 'error'); }
+  };
+  const run = async () => {
+    if (!ready || !(await confirmBox(`سيُنشأ ${ready.products.length} صنف وجرد افتتاحي لـ ${ready.opening_stock.length} صنف دفعة واحدة ولا يمكن التراجع. متابعة؟`))) return;
+    try {
+      const r = await rpc('import_opening_data', { p_business: B(), p_payload: ready, p_dry_run: false });
+      if (!r.ok) { toast('رفض الخادم الاستيراد', 'error'); return; }
+      await SY.pull().catch(() => {}); await loadCatalog();
+      // سعر الشراء لكل وحدة (قيمة افتراضية في الكتالوج) بعد الاستيراد
+      let n = 0; for (const R of st.rows) { if (!R.include || R.exists || !R.units || !(R.buy > 0)) continue;
+        const p = cat.allProducts.find(x => normName(x.name) === normName(R.name)); if (!p) continue; const us = cat.unitsOf[p.id] || [];
+        for (const u of us) { const val = Math.round(R.buy / R.conv * u.conversion_to_base * 1e6) / 1e6;
+          await SY.enqueue('upsert', { table: 'product_units', row: { id: u.id, product_id: p.id, unit_name: u.unit_name, level_no: u.level_no, conversion_to_base: u.conversion_to_base, is_base: !!u.is_base, default_sale_price: u.default_sale_price ?? null, default_purchase_price: val } }, 'سعر شراء ' + u.unit_name); n++; } }
+      await SY.flush().catch(() => {}); await loadCatalog(); ready = null;
+      out.replaceChildren(h('p', { class: 'ok', id: 'si-done' }, `تم الاستيراد: ${r.summary.products} صنف، ${r.summary.units} وحدة، ${r.summary.barcodes} باركود، وجرد افتتاحي ${r.summary.opening_stock_lines} صنف. حُدّث سعر الشراء لـ ${n} وحدة.`)); body.replaceChildren(); toast('تم الاستيراد', 'ok');
+    } catch (e) { toast(errText(e), 'error'); }
+  };
+  file.addEventListener('change', loadFile);
+  root.append(h('h3', {}, 'استيراد الأصناف من شيت'),
+    h('p', { class: 'muted' }, 'من جوجل شيت: ملف ← تنزيل ← Microsoft Excel (.xlsx) أو CSV، ثم اخترْه هنا. تتحكم أنت في الورقة والأعمدة والصفوف وتعدّل أي قيمة قبل الاستيراد. يُنشئ الأصناف الجديدة فقط (الموجود مسبقاً يُتخطى ولا يُدمج صامتاً) ولا يستورد فواتير أو حركات.'),
+    field('ملف الشيت (.xlsx / .csv)', file), body, out);
+  return root;
+}
