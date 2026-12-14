@@ -88,8 +88,8 @@ async function persistBarcode(u, code) {
 async function applyUnitEdits(edits) {
   for (const e of edits) { const u = e.unit;
     if (e.barcode) { const err = await persistBarcode(u, e.barcode); if (err) { toast(err, 'error'); return false; } }
-    if (e.sale != null) { const row = { id: u.id, product_id: u.product_id, unit_name: u.unit_name, level_no: u.level_no, conversion_to_base: u.conversion_to_base, is_base: !!u.is_base, default_sale_price: e.sale };
-      await SY.enqueue('upsert', { table: 'product_units', row }, 'سعر بيع ' + u.unit_name); await D.put('product_units', { ...u, business_id: B(), default_sale_price: e.sale }); }
+    if (e.sale != null || e.buy != null) { const nu = { default_sale_price: e.sale != null ? e.sale : (u.default_sale_price ?? null), default_purchase_price: e.buy != null ? e.buy : (u.default_purchase_price ?? null) }; const row = { id: u.id, product_id: u.product_id, unit_name: u.unit_name, level_no: u.level_no, conversion_to_base: u.conversion_to_base, is_base: !!u.is_base, ...nu };
+      await SY.enqueue('upsert', { table: 'product_units', row }, 'سعر بيع ' + u.unit_name); await D.put('product_units', { ...u, business_id: B(), ...nu }); }
   }
   return true;
 }
@@ -197,6 +197,7 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
   const ph = hint(); const draw = () => ubox.replaceChildren(...units.map((u, i) => h('div', { class: 'row card', dataset: { unit: i }, style: 'order:' + (-Math.round(num(u.conversion_to_base || 0) * 1000) || 0) }, field(u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر', h('input', { class: 'u-name', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; } })),
     field('تساوي كم وحدة أساسية', numInput({ kind: 'qty', value: u.conversion_to_base, attrs: { class: 'u-conv', disabled: u.is_base }, onValue: (_, i) => { u.conversion_to_base = i.value; const cd = i.closest('.card'); if (cd) cd.style.order = String(-Math.round(num(i.value) * 1000) || 0); ph.set(priceHint(u)); } })),
     field('سعر البيع', numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, i) => { u.default_sale_price = i.value; ph.set(priceHint(u)); } })),
+    field('سعر الشراء', numInput({ kind: 'money', value: u.default_purchase_price ?? '', attrs: { class: 'u-buy' }, onValue: (_, i) => { u.default_purchase_price = i.value; } })),
     field('باركود (نص، يمكن عدة أكواد بفاصلة)', h('input', { class: 'u-bc num', placeholder: 'يُنشأ تلقائياً إن تُرك فارغاً', value: u.barcodes.join(','), oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); } })),
     u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', onclick: () => { units.splice(i, 1); draw(); } }, '✕'))));
   draw();
@@ -213,13 +214,13 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
       ev.target.disabled = true; const base = (cat.byId?.[p.id]?.updated_at) || null;
       await SY.enqueue('upsert', { table: 'products', row: { id: p.id, name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, is_active: active.input.checked, ...(base ? { base_updated_at: base } : {}) } }, 'صنف ' + name.value);
       for (const [i, u] of units.entries()) {
-        await SY.enqueue('upsert', { table: 'product_units', row: { id: u.id, product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price) } }, 'وحدة ' + u.unit_name);
+        await SY.enqueue('upsert', { table: 'product_units', row: { id: u.id, product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), default_purchase_price: u.default_purchase_price === '' || u.default_purchase_price == null ? null : num(u.default_purchase_price) } }, 'وحدة ' + u.unit_name);
         const have = cat.barcodes.filter(b => b.product_unit_id === u.id).map(b => b.barcode);
         for (const bc of u.barcodes.filter(b => !have.includes(b))) await SY.enqueue('upsert', { table: 'product_barcodes', row: { id: uuid(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() } }, 'باركود ' + bc);
       }
       if (onSaved) {   // من داخل فاتورة: نحدّث الكتالوج المحلي فوراً دون إعادة رسم الصفحة (حتى دون اتصال)
         await D.put('products', { ...(cat.byId?.[p.id] || {}), id: p.id, business_id: B(), name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, is_active: active.input.checked });
-        for (const [i, u] of units.entries()) { await D.put('product_units', { id: u.id, business_id: B(), product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), is_active: true });
+        for (const [i, u] of units.entries()) { await D.put('product_units', { id: u.id, business_id: B(), product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), default_purchase_price: u.default_purchase_price === '' || u.default_purchase_price == null ? null : num(u.default_purchase_price), is_active: true });
           for (const bc of u.barcodes) if (!cat.barcodes.some(b => b.barcode === String(bc).trim())) await D.put('product_barcodes', { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() }); }
         await loadCatalog(); m.close(); toast('حُفظ الصنف', 'ok'); onSaved(cat.byId[p.id], opts.purchase ? { price: num(pPrice.value), qty: num(pQty.value) } : null); SY.flush(); return;
       }
