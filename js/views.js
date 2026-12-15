@@ -4,7 +4,7 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, summaryBar, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, effect, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
-import { scanWithCamera } from './scanner.js';
+import { scanWithCamera, cameraSupported } from './scanner.js';
 import { sheetImport } from './sheetimport.js';
 import { showInvoiceDoc, loadStore, saveStore } from './invoicedoc.js';
 import * as SY from './sync.js';
@@ -134,24 +134,28 @@ async function loadDocs(box, kind) {
     box.replaceChildren(dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['الطرف', r => r.party || 'نقدي'], ['الإجمالي', r => money(r.total), 'num'], ['المتبقي', r => money(r.outstanding), 'num'], ['', r => h('button', { class: 'btn sm sec', onclick: () => showInvoice(r.id, kind) }, 'عرض/طباعة')]], rows, { empty: 'لا توجد فواتير', stack: true }));
   } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'القوائم تحتاج اتصالاً' : errText(e))); }
 }
-const showInvoice = guardOnline(async (id, kind) => {
-  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id }); const { ctx: appCtx } = await import('./app.js'); const canReverse = can(appCtx.perms, 'documents.reverse');
+const showInvoice = guardOnline(async (id, kind, onChange) => {
+  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id }); const { ctx: appCtx } = await import('./app.js'); const canReverse = can(appCtx.perms, 'documents.reverse'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   const m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
     dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
-    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), ' — المتبقي: ' + money(inv.outstanding)),
+    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), ' — المدفوع: ' + money(paidAmt) + ' — المتبقي: ' + money(inv.outstanding)),
+    canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
+      return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
+        h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
+          const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null,
     h('details', { class: 'noprint' }, h('summary', { id: 'return-toggle' }, 'تسجيل مرتجع'), h('p', { class: 'muted' }, kind === 'sale' ? 'يعود الصنف لنفس الدفعات التي خرج منها وبنفس تكلفتها، ويُخفَّض رصيد الزبون.' : 'يخرج من الدفعة الأصلية فقط (إن كانت كميتها ما زالت موجودة).'),
       dataTable([['الصنف', r => r.name], ['الكمية', r => fmt(r.qty, 3), 'num'], ['كمية المرتجع', r => h('input', { class: 'ret-qty num', type: 'number', min: '0', step: 'any', max: r.qty, dataset: { line: r.line_id } })]], inv.items),
       h('button', { class: 'btn bad', id: 'save-return', onclick: async ev => {
         const its = [...m.el.querySelectorAll('.ret-qty')].filter(i => num(i.value) > 0).map(i => ({ [kind === 'sale' ? 'sales_invoice_item_id' : 'purchase_invoice_item_id']: i.dataset.line, qty: num(i.value) }));
         if (!its.length) return toast('اكتب كمية المرتجع', 'error'); if (!(await confirmBox('تأكيد المرتجع؟ لا يمكن حذفه لاحقاً.'))) return;
-        const op = await submitDoc(kind === 'sale' ? 'sales_return' : 'purchase_return', { [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, date: today(), items: its }, 'مرتجع', 'تم تسجيل المرتجع', ev.target); if (op.status === 'processed') m.close(); } }, 'اعتماد المرتجع')),
+        const op = await submitDoc(kind === 'sale' ? 'sales_return' : 'purchase_return', { [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, date: today(), items: its }, 'مرتجع', 'تم تسجيل المرتجع', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'اعتماد المرتجع')),
     kind === 'sale' && canReverse ? h('details', { class: 'noprint' }, h('summary', { id: 'reverse-toggle' }, 'عكس الفاتورة بالكامل'),
       h('p', { class: 'muted' }, 'يُسجَّل مرتجع كامل لكل ما لم يُرجَع بعد، فتعود الكميات لدفعاتها بتكلفتها الأصلية ويُخفَّض رصيد الزبون. السبب إلزامي ويُحفظ في سجل التدقيق.'),
       field('سبب العكس', h('input', { id: 'reverse-reason', placeholder: 'ثلاثة أحرف على الأقل' })),
       h('button', { class: 'btn bad', id: 'save-reverse', onclick: async ev => {
         const reason = m.el.querySelector('#reverse-reason').value.trim(); if (reason.length < 3) return toast('اكتب سبب العكس', 'error');
         if (!(await confirmBox('عكس الفاتورة ' + inv.doc_no + ' بالكامل؟ لا يمكن التراجع.'))) return;
-        const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') m.close(); } }, 'عكس الفاتورة')) : '',
+        const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'عكس الفاتورة')) : '',
     h('div', { class: 'row noprint' }, h('button', { class: 'btn', id: 'inv-open-doc', onclick: () => showInvoiceDoc(inv, kind, { phone: cat.parties.find(x => x.id === inv.party_id)?.phone || '' }) }, 'طباعة / مشاركة / تصدير'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إغلاق'))));
 });
 
@@ -555,4 +559,30 @@ async function settings(ctx) {
     (can(ctx.perms, 'catalog.manage') && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust')) ? importCard(B) : null,
     h('div', { class: 'card' }, h('p', {}, 'الجهاز: ' + (SY.state.device || '—')), h('button', { class: 'btn bad', id: 'logout', onclick: async () => { const c = await SY.counts(); if (c.pending && !(await confirmBox(`توجد ${c.pending} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`))) return; doLogout(); } }, 'تسجيل الخروج')));
 }
-export const views = { dashboard, sales, purchases, items, inventory, finance, reports, sync: syncView, settings };
+// ---------------- كاشف الفواتير ----------------
+async function invoices(ctx) {
+  let kind = 'sale'; const q = h('input', { id: 'fnd-q', type: 'search', placeholder: 'رقم الفاتورة أو الباركود أو اسم الطرف', autocomplete: 'off', enterkeyhint: 'search' });
+  const from = h('input', { type: 'date', id: 'fnd-from', value: new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10) }), to = h('input', { type: 'date', id: 'fnd-to', value: today() });
+  const status = sel([['all', 'كل الحالات'], ['open', 'عليها متبقي'], ['partial', 'دفع جزئي'], ['debt', 'آجلة (بلا دفع)'], ['paid', 'مدفوعة بالكامل']], 'all', { id: 'fnd-status' });
+  const box = h('div', { id: 'fnd-list' }), sum = h('div', { class: 'row', id: 'fnd-sum' }); let rows = [];
+  const st = r => { const tot = Number(r.total), out = Number(r.outstanding); return out <= 0.005 ? 'paid' : out >= tot - 0.005 ? 'debt' : 'partial'; };
+  const STL = { paid: ['مدفوعة', 'ok'], partial: ['دفع جزئي', 'warn'], debt: ['آجلة', 'bad'] };
+  const open = r => showInvoice(r.id, kind, () => load());
+  const draw = () => {
+    const t = norm(q.value); const f = status.value;
+    const list = rows.filter(r => (!t || norm(r.doc_no).includes(t) || norm(r.party || '').includes(t)) && (f === 'all' || (f === 'open' ? st(r) !== 'paid' : st(r) === f)));
+    const total = list.reduce((a, r) => a + Number(r.total), 0), out = list.reduce((a, r) => a + Number(r.outstanding), 0);
+    sum.replaceChildren(kpi('عدد الفواتير', String(list.length), 'k-info'), kpi('الإجمالي', money(total), 'k-pos'), kpi('المتبقي', money(out), out > 0 ? 'k-warn' : 'k-pos'));
+    box.replaceChildren(dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['الطرف', r => r.party || 'نقدي'], ['الإجمالي', r => money(r.total), 'num'], ['المتبقي', r => money(r.outstanding), 'num'], ['الحالة', r => badge(STL[st(r)][0], STL[st(r)][1])], ['', r => h('button', { class: 'btn sm sec', dataset: { open: r.id }, onclick: () => open(r) }, 'فتح')]], list, { empty: 'لا توجد فواتير مطابقة', stack: true }));
+    return list;
+  };
+  const load = guardOnline(async () => { box.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); try { rows = await rpc('list_documents', { p_business: B(), p_kind: kind, p_from: from.value || '2000-01-01', p_to: to.value || '2999-12-31', p_limit: 500 }); draw(); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'الكاشف يحتاج اتصالاً' : errText(e))); } });
+  const go = async code => { const t = String(code || '').trim(); if (!t) return; q.value = t; if (!rows.some(r => String(r.doc_no).toLowerCase() === t.toLowerCase()) && from.value > '2000-01-02') { from.value = '2000-01-01'; await load(); }   // لم نجد الرقم في الفترة: نوسّع البحث لكل التواريخ
+    const hit = rows.filter(r => String(r.doc_no).toLowerCase() === t.toLowerCase()); draw(); if (hit.length === 1) open(hit[0]); else if (!hit.length && !rows.some(r => norm(r.doc_no).includes(norm(t)) || norm(r.party || '').includes(norm(t)))) toast('لا توجد فاتورة بهذا الرقم/الباركود في الفترة المحددة', 'error'); };
+  q.addEventListener('input', draw); status.addEventListener('change', draw); from.addEventListener('change', load); to.addEventListener('change', load);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(q.value); } });
+  const kinds = tabs([['sale', 'فواتير البيع'], ['purchase', 'فواتير الشراء']], 'sale', async t => { kind = t; await load(); return h('div'); });
+  const cam = cameraSupported() ? h('button', { type: 'button', class: 'btn sec fix', id: 'fnd-cam', 'aria-label': 'مسح باركود الفاتورة بالكاميرا', onclick: () => scanWithCamera(go) }, iconEl('scan-barcode')) : null;
+  return h('div', {}, top('كاشف الفواتير'), kinds, h('div', { class: 'card' }, h('div', { class: 'picker-row' }, h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl('search')), q), cam), h('div', { class: 'row' }, field('من', from), field('إلى', to), field('الحالة', status)), sum, box));
+}
+export const views = { dashboard, sales, purchases, invoices, items, inventory, finance, reports, sync: syncView, settings };
