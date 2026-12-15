@@ -61,7 +61,17 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{o
 .tabs button{min-height:40px;padding:6px 16px;border-radius:999px;border:1px solid var(--hairline);background:var(--card);color:var(--ink-2);font-weight:600;transition:all .15s var(--ease)}
 .tabs button.on{background:var(--brand-teal-solid);border-color:var(--brand-teal-solid);color:#fff;box-shadow:0 2px 8px -2px var(--brand-teal-ring)}
 :root[data-theme=dark] .tabs button.on{color:#06201E}
-@media (max-width:600px){.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(var(--gutter)*-1);padding-inline:var(--gutter);scroll-snap-type:x proximity}.tabs::-webkit-scrollbar{display:none}.tabs button{flex:none;scroll-snap-align:start}}
+/* الجوال: لا تمرير أفقي — التبويبات شبكة عمودين تلتف، وأشرطة الأدوات تُرصّ عمودياً */
+@media (max-width:600px){
+  .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:var(--section)}
+  .tabs button{width:100%;min-height:46px;border-radius:var(--r-field);padding:8px 10px;white-space:normal;line-height:18px}
+  .tabs button:last-child:nth-child(odd){grid-column:1/-1}
+  .toolbar{gap:8px}.toolbar label{margin:0}.toolbar>*{flex:1 1 100%}
+  .toolbar .btn.fix{flex:1 1 100%;width:100%}
+  .tw.stack td .row{flex-wrap:nowrap;gap:8px}.tw.stack td .row>.btn{flex:1 1 0;min-width:0}
+  .card{margin-bottom:16px}
+  #app,main{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+}
 
 /* ترويسة الصفحة */
 .top{margin-bottom:var(--gap)}
