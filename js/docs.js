@@ -52,6 +52,7 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
   const upd = () => { totalEl.textContent = money(total()); tbody.querySelectorAll('tr').forEach((tr, i) => { const l = lines[i]; const lt = tr.querySelector('.l-total'); if (l && lt) lt.textContent = money(num(l.qty) * num(l.price) - num(l.discount)); const le = tr.querySelector('.l-est'); if (l && le) le.textContent = estText(l); if (l && unitDetails && l.product_id) tr.querySelectorAll('.ud-buyv').forEach(b => { const u = cat.unitById[b.dataset.unit]; if (u) b.textContent = unitBuy(l, u); }); }); onchange.forEach(f => f()); };
   const add = (p, unit) => {
     const u = unit || baseUnit(p.id); if (!u) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error');
+    if (unit) { const pr = kind === 'sale' ? u.default_sale_price : kind === 'purchase' ? u.default_purchase_price : null; toast(`${p.name} — ${u.unit_name}${u.is_base ? '' : ' (×' + fmt(u.conversion_to_base, 3) + ')'}${pr != null && pr !== '' ? ' — ' + (kind === 'sale' ? 'سعر البيع ' : 'سعر الشراء ') + money(pr) : ''}${kind === 'sale' ? ' — المتوفر ' + fmt(stockOf(p.id, whGetter?.()), 3) : ''}`, 'info'); }   // معلومات الصنف عند مسح الباركود
     const blank = lines.find(l => !l.product_id); if (blank) return fill(blank, p, u);
     onAdded?.(p, u);
     const ex = lines.find(l => l.product_id === p.id && l.unit_id === u.id && !l.batches); if (ex) { ex.qty = num(ex.qty) + 1; redraw(); return ex; }

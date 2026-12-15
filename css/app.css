@@ -325,3 +325,23 @@ details.unit-details>summary{cursor:pointer;font-size:14px;font-weight:500;min-h
 .si-table input.si-in{width:100%}
 .si-table tr.si-bad td{background:var(--neg-soft,#fef3f2)}
 .si-table tr.si-skip td{background:var(--warn-soft,#fffaeb)}
+
+/* مستند الفاتورة */
+.inv-actions{display:flex;flex-direction:column;gap:var(--sp-8,8px);margin-bottom:12px}
+.inv-actions .row{flex-wrap:wrap;gap:8px;align-items:center}
+.inv-actions input{flex:1 1 180px;min-width:0}
+.inv-box{overflow:auto;border:1px solid var(--soft-line,#e5e7eb);border-radius:12px;background:#fff;padding:8px}
+.inv-paper{background:#fff;color:#111;max-width:794px;margin:0 auto;padding:20px;font-size:14px}
+.inv-paper.thermal{max-width:302px;padding:8px;font-size:12px}
+.inv-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #0f766e;padding-bottom:8px}
+.inv-store-name{font-size:20px;font-weight:700;color:#0f766e}.inv-kind{font-weight:700;color:#0f766e}
+.inv-sub{font-size:12px;color:#4b5563}.inv-title{text-align:left}
+.inv-meta{display:flex;justify-content:space-between;gap:8px;margin:10px 0;flex-wrap:wrap}
+.inv-table{width:100%;border-collapse:collapse}
+.inv-table th{background:#f0fdfa;text-align:right;padding:6px;font-size:12px}.inv-table td{padding:6px;border-bottom:1px solid #eef2f7}
+.inv-totals{margin-top:10px;margin-inline-start:auto;max-width:300px}
+.inv-tot-row{display:flex;justify-content:space-between;padding:3px 0}.inv-tot-row.net{font-size:16px;color:#0f766e;font-weight:700}.inv-tot-row.neg{color:#b42318}
+.inv-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:14px}
+.inv-stamp{width:104px;height:104px;border:3px solid #0f766e;border-radius:50%;color:#0f766e;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:10px;outline:1px dashed #0f766e;outline-offset:-8px}
+.inv-stamp b{font-size:12px}
+@media print{body *{visibility:hidden}#inv-paper,#inv-paper *{visibility:visible}#inv-paper{position:absolute;inset:0 0 auto 0;margin:0;max-width:none;padding:12mm}.inv-paper.thermal{max-width:80mm;padding:3mm}}
