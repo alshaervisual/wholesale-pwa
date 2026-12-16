@@ -515,12 +515,12 @@ function reportTab(k) {
 
 // ---------------- لوحة التحكم / المزامنة / الإعدادات ----------------
 async function dashboard(ctx) {
-  const box = h('div', { class: 'grid g4', id: 'kpis' });
+  const box = h('div', { id: 'kpis' });
   if (can(ctx.perms, 'reports.view_cost') && navigator.onLine) { try { const r = await rpc('report_summary', { p_business: B(), p_from: monthStart(), p_to: today() });
-    box.append(kpi('مبيعات الشهر', money(r.net_sales), 'k-pos', 'shopping-cart'), kpi('ربح الشهر', money(r.net_profit), r.net_profit >= 0 ? 'k-pos' : 'k-neg', 'trending-up'), kpi('قيمة المخزون', money(r.stock_value_now), 'k-info', 'package'), kpi('ديون الزبائن', money(r.receivables), 'k-warn', 'receipt'), kpi('ديون الموردين', money(r.payables), 'k-warn', 'receipt'), kpi('الصناديق', money(r.cash_total), 'k-pos', 'wallet')); } catch (e) { box.append(h('p', { class: 'muted' }, errText(e))); } }
+    box.append(kpis([['مبيعات الشهر', money(r.net_sales), 'k-pos', 'shopping-cart'], ['مجمل الربح', money(r.gross_profit), 'k-pos', 'trending-up'], ['ربح الشهر', money(r.net_profit), r.net_profit >= 0 ? 'k-pos' : 'k-neg', 'trending-up'], ['مصاريف تشغيلية', money(r.operating_expenses), 'k-warn', 'receipt'], ['قيمة المخزون', money(r.stock_value_now), 'k-info', 'package'], ['ديون الزبائن', money(r.receivables), 'k-warn', 'receipt'], ['ديون الموردين', money(r.payables), 'k-warn', 'receipt'], ['الصناديق', money(r.cash_total), 'k-pos', 'wallet']])); } catch (e) { box.append(h('p', { class: 'muted' }, errText(e))); } }
   else box.append(h('p', { class: 'muted' }, 'اختر من القائمة. (المؤشرات المالية تتطلب صلاحية واتصالاً)'));
   const low = cat.products.filter(p => cat.warehouses.reduce((a, w) => a + stockOf(p.id, w.id), 0) <= (p.reorder_level_base || 0) && p.reorder_level_base > 0);
-  return h('div', {}, top('لوحة التحكم'), box, low.length ? h('div', { class: 'card' }, h('h3', {}, 'أصناف تحت حد إعادة الطلب'), dataTable([['الصنف', r => r.name]], low)) : null);
+  return h('div', {}, top('لوحة التحكم'), h('div', { class: 'card' }, h('h3', {}, 'ملخص هذا الشهر'), box), low.length ? h('div', { class: 'card' }, h('h3', {}, 'أصناف تحت حد إعادة الطلب'), dataTable([['الصنف', r => r.name]], low)) : null);
 }
 async function syncView() {
   const box = h('div'); const draw = async () => { const ops = await SY.list(); const c = await SY.counts();

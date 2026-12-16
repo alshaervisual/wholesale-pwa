@@ -125,3 +125,12 @@ tbody tr:hover{background:var(--brand-teal-soft)}
 /* بطاقات الأرقام في التقارير: عمودان على الجوال مثل لوحة التحكم */
 .kpis{margin:16px 0}
 @media (max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.kpis .kpi{padding:12px}.kpis .kpi b{font-size:19px}.kpis .kpi span{font-size:12.5px;line-height:18px}}
+
+/* شريط التنقل السفلي: الحالة النشطة = تغيير لون الأيقونة والعنوان فقط (بلا خلفية/تكبير/ارتفاع/تغيّر وزن) */
+@media (max-width:820px){
+  .bottom>a,.bottom>.morebtn{background:none!important;border-radius:0;font-weight:500!important;color:var(--ink-2);gap:4px;transition:color .15s var(--ease)}
+  .bottom>a svg,.bottom>.morebtn svg{transform:none!important;stroke:currentColor;transition:none}
+  .bottom>a.on,.bottom>.morebtn.on,.bottom>.morebtn[aria-expanded=true]{background:none!important;color:var(--brand-teal-solid);font-weight:500!important;transform:none!important}
+  .bottom>a.on svg,.bottom>.morebtn.on svg{stroke:currentColor!important;transform:none!important}
+  :root[data-theme=dark] .bottom>a.on,:root[data-theme=dark] .bottom>.morebtn.on{color:#2DD4BF}
+}
