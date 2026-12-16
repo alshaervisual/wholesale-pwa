@@ -121,3 +121,7 @@ tbody tr:hover{background:var(--brand-teal-soft)}
 
 .ubox .bc-row{flex-wrap:wrap}.ubox .bc-row .u-bc{flex:1 1 100%;min-width:0}
 .ubox .bc-row .btn{flex:1 1 0}
+
+/* بطاقات الأرقام في التقارير: عمودان على الجوال مثل لوحة التحكم */
+.kpis{margin:16px 0}
+@media (max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.kpis .kpi{padding:12px}.kpis .kpi b{font-size:19px}.kpis .kpi span{font-size:12.5px;line-height:18px}}
