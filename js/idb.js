@@ -1,6 +1,6 @@
 // طبقة IndexedDB أصلية (بدون مكتبات)
-const DB_NAME = 'wholesale-pwa', VERSION = 2;
-const STORES = ['kv', 'outbox', 'products', 'product_units', 'product_barcodes', 'product_categories', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock'];
+const DB_NAME = 'wholesale-pwa', VERSION = 3;
+const STORES = ['kv', 'outbox', 'products', 'product_units', 'product_barcodes', 'product_categories', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock', 'product_suppliers', 'barcode_conflicts'];
 let dbp;
 export function db() {
   if (dbp) return dbp;

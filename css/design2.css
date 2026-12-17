@@ -134,3 +134,6 @@ tbody tr:hover{background:var(--brand-teal-soft)}
   .bottom>a.on svg,.bottom>.morebtn.on svg{stroke:currentColor!important;transform:none!important}
   :root[data-theme=dark] .bottom>a.on,:root[data-theme=dark] .bottom>.morebtn.on{color:#2DD4BF}
 }
+
+/* بطاقة مورد الصنف */
+.ps-row{margin-top:12px}.ps-row .tg{margin:12px 0 4px}.ps-row .ps-del{margin-top:12px;width:100%}.cf-row p{margin:6px 0}

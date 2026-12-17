@@ -9,7 +9,8 @@ export const sel = (opts, value, attrs = {}) => h('select', attrs, opts.map(([v,
 export function tabs(list, start, render) {
   const box = h('div', {}); const body = h('div', {}); let cur = start;
   const bar = h('div', { class: 'tabs' });
-  const draw = async () => { bar.replaceChildren(...list.map(([k, t]) => h('button', { type: 'button', class: k === cur ? 'on' : '', dataset: { tab: k }, onclick: () => { cur = k; draw(); } }, t))); body.replaceChildren(await render(cur)); };
+  let seq = 0;   // يتجاهل رسماً قديماً تأخر (نقر سريع على تبويب آخر لا يُستبدل بنتيجة التبويب السابق)
+  const draw = async () => { const my = ++seq; bar.replaceChildren(...list.map(([k, t]) => h('button', { type: 'button', class: k === cur ? 'on' : '', dataset: { tab: k }, onclick: () => { cur = k; draw(); } }, t))); const out = await render(cur); if (my === seq) body.replaceChildren(out); };
   box.append(bar, body); draw(); return box;
 }
 export function modal(content) {
@@ -22,13 +23,14 @@ export function confirmBox(msg) { return new Promise(res => { const m = modal(h(
 const RK = 'recent:prod';
 export const recentIds = (k = RK) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
 export const bumpRecent = (id, k = RK) => { try { localStorage.setItem(k, JSON.stringify([id, ...recentIds(k).filter(x => x !== id)].slice(0, 30))); } catch { /* التخزين غير متاح */ } };
-export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, id = 'prodsearch', compact = false } = {}) {
+export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, onLink, id = 'prodsearch', compact = false } = {}) {
   const inp = h('input', { id, 'aria-label': 'اسم الصنف', placeholder, autocomplete: 'off', inputmode: 'search' }); const box = h('div', { class: 'suggest', hidden: true });
   const pick = (p, u) => { box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
   const show = () => { const q = inp.value.trim(); const r = q ? searchProducts(inp.value) : recentIds().map(id => cat.byId?.[id]).filter(Boolean).slice(0, 8);
     const rows = r.map(p => h('div', { dataset: { pid: p.id }, onclick: () => pick(p) }, p.name, h('span', { class: 'muted' }, p.sku ? '  ' + p.sku : '')));
     if (!q && rows.length) rows.unshift(h('div', { class: 'muted sug-h' }, 'الأكثر استعمالاً مؤخراً'));
     if (onNew && q && !byBarcode(q)) rows.push(h('div', { class: 'sug-new', onclick: () => { box.hidden = true; onNew(q); } }, '+ صنف جديد «' + q + '»'));
+    if (onLink && q && !byBarcode(q) && !r.length && /^[0-9A-Za-z\-]{4,}$/.test(q)) rows.push(h('div', { class: 'sug-new', id: 'link-barcode', onclick: () => { box.hidden = true; onLink(q); } }, 'ربط الباركود «' + q + '» بصنف موجود'));
     box.replaceChildren(...rows); box.hidden = !rows.length; };
   inp.addEventListener('focus', show);
   inp.addEventListener('input', show);   // فوري: لا نافذة تُظهر اقتراحات «الأخيرة» القديمة أثناء الكتابة
