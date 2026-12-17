@@ -137,3 +137,10 @@ tbody tr:hover{background:var(--brand-teal-soft)}
 
 /* بطاقة مورد الصنف */
 .ps-row{margin-top:12px}.ps-row .tg{margin:12px 0 4px}.ps-row .ps-del{margin-top:12px;width:100%}.cf-row p{margin:6px 0}
+
+/* ملف الصنف 360° */
+.p360 h3{margin:0 0 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.p360-sec{margin:12px 0;padding:12px}.p360-sec h4{margin:0 0 8px;font-size:15px}
+.p360 .row{margin-top:12px;gap:8px}
+a.p360-link{color:var(--teal-700,#0F766E);font-weight:600;text-decoration:none}
+a.p360-link:hover{text-decoration:underline}

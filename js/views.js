@@ -200,7 +200,7 @@ const PSTATUS_HINT = { active: 'يظهر في البيع والشراء وكل �
 const statusBadge = r => { const st = r.status || (r.is_active === false ? 'paused' : 'active'); return badge(PSTATUS.find(x => x[0] === st)?.[1] || st, st === 'active' ? 'processed' : 'pending'); };
 function productsTab(canEdit) {
   return manageList({ idp: 'plist', rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { status: r.is_active === false ? 'active' : 'paused', base_updated_at: r.updated_at }),
-    cols: [['الصنف', r => h('div', {}, r.name, r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => statusBadge(r)]] });
+    cols: [['الصنف', r => h('div', {}, h('a', { href: '#', class: 'p360-link', onclick: e => { e.preventDefault(); product360(r.id, { canEdit, canCost: false }); } }, r.name), r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => statusBadge(r)]] });
 }
 function productForm(p, onSaved, presetName = '', opts = {}) {
   const isNew = !p; p = p || { id: uuid(), name: presetName, sku: '', reorder_level_base: 0, allow_fractional: true };
@@ -373,21 +373,51 @@ function moreTab(canEdit, canFin) {
     h('h3', {}, 'تصنيفات المصاريف'), simpleList('', cat.expcats, [['الاسم', r => r.name], ['تكلفة بضاعة', r => r.is_landed_cost ? 'نعم' : '']], '+ تصنيف', cf, canFin, 'ec'));
 }
 
+// ---------------- ملف الصنف 360° (قراءة فقط) ----------------
+const MV_AR = { opening: 'افتتاحي', purchase_receipt: 'شراء', sale_issue: 'بيع', customer_return: 'مرتجع بيع', purchase_return: 'مرتجع شراء', damage: 'تالف', stock_count_increase: 'جرد (زيادة)', stock_count_decrease: 'جرد (نقص)', transfer_in: 'تحويل وارد', transfer_out: 'تحويل صادر', reversal: 'عكس' };
+function product360(pid, { canEdit = false, canCost = false } = {}) {
+  const p = cat.byId?.[pid] || cat.allProducts.find(x => x.id === pid); if (!p) return;
+  const units = cat.units.filter(u => u.product_id === pid && u.is_active !== false).sort((a, b) => a.level_no - b.level_no);
+  const base = units.find(u => u.is_base) || units[0]; const tot = cat.warehouses.reduce((a, w) => a + stockOf(pid, w.id), 0);
+  const st = p.status || (p.is_active === false ? 'paused' : 'active');
+  const sec = (title, body) => h('div', { class: 'card p360-sec' }, h('h4', {}, title), body);
+  const tbl = (cols, rows, empty) => dataTable(cols, rows, { empty: empty || 'لا يوجد', stack: true });
+  const stockBox = tbl([['المستودع', r => r.name], ['الرصيد', r => fmt(r.q, 3) + ' ' + (base?.unit_name || ''), 'num'], ['بالوحدات', r => unitsText(pid, r.q)]], cat.warehouses.map(w => ({ name: w.name, q: stockOf(pid, w.id) })).filter(r => r.q !== 0 || cat.warehouses.length === 1), 'لا رصيد في أي مستودع');
+  const unitsBox = tbl([['الوحدة', r => r.unit_name + (r.is_base ? ' (أساسية)' : '')], ['تعادل', r => fmt(r.conversion_to_base, 3) + ' ' + (base?.unit_name || ''), 'num'], ['سعر البيع', r => r.default_sale_price != null ? money(r.default_sale_price) : '—', 'num'], ['سعر الشراء الافتراضي', r => r.default_purchase_price != null ? money(r.default_purchase_price) : '—', 'num']], units);
+  const bcs = cat.barcodes.filter(b => units.some(u => u.id === b.product_unit_id) || b.product_id === pid);
+  const bcBox = tbl([['الباركود', r => h('span', { dir: 'ltr' }, r.barcode)], ['النوع', r => KIND_LABEL?.[r.barcode_kind] || r.barcode_kind || 'عادي'], ['الوحدة', r => cat.unitById[r.product_unit_id]?.unit_name || ''], ['المورد', r => r.supplier_id ? partyName(r.supplier_id) : '']], bcs, 'لا باركودات');
+  const supBox = h('div', {}, h('p', { class: 'muted' }, 'جارٍ التحميل…')); const mvBox = h('div', {}, h('p', { class: 'muted' }, 'جارٍ التحميل…'));
+  const m = modal(h('div', { class: 'p360', dataset: { p360: pid } },
+    h('h3', {}, p.name, ' ', statusBadge(p)), h('div', { class: 'u-hint' }, [p.brand, p.sku && 'رمز ' + p.sku, cat.catById?.[p.category_id]?.name].filter(Boolean).join(' • ')),
+    h('div', { class: 'kpis' }, kpi('الرصيد الكلي', fmt(tot, 3) + ' ' + (base?.unit_name || ''), tot <= 0 ? 'warn' : ''), kpi('حد إعادة الطلب', fmt(p.reorder_level_base || 0, 3))),
+    h('div', { class: 'u-hint' }, unitsText(pid, tot)),
+    sec('الأرصدة بالمستودعات', stockBox), sec('الوحدات والأسعار', unitsBox), sec('الباركودات', bcBox), sec('الموردون وآخر سعر شراء', supBox), sec('آخر الحركات (12 شهراً)', mvBox),
+    p.notes ? sec('ملاحظات', h('p', {}, p.notes)) : null,
+    h('div', { class: 'row' }, canEdit ? h('button', { class: 'btn sec', id: 'p360-edit', onclick: () => { m.close(); productForm(p); } }, 'تعديل الصنف') : null, h('button', { class: 'btn ghost', onclick: () => m.close() }, 'إغلاق'))));
+  if (!navigator.onLine) { supBox.replaceChildren(h('p', { class: 'muted' }, 'تحتاج اتصالاً بالإنترنت')); mvBox.replaceChildren(h('p', { class: 'muted' }, 'تحتاج اتصالاً بالإنترنت')); return m; }
+  rpc('product_supplier_summary', { p_business: B(), p_product: pid }).then(rows => supBox.replaceChildren(tbl([['المورد', r => r.supplier + (r.is_default ? ' ★' : '')], ['رمز المورد', r => r.supplier_sku || '', 'num'], ['السعر المتفق', r => r.contract_price != null ? money(r.contract_price) : '—', 'num'], ['آخر سعر (للوحدة الأساسية)', r => r.last_price_per_base != null ? money(r.last_price_per_base) : '—', 'num'], ['آخر توريد', r => r.last_supply_date || '—'], ['عدد الفواتير', r => String(r.invoice_count || 0), 'num']], rows, 'لا موردين مربوطين'))).catch(e => supBox.replaceChildren(h('p', { class: 'muted' }, errText(e))));
+  const to = today(); const from = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  rpc('report_item_movement', { p_business: B(), p_product: pid, p_from: from, p_to: to }).then(r => { const rows = (r.rows || []).slice().reverse(); const sum = t => (r.rows || []).filter(x => t.includes(x.type)).reduce((a, x) => a + Math.abs(Number(x.qty)), 0);
+    mvBox.replaceChildren(h('div', { class: 'u-hint' }, `مشترى: ${fmt(sum(['purchase_receipt']), 3)} • مباع: ${fmt(sum(['sale_issue']), 3)} • مرتجع بيع: ${fmt(sum(['customer_return']), 3)} • مرتجع شراء: ${fmt(sum(['purchase_return']), 3)}`), tbl([['التاريخ', x => x.date], ['النوع', x => MV_AR[x.type] || x.type], ['الكمية', x => (Number(x.qty) > 0 ? '+' : '') + fmt(x.qty, 3), 'num']], rows.slice(0, 15), 'لا حركات'));
+  }).catch(e => mvBox.replaceChildren(h('p', { class: 'muted' }, errText(e))));
+  return m;
+}
+
 // ---------------- المخزون والجرد ----------------
 async function inventory(ctx) {
   const canAdj = can(ctx.perms, 'inventory.adjust'); const canCost = can(ctx.perms, 'reports.view_cost');
   return tabs([['stock', 'الأرصدة'], ['count', 'جرد'], ['damage', 'تالف/فاقد']], 'stock', async t => {
-    if (t === 'stock') return stockTab(canCost);
+    if (t === 'stock') return stockTab(canCost, can(ctx.perms, 'catalog.manage'));
     if (!canAdj) return h('p', { class: 'muted' }, 'ليست لديك صلاحية الجرد والتالف');
     return t === 'count' ? countTab(can(ctx.perms, 'catalog.manage')) : damageTab();
   });
 }
-function stockTab(canCost) {
+function stockTab(canCost, canCat = false) {
   const wh = sel([['', 'كل المستودعات'], ...whOpts()], '', { id: 'stock-wh' }); const box = h('div');
   const draw = async () => {
     let costs = {}; if (canCost && navigator.onLine) { try { (await rpc('report_stock', { p_business: B(), p_warehouse: wh.value || null })).forEach(r => costs[r.product_id] = r); } catch {} }
     const rows = cat.products.map(p => ({ p, qty: cat.warehouses.filter(w => !wh.value || w.id === wh.value).reduce((a, w) => a + stockOf(p.id, w.id), 0) }));
-    box.replaceChildren(dataTable([['الصنف', r => r.p.name], ['الرصيد (وحدة أساسية)', r => fmt(r.qty, 3), 'num'], ['بالوحدات', r => unitsText(r.p.id, r.qty)], ...(canCost ? [['القيمة', r => costs[r.p.id] ? money(costs[r.p.id].value) : '—', 'num']] : [])], rows));
+    box.replaceChildren(dataTable([['الصنف', r => h('a', { href: '#', class: 'p360-link', onclick: e => { e.preventDefault(); product360(r.p.id, { canEdit: canCat }); } }, r.p.name)], ['الرصيد (وحدة أساسية)', r => fmt(r.qty, 3), 'num'], ['بالوحدات', r => unitsText(r.p.id, r.qty)], ...(canCost ? [['القيمة', r => costs[r.p.id] ? money(costs[r.p.id].value) : '—', 'num']] : [])], rows));
   };
   wh.addEventListener('change', draw); draw(); return h('div', {}, field('المستودع', wh), box);
 }
