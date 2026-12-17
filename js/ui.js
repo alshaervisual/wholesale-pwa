@@ -23,10 +23,13 @@ export function confirmBox(msg) { return new Promise(res => { const m = modal(h(
 const RK = 'recent:prod';
 export const recentIds = (k = RK) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
 export const bumpRecent = (id, k = RK) => { try { localStorage.setItem(k, JSON.stringify([id, ...recentIds(k).filter(x => x !== id)].slice(0, 30))); } catch { /* التخزين غير متاح */ } };
-export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, onLink, id = 'prodsearch', compact = false } = {}) {
+export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, onLink, id = 'prodsearch', compact = false, use } = {}) {
+  const STATUS_MSG = { paused: 'الصنف موقوف مؤقتاً', discontinued: 'الصنف متوقف نهائياً', no_sale: 'الصنف ممنوع البيع', no_purchase: 'الصنف ممنوع الشراء' };
+  const blocked = p => { const st = p?.status || (p?.is_active === false ? 'paused' : 'active'); return st === 'paused' || st === 'discontinued' ? st : use === 'sale' && st === 'no_sale' ? st : use === 'purchase' && st === 'no_purchase' ? st : null; };
+  const allowed = p => !blocked(p);
   const inp = h('input', { id, 'aria-label': 'اسم الصنف', placeholder, autocomplete: 'off', inputmode: 'search' }); const box = h('div', { class: 'suggest', hidden: true });
-  const pick = (p, u) => { box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
-  const show = () => { const q = inp.value.trim(); const r = q ? searchProducts(inp.value) : recentIds().map(id => cat.byId?.[id]).filter(Boolean).slice(0, 8);
+  const pick = (p, u) => { const bl = use && blocked(p); if (bl) { toast(STATUS_MSG[bl] + ' — لا يمكن إضافته هنا', 'error'); return; } box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
+  const show = () => { const q = inp.value.trim(); const r = (q ? searchProducts(inp.value) : recentIds().map(id => cat.byId?.[id]).filter(Boolean).slice(0, 8)).filter(p => !use || allowed(p));
     const rows = r.map(p => h('div', { dataset: { pid: p.id }, onclick: () => pick(p) }, p.name, h('span', { class: 'muted' }, p.sku ? '  ' + p.sku : '')));
     if (!q && rows.length) rows.unshift(h('div', { class: 'muted sug-h' }, 'الأكثر استعمالاً مؤخراً'));
     if (onNew && q && !byBarcode(q)) rows.push(h('div', { class: 'sug-new', onclick: () => { box.hidden = true; onNew(q); } }, '+ صنف جديد «' + q + '»'));
