@@ -137,7 +137,7 @@ async function loadDocs(box, kind) {
   } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'القوائم تحتاج اتصالاً' : errText(e))); }
 }
 const showInvoice = guardOnline(async (id, kind, onChange) => {
-  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id }); const { ctx: appCtx } = await import('./app.js'); const canReverse = can(appCtx.perms, 'documents.reverse'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
+  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id }); const { ctx: appCtx } = await import('./app.js'); const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   const m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
     dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
     h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), ' — المدفوع: ' + money(paidAmt) + ' — المتبقي: ' + money(inv.outstanding)),
@@ -158,8 +158,50 @@ const showInvoice = guardOnline(async (id, kind, onChange) => {
         const reason = m.el.querySelector('#reverse-reason').value.trim(); if (reason.length < 3) return toast('اكتب سبب العكس', 'error');
         if (!(await confirmBox('عكس الفاتورة ' + inv.doc_no + ' بالكامل؟ لا يمكن التراجع.'))) return;
         const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'عكس الفاتورة')) : '',
+    isOld ? h('p', { class: 'muted', id: 'inv-old-note' }, 'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : '',
+    canEditDoc && !isOld ? h('div', { class: 'row noprint' }, h('button', { class: 'btn sec', id: 'inv-edit', onclick: () => { m.close(); editInvoice(inv, kind, onChange); } }, 'تعديل الفاتورة')) : '',
+    h('div', { id: 'rev-slot' }),
     h('div', { class: 'row noprint' }, h('button', { class: 'btn', id: 'inv-open-doc', onclick: () => showInvoiceDoc(inv, kind, { phone: cat.parties.find(x => x.id === inv.party_id)?.phone || '' }) }, 'طباعة / مشاركة / تصدير'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إغلاق'))));
+  revisionsBox(inv, kind).then(b => { if (b) m.el.querySelector('#rev-slot')?.replaceChildren(b); });
 });
+
+// ---------------- تعديل فاتورة (عكس + إعادة إصدار بنفس الرقم) ----------------
+async function editInvoice(inv, kind, onDone) {
+  if (!navigator.onLine) return toast('فتح التعديل يحتاج اتصالاً بالإنترنت', 'error');
+  let src; try { src = await rpc('get_invoice_for_edit', { p_business: B(), p_kind: kind, p_id: inv.id }); } catch (e) { return toast(errText(e), 'error'); }
+  if (src.superseded_by) return toast('هذه نسخة قديمة عُدّلت؛ افتح الفاتورة الحالية بنفس الرقم', 'error');
+  if (src.has_returns) return toast('على الفاتورة مرتجع؛ اعكس المرتجع قبل التعديل', 'error');
+  if (src.consumed) return toast('استُهلك جزء من بضاعة هذه الفاتورة؛ لا يمكن تعديلها', 'error');
+  const date = dateInput(); date.value = src.date;
+  const ed = lineEditor({ kind, whGetter: () => src.warehouse_id, dateGetter: () => date.value, partyGetter: () => src.party_id || '', onEditProduct: null });
+  for (const it of src.items) { const p = cat.byId[it.product_id], u = cat.unitById[it.unit_id]; if (!p || !u) continue; ed.add(p, u); const l = ed.lines[ed.lines.length - 1]; l.qty = it.qty; l.price = it.price; l.discount = it.discount || 0; }
+  ed.redraw();
+  const reason = h('input', { id: 'edit-reason', placeholder: 'سبب التعديل (إلزامي، ثلاثة أحرف على الأقل)' });
+  const notes = h('input', { id: 'edit-notes', value: src.notes || '' });
+  const cashSel = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'edit-cash' }); const walkin = kind === 'sale' && !src.party_id;
+  const diffBox = h('div', { class: 'card', id: 'edit-diff' });
+  const drawDiff = () => { const nt = ed.total(); const d = nt - Number(src.total); diffBox.replaceChildren(h('b', {}, 'المقارنة'), h('div', {}, `الإجمالي القديم: ${money(src.total)} ← الجديد: ${money(nt)} (${d >= 0 ? '+' : ''}${money(d)})`), h('div', { class: 'u-hint' }, `عدد البنود: ${src.items.length} ← ${ed.payload().length}`),
+    h('div', { class: 'u-hint' }, walkin ? 'فاتورة نقدية: تُعكس الدفعة القديمة وتُسجَّل دفعة جديدة بقيمة الإجمالي الجديد.' : 'الدفعات المسجَّلة على الفاتورة تُنقل تلقائياً للجديدة (حتى حدّ إجماليها).')); };
+  ed.onchange(drawDiff); drawDiff();
+  const m = modal(h('div', { id: 'edit-invoice' }, h('h3', {}, 'تعديل فاتورة ' + src.doc_no), h('p', { class: 'muted' }, 'تُعكس الفاتورة الأصلية وتُصدر فاتورة جديدة بنفس الرقم، ويُحفظ القديم والجديد وسبب التعديل في سجل لا يُحذف.'),
+    field('التاريخ', date), ed.el, field('ملاحظات', notes), walkin ? field('الدفعة النقدية في أي صندوق', cashSel) : null, diffBox, field('سبب التعديل', reason),
+    h('div', { class: 'row' }, h('button', { class: 'btn', id: 'edit-save', onclick: async ev => {
+      const rs = reason.value.trim(); if (rs.length < 3) return toast('اكتب سبب التعديل', 'error');
+      const items = ed.payload(); if (!items.length) return toast('أضف صنفاً واحداً على الأقل', 'error');
+      if (!(await confirmBox(`تعديل الفاتورة ${src.doc_no}؟ الإجمالي ${money(src.total)} ← ${money(ed.total())}`))) return;
+      const doc = { id: uuid(), base_revision: src.edit_revision, date: date.value, warehouse_id: src.warehouse_id, notes: notes.value.trim() || null, items };
+      if (walkin) doc.payments = [{ cash_account_id: cashSel.value, amount: ed.total(), method: 'cash' }];
+      if (kind === 'purchase') doc.invoice_no = src.invoice_no;
+      const op = await submitDoc(kind === 'sale' ? 'sale_edit' : 'purchase_edit', { invoice: inv.id, reason: rs, doc }, 'تعديل فاتورة ' + src.doc_no, 'تم تعديل الفاتورة', ev.target);
+      if (op.status === 'processed') { m.close(); onDone?.(); } } }, 'اعتماد التعديل'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
+}
+async function revisionsBox(inv, kind) {
+  const base = String(inv.doc_no).split('~')[0]; let rows = [];
+  try { rows = await rpc('list_invoice_revisions', { p_business: B(), p_kind: kind, p_doc_no: base }); } catch { return null; }
+  if (!rows.length) return null;
+  return h('details', { class: 'noprint', id: 'revisions' }, h('summary', {}, `سجل التعديلات (${rows.length})`),
+    dataTable([['#', r => String(r.revision_no), 'num'], ['التاريخ', r => String(r.edited_at).slice(0, 16).replace('T', ' ')], ['السبب', r => r.reason], ['القديم', r => money(r.old_total), 'num'], ['الجديد', r => money(r.new_total), 'num']], rows));
+}
 
 // ---------------- المشتريات ----------------
 async function purchases(ctx) {
