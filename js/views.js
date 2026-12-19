@@ -1,8 +1,8 @@
 import { h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
-import { cat, baseUnit, stockOf, adjustStock, partyName, can, loadCatalog, genBarcode, barcodesOfUnit } from './data.js';
+import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent } from './ui.js';
-import { lineEditor, paymentRows, summaryBar, afterSubmit } from './docs.js';
-import { dateField, notesField, hint, effect, toggle, smartSelect, numInput } from './fields.js';
+import { lineEditor, paymentRows, afterSubmit } from './docs.js';
+import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
 import { scanWithCamera, cameraSupported } from './scanner.js';
 import { sheetImport } from './sheetimport.js';
@@ -12,6 +12,7 @@ import * as D from './idb.js';
 import { rpc, select as dbSelect, getSession } from './api.js';
 import { toXlsx, toCsv, download, printPage } from './export.js';
 import { importCard } from './importer.js';
+import { purchaseTotals,purchaseIssue } from './mikyal-purchase-data.js';
 import { saleSignatureCard } from './mikyal-signature-settings.js';
 import { addBarcode, linkBarcodeModal, KIND_LABEL } from './barcodes.js';
 
@@ -29,7 +30,7 @@ const dateInput = (v = today(), id = 'doc-date') => dateField(v, id);
 const PARTY_TYPES = { customer: 'زبون', supplier: 'مورد', both: 'زبون ومورد' };
 function partyField({ types, blank, id, canEdit, placeholder, onPick }) {
   const defType = types[0];
-  const items = () => { const rec = recentIds('recent:party'); return cat.parties.filter(p => types.includes(p.party_type)).map(p => ({ id: p.id, label: p.name, sub: p.phone || '', r: rec.indexOf(p.id) })).sort((a, b) => (a.r < 0 ? 999 : a.r) - (b.r < 0 ? 999 : b.r)); };
+  const items = () => { const rec = recentIds('recent:party'); return cat.parties.filter(p => types.includes(p.party_type)).map(p => ({ id: p.id, label: p.name, sub: p.phone || '', search: p.phone || '', r: rec.indexOf(p.id) })).sort((a, b) => (a.r < 0 ? 999 : a.r) - (b.r < 0 ? 999 : b.r)); };
   const edit = h('button', { type: 'button', class: 'btn sm sec', id: id + '-edit', hidden: true, onclick: () => entityForm('parties', 'تعديل جهة', PARTY_FORM(types), cat.parties.find(p => p.id === ss.value()), r => ss.set(r.id), { existing: () => cat.allParties }) }, 'تعديل');
   const ss = smartSelect({ id, items, placeholder, blank, onPick: x => { edit.hidden = !x || !canEdit; onPick?.(x); } });
   const add = canEdit ? h('button', { type: 'button', class: 'btn sm sec', id: id + '-new', onclick: () => entityForm('parties', 'جهة جديدة', PARTY_FORM(types), { party_type: defType }, r => ss.set(r.id), { existing: () => cat.allParties }) }, '+ جديد') : null;
@@ -75,12 +76,12 @@ async function ensureBarcode(p, u) {
   catch { cat.barcodes.splice(cat.barcodes.indexOf(row), 1); }
 }
 // سعر يدوي للفاتورة كاملة (خصم للزبون/المورد): يُوزَّع كخصم على البنود عند الحفظ
-function manualPrice(ed) {
+function manualPrice(ed, label='سعر الفاتورة اليدوي (عند خصم للزبون)') {
   const hnt = hint();
   const inp = numInput({ kind: 'money', value: '', attrs: { id: 'manual-total', placeholder: 'اختياري — يُستعمل بدل مجموع البنود' }, onValue: (v, i) => ed.setManual(i.value.trim() === '' ? null : v) });
   const upd = () => { const g = ed.gross(); if (inp.value.trim() === '') return hnt.set(''); if (num(inp.value) >= g) hnt.set('السعر اليدوي ليس أقل من مجموع البنود (' + money(g) + '): لن يُطبَّق خصم', 'warn'); else hnt.set('مجموع البنود ' + money(g) + ' — الخصم الموزَّع على البنود: ' + money(ed.discountInfo())); };
   ed.onchange(upd);
-  return { el: h('div', {}, field('سعر الفاتورة اليدوي (عند خصم للزبون)', inp), hnt), reset: () => { inp.value = ''; ed.setManual(null); upd(); } };
+  return { el: h('div', {}, field(label, inp), hnt), reset: () => { inp.value = ''; ed.setManual(null); upd(); } };
 }
 // حفظ باركود لوحدة (يُرفض إن كان لوحدة أخرى) — يعيد نص الخطأ أو null
 async function persistBarcode(u, code) {
@@ -175,23 +176,100 @@ async function revisionsBox(inv, kind) {
 
 // ---------------- المشتريات ----------------
 async function purchases(ctx) {
-  const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
-  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const sup = partyField({ types: ['supplier', 'both'], id: 'supplier', canEdit: canCat, placeholder: 'اكتب للبحث عن المورد', onPick: () => { supHint.set(''); partyBalance(sup.value()).then(b => supHint.set(balanceText('supplier', b))); } }); const invno = h('input', { id: 'invno', placeholder: 'تلقائي', autocomplete: 'off' });
-  const ed = lineEditor({ kind: 'purchase', whGetter: () => wh.value, dateGetter: () => date.value, partyGetter: () => sup.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onLink: canCat ? linkBarcodeModal : null, onNewProduct: canCat ? (q, add) => productForm(null, (np, extra) => { const ln = add(np); if (ln && extra) { if (extra.price > 0) ln.price = String(extra.price); if (extra.qty > 0) ln.qty = extra.qty; ed.redraw(); } }, q, { purchase: true }) : null, onAdded: canCat ? ensureBarcode : null, unitDetails: canCat }); const pay = paymentRows(() => ed.total()); const sb = summaryBar(); const mp = manualPrice(ed);
-  const supHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
-  const refresh = () => { pay.sync(); effT.textContent = summaryEffect('purchase', ed.total(), pay.total(), true); sb.update(ed.total(), pay.total()); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
-  const save = h('button', { class: 'btn cta', id: 'save-purchase', onclick: async () => {
-    const items = ed.payload(); if (!items.length) return toast('أضف صنفاً', 'error'); if (!sup.value()) return toast('اختر المورد', 'error');
-    if (items.some(i => i.price <= 0)) return toast('اكتب سعر الشراء لكل بند', 'error');
-    if (!(await applyUnitEdits(ed.unitEdits()))) return;
-    const op = await submitDoc('purchase', { date: date.value || today(), warehouse_id: wh.value, supplier_id: sup.value(), invoice_no: invno.value.trim() || null, items, payments: pay.payload() }, 'شراء ' + money(ed.total()), 'تم حفظ فاتورة الشراء', save);
-    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); sup.remember(); ed.lines.length = 0; ed.redraw(); mp.reset(); pay.reset(); invno.value = ''; _debts = null; refresh(); }
-  } }, 'حفظ فاتورة الشراء');
-  const recent = h('div', {}); loadDocs(recent, 'purchase');
-  return h('div', {}, top('فاتورة شراء جديدة'), h('div', { class: 'card' }, h('div', { class: 'sale-head' }, field('التاريخ', date), field('رقم الفاتورة (فاتورة المورد)', invno)), h('div', {}, h('label', { for: 'supplier-q' }, 'المورد'), sup.el, supHint), cat.warehouses.length > 1 ? field('المستودع', wh) : h('div', { hidden: true }, wh),
-    h('h4', { class: 'h-ic' }, iconEl('wallet'), 'الدفع للمورد'), pay.el, h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el, mp.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, sb.el, h('div', { style: 'margin-top:12px' }, save)),
-    h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر فواتير الشراء'), recent));
+  const biz=B(),actor=getSession()?.user?.id,stored=await D.kvGet('mikyal_sale_access');
+  const perms=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:(stored?.business===biz&&stored?.user===actor?stored.permissions:[]);
+  const active=()=>B()===biz&&getSession()?.user?.id===actor&&!!actor;
+  const mayBuy=()=>active()&&can(perms(),'purchases.create');
+  const currencyValue=ctx.businesses?.find(b=>b.id===biz)?.currency;
+  const currency=/^[A-Z]{3}$/.test(currencyValue||'')?currencyValue:'';
+  const mf=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:6});
+  const shown=n=>h('bdi',{dir:'ltr'},`${mf.format(n)}${currency?' '+currency:''}`);
+  const mast=h('header',{class:'mp-head'},h('p',{},'مكيال / المشتريات'),h('h1',{},'فاتورة شراء جديدة'),h('p',{class:'muted'},'سجّل البضاعة الواردة، وحدّد المورّد والمبلغ اللي بدك تدفعه.'));
+  if(!mayBuy())return h('div',{class:'mk-purchase',dir:'rtl'},mast,h('p',{role:'alert'},'ما قدرنا نثبت صلاحية الشراء لهالحساب. اتصل وحدّث الصفحة أو راجع صاحب المحل.'));
+  const wh=h('select',{id:'wh'},whOpts().map(([v,t])=>h('option',{value:v},t)));wh.value=defaultWh();
+  const date=dateInput(),canCat=can(perms(),'catalog.manage'),supHint=h('p',{id:'purchase-party-balance',class:'mp-assist',role:'status'});
+  const invno=h('input',{id:'invno',dir:'auto',placeholder:'اختياري',autocomplete:'off'});
+  let partyRequest=0,partyAbort;
+  const sup=partyField({types:['supplier','both'],id:'supplier',canEdit:canCat,placeholder:'اكتب اسم المورّد أو رقمه',onPick:async()=>{
+    const ticket=++partyRequest,party=sup.value();partyAbort?.abort(); if(!party){supHint.textContent='';return;}
+    if(!can(perms(),'reports.view')){supHint.textContent='عرض رصيد المورّد يتطلب صلاحية التقارير.';return;}
+    if(!navigator.onLine){supHint.textContent='اتصل بالإنترنت حتى تتحقق من رصيد المورّد.';return;}
+    supHint.textContent='جارٍ التحقق من صافي رصيد المورّد…';partyAbort=new AbortController();
+    try{
+      const rows=await rpc('report_debts',{p_business:biz},{signal:AbortSignal.any([partyAbort.signal,AbortSignal.timeout(8000)])});
+      if(ticket!==partyRequest||party!==sup.value()||!active())return;
+      if(!Array.isArray(rows))throw Error();const found=rows.find(r=>r.party_id===party),raw=found?.balance;
+      if(found&&!(typeof raw==='number'||typeof raw==='string'&&raw.trim()))throw Error();const balance=found?Number(raw):0;if(!Number.isFinite(balance))throw Error();
+      supHint.replaceChildren(...(balance===0?['صافي رصيد الجهة: صفر حسب التقرير.']:[balance<0?'صافي رصيد الجهة، علينا: ':'صافي رصيد الجهة، إلنا: ',shown(Math.abs(balance))]));
+    }catch{if(ticket===partyRequest&&party===sup.value()&&active())supHint.textContent='ما قدرنا نتحقق من الرصيد. فيك تكمل المسودة.';}
+  }});
+  const ed=lineEditor({kind:'purchase',whGetter:()=>wh.value,dateGetter:()=>date.value,partyGetter:()=>sup.value(),onEditProduct:canCat?p=>productForm(p,()=>ed.redraw()):null,onLink:canCat?linkBarcodeModal:null,onNewProduct:canCat?(q,add)=>productForm(null,(np,extra)=>{const ln=add(np);if(ln&&extra){if(extra.price>0)ln.price=String(extra.price);if(extra.qty>0)ln.qty=extra.qty;ed.redraw();}},q,{purchase:true}):null,onAdded:canCat?ensureBarcode:null,unitDetails:canCat});
+  const totals=()=>purchaseTotals(ed.payload(),[]).total;
+  const pay=paymentRows(totals),manual=manualPrice(ed,'إجمالي يدوي بعد خصم المورّد (اختياري)');
+  const values=[h('dd',{id:'mp-total'}),h('dd',{id:'mp-paid'}),h('dd',{id:'mp-due'})];
+  const summary=()=>{pay.sync();const a=purchaseTotals(ed.payload(),pay.payload());[a.total,a.requested,a.remaining].forEach((n,i)=>values[i].replaceChildren(shown(n)));return a;};
+  const recent=h('div',{id:'mp-recent'},h('p',{class:'muted',role:'status'},'جارٍ تحميل آخر فواتير الشراء…'));
+  const result=h('div',{id:'mp-result',class:'mp-status',role:'status',hidden:true});
+  const note=h('p',{id:'mp-validation',class:'mp-validation',role:'status'});
+  const msg={supplier:'اختر مورّداً قبل الحفظ.',warehouse:'اختر مستودعاً من القائمة.',date:'اختَر تاريخ الفاتورة من الحقل.',items:'أضف صنفاً واحداً على الأقل.',line:'تحقق من الكمية والسعر والخصم لكل بند.',payment:'اختَر صندوقاً أو بنكاً لكل دفعة وأدخل مبلغاً موجباً.',over:'الدفعات أكبر من إجمالي الفاتورة. عدّل المبالغ قبل الحفظ.'};
+  let saving=false;
+  const save=h('button',{class:'btn mp-primary',id:'save-purchase',type:'button',onclick:review},'راجع فاتورة الشراء');
+  const syncLink=()=>h('a',{href:'#/sync'},'افتح سجل المزامنة');
+  const leave=new AbortController();let watched=null;
+  window.addEventListener('hashchange',()=>{leave.abort();partyAbort?.abort();},{once:true,signal:leave.signal});
+  function renderResult(op,id){
+    const rejected=['conflict','rejected'].includes(op.status),confirmed=op.status==='processed'&&op.result?.id===id&&typeof op.result?.doc_no==='string'&&!!op.result.doc_no.trim();
+    const uncertain=op.status==='processed'&&!confirmed;
+    result.dataset.state=rejected?'rejected':confirmed?'posted':uncertain?'unknown':'queued';result.hidden=false;
+    result.replaceChildren(...[h('strong',{},rejected?'الخادم ما سجّل الفاتورة':confirmed?'تسجّلت فاتورة الشراء':uncertain?'الخادم ردّ بدون رقم مؤكد. راجع سجل المزامنة قبل إعادة الحفظ.':'انحفظت عالجهاز، بانتظار المزامنة'),confirmed?h('p',{},'رقم النظام: ',h('bdi',{dir:'ltr'},op.result.doc_no)):null,!confirmed?syncLink():null].filter(Boolean));
+    return {rejected,confirmed};
+  }
+  async function checkWatched(){const job=watched;if(!job||!active()||!result.isConnected)return;const next=await D.get('outbox',job.opId);if(job!==watched||!next||!active()||!result.isConnected)return;
+    if(['processed','conflict','rejected'].includes(next.status)){watched=null;const {confirmed}=renderResult(next,job.id);if(confirmed)loadDocs(recent,'purchase');}
+  }
+  window.addEventListener('syncstate',checkWatched,{signal:leave.signal});
+  async function review(){
+    if(saving||!mayBuy())return;
+    const items=ed.payload(),payments=pay.payload(),supplierId=sup.value(),warehouseId=wh.value;
+    const hasBadQty=ed.lines.some(l=>l.product_id&&(!(num(l.qty)>0)||!cat.byId[l.product_id]?.name||!cat.unitById[l.unit_id]?.unit_name));
+    const error=!cat.parties.some(p=>p.id===supplierId&&p.name===sup.input.value.trim()&&['supplier','both'].includes(p.party_type))?'supplier':hasBadQty?'line':purchaseIssue({items,payments,supplierId,warehouseId,date:date.value,cashIds:new Set(cat.cash.map(c=>c.id)),mode:pay.mode()});
+    if(error){note.textContent=msg[error];return;}
+    if(pay.hasIncomplete()){note.textContent=msg.payment;return;}
+    note.textContent='';const readyData={id:uuid(),date:date.value,warehouse_id:warehouseId,supplier_id:supplierId,invoice_no:invno.value.trim()||null,items,payments};
+    const check=purchaseTotals(items,payments);
+    const dataList=(title,value)=>h('div',{},h('dt',{},title),h('dd',{},value));
+    const itemList=items.map(i=>h('li',{},h('strong',{},cat.byId[i.product_id].name),h('p',{},`${fmt(i.qty,3)} ${cat.unitById[i.unit_id].unit_name} × `,shown(i.price),' = ',shown(i.qty*i.price-i.discount)),i.discount?h('p',{},'خصم البند: ',shown(i.discount)):null));
+    const plannedPay=payments.map(p=>dataList(cat.cash.find(c=>c.id===p.cash_account_id)?.name,shown(p.amount)));
+    const heading='mp-review-title',sheet=h('dialog',{class:'mp-review',dir:'rtl','aria-labelledby':heading});
+    const back=h('button',{class:'btn sec',type:'button',autofocus:true,onclick:()=>sheet.close()},'ارجع للتعديل');
+    const commit=h('button',{id:'mp-confirm',class:'btn mp-primary',type:'button',onclick:async()=>{
+      if(saving||!mayBuy()){sheet.close();note.textContent='تغيّرت صلاحية الشراء؛ ما حفظنا الفاتورة.';return;}
+      saving=true;watched=null;save.disabled=true;sheet.close();result.hidden=true;
+      try{
+        const unitChanges=ed.unitEdits();if(unitChanges.length&&!can(perms(),'catalog.manage')){note.textContent='صلاحية تعديل أسعار الأصناف تغيّرت؛ ما حفظنا الفاتورة.';return;}
+        if(!(await applyUnitEdits(unitChanges)))return;
+        if(!mayBuy())throw Error('تغيّر الحساب أو صلاحية الشراء. ما حفظنا الفاتورة.');
+        const op=await SY.submit('purchase',readyData,'شراء '+money(check.total));_cash=null;
+        if(!active())return;
+        const {rejected,confirmed}=renderResult(op,readyData.id);
+        if(!rejected&&!confirmed&&op.status!=='processed'){watched={opId:op.op_id,id:readyData.id};await checkWatched();}
+        if(!rejected){ed.remember();sup.remember();ed.lines.length=0;ed.redraw();manual.reset();pay.reset();invno.value='';_debts=null;summary();if(confirmed)loadDocs(recent,'purchase');}
+      }catch(e){note.textContent=e.offline?'ما قدرنا نكمل الحفظ. افحص سجل المزامنة قبل إعادة المحاولة.':errText(e);}
+      finally{saving=false;save.disabled=false;}
+    }},'تأكيد الحفظ');
+    sheet.append(...[h('h2',{id:heading},'راجع فاتورة الشراء'),h('p',{class:'muted'},'هاي مسودة لحد ما الخادم يسجّل الفاتورة.'),h('dl',{},dataList('المورّد',cat.parties.find(x=>x.id===supplierId)?.name),dataList('المستودع',cat.warehouses.find(x=>x.id===warehouseId)?.name),dataList('التاريخ',h('bdi',{dir:'ltr'},date.value)),readyData.invoice_no?dataList('رقم فاتورة المورّد',h('bdi',{},readyData.invoice_no)):null),h('ul',{class:'mp-review-lines'},itemList),ed.unitEdits().length?h('p',{class:'muted'},'تعديلات أسعار الوحدات أو الباركود بتنحفظ بالأصناف قبل الفاتورة.'):null,h('dl',{},dataList('الإجمالي',shown(check.total)),dataList('الدفعات عند التسجيل',shown(check.requested)),plannedPay,dataList('المتبقي علينا',shown(check.remaining))),h('div',{class:'mp-review-actions'},back,commit)].filter(Boolean));
+    const closeOnLeave=()=>{if(sheet.open)sheet.close();else sheet.remove();};
+    leave.signal.addEventListener('abort',closeOnLeave,{once:true});
+    sheet.addEventListener('close',()=>{leave.signal.removeEventListener('abort',closeOnLeave);sheet.remove();if(save.isConnected)save.focus();},{once:true});document.body.append(sheet);sheet.showModal();
+  }
+  ed.onchange(summary);pay.el.addEventListener('input',summary);pay.el.addEventListener('click',()=>setTimeout(summary,0));summary();loadDocs(recent,'purchase');
+  const section=(title,...elements)=>h('section',{class:'mp-section'},h('h2',{},title),elements);
+  return h('div',{class:'mk-purchase',dir:'rtl'},mast,h('div',{class:'mp-layout'},h('div',{class:'mp-main'},
+    section('بيانات الشراء',h('div',{class:'mp-fields'},h('div',{class:'mp-supplier'},h('label',{for:'supplier-q'},'المورّد'),sup.el,supHint),field('المستودع',wh),field('التاريخ',date),field('رقم فاتورة المورّد (اختياري)',invno))),
+    section('بنود الفاتورة',h('p',{class:'muted'},'ابحث عن صنف بالاسم أو اقرأ الباركود.'),h('div',{class:'mp-picker'},ed.picker()),ed.el,manual.el),section('الدفع للمورّد',pay.el)),
+    h('aside',{class:'mp-summary','aria-label':'ملخص المسودة'},h('h2',{},'ملخص المسودة'),h('dl',{},...['إجمالي الفاتورة','الدفعات عند التسجيل','المتبقي علينا'].map((t,i)=>h('div',{},h('dt',{},t),values[i]))),save,note,h('p',{class:'mp-assist'},'رقم فاتورة المورّد منفصل عن رقم النظام.'),currency?null:h('p',{class:'mp-assist'},'رمز عملة المنشأة مش متاح بهالقراءة.'),
+    h('p',{class:'mp-offline'},'بدون إنترنت: بتنحفظ الفاتورة عالجهاز وبتنتظر تأكيد الخادم.'),result)),
+    section('آخر فواتير الشراء',h('p',{class:'muted'},'آخر 15 نتيجة من الخادم، مش كل الأرشيف.'),recent));
 }
 
 // ---------------- الأصناف والجهات ----------------

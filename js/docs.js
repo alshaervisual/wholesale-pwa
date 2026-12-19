@@ -110,7 +110,7 @@ export function paymentRows(totalGetter) {
   const sync = () => { if (mode === 'full' && rows[0]) { rows[0].amount = Number(totalGetter().toFixed(6)); const a = box.querySelector('.p-amt'); if (a) a.value = String(rows[0].amount); } };
   tools.append(h('button', { type: 'button', class: 'btn sm sec', id: 'add-pay', onclick: () => add() }, iconEl('plus'), 'دفعة'), h('button', { type: 'button', class: 'btn sm sec', id: 'pay-full', onclick: () => setMode('full') }, 'دفع كامل نقداً'));
   const el = h('div', {}, seg, note, box, tools); draw();
-  return { el, sync, setMode, mode: () => mode, payload: () => rows.filter(r => num(r.amount) > 0).map(r => ({ cash_account_id: r.cash, amount: num(r.amount) })), total: () => rows.reduce((a, r) => a + num(r.amount), 0), reset: () => { rows.length = 0; mode = 'debt'; draw(); } };
+  return { el, sync, setMode, mode: () => mode, hasIncomplete: () => rows.some(r => !r.cash || !(num(r.amount) > 0)), payload: () => rows.filter(r => num(r.amount) > 0).map(r => ({ cash_account_id: r.cash, amount: num(r.amount) })), total: () => rows.reduce((a, r) => a + num(r.amount), 0), reset: () => { rows.length = 0; mode = 'debt'; draw(); } };
 }
 
 // شريط ملخص الفاتورة: الإجمالي | المدفوع | المتبقي (دين) بألوان دلالية

@@ -45,15 +45,16 @@ export const notesField = (id, placeholder = 'ملاحظات (اختياري)') 
 
 // بحث ذكي عام مع اقتراحات: items = () => [{id, label, sub}]. يُرجع {el, value(), set(id), input}
 export function smartSelect({ id, items, placeholder = 'ابحث…', value = '', blank = '', onPick, minChars = 0 }) {
-  let cur = value; const inp = h('input', { id: id ? id + '-q' : null, placeholder, autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', enterkeyhint: 'done' });
+  let cur = value, selectionEpoch=0; const inp = h('input', { id: id ? id + '-q' : null, placeholder, autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', enterkeyhint: 'done' });
   const box = h('div', { class: 'suggest', hidden: true, role: 'listbox' }); const sub = h('div', { class: 'hint' });
   const label = x => x.label;
-  const pick = x => { cur = x ? x.id : ''; inp.value = x ? label(x) : ''; box.hidden = true; inp.setAttribute('aria-expanded', 'false'); sub.textContent = x?.sub || ''; onPick?.(x || null); };
+  const pick = x => { selectionEpoch++; cur = x ? x.id : ''; inp.value = x ? label(x) : ''; box.hidden = true; inp.setAttribute('aria-expanded', 'false'); sub.textContent = x?.sub || ''; onPick?.(x || null); };
   const show = () => { const q = norm(inp.value); if (inp.value.length < minChars) { box.hidden = true; return; }
-    const r = items().filter(x => !q || norm(label(x)).includes(q)).slice(0, 20);
+    const r = items().filter(x => !q || norm(label(x)).includes(q) || (x.search&&norm(x.search).includes(q))).slice(0, 20);
     box.replaceChildren(...(blank ? [h('div', { class: 'muted', onclick: () => pick(null) }, blank)] : []), ...r.map(x => h('div', { role: 'option', dataset: { id: x.id }, onclick: () => pick(x) }, label(x), x.sub ? h('span', { class: 'muted' }, '  ' + x.sub) : null)));
     box.hidden = !box.childElementCount; inp.setAttribute('aria-expanded', String(!box.hidden)); };
-  inp.addEventListener('input', debounce(() => { cur = ''; show(); }, 100)); inp.addEventListener('focus', show);
+  const showTyped = debounce(epoch => { if (epoch===selectionEpoch) show(); }, 100);
+  inp.addEventListener('input', () => { cur=''; inp.setAttribute('aria-expanded','false');box.hidden=true;showTyped(++selectionEpoch); }); inp.addEventListener('focus', show);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = box.querySelector('[data-id]'); if (f && !box.hidden) { e.preventDefault(); f.click(); } } if (e.key === 'Escape') box.hidden = true; });
   document.addEventListener('click', e => { if (!el.contains(e.target)) box.hidden = true; });
   const el = h('div', { class: 'rel' }, inp, box, sub);
