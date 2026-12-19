@@ -1,14 +1,15 @@
 """Purchase pilot against loopback only; no external traffic or real data."""
 from pathlib import Path
 import functools,importlib.util,sys,threading
+from datetime import datetime,timezone
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright,expect
 sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikyal-sale-browser.py'));old=importlib.util.module_from_spec(sp);sp.loader.exec_module(old)
 BIZ=old.BIZ
 
-def setup(b,origin,width=390,mode='light',role='buyer'):
-    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
+def setup(b,origin,width=390,mode='light',role='buyer',register=False):
+    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     def route(r):
         u=urlparse(r.request.url)
@@ -41,13 +42,14 @@ def setup(b,origin,width=390,mode='light',role='buyer'):
                 reply.append({'op_id':op['op_id'],'status':'processed','result':known[op['op_id']]})
         elif k=='list_documents':
             assert d['p_kind']=='purchase' and d['p_limit']==15
-            reply=[{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-0090','date':'2026-12-18','party':'توريد الوادي','total':130,'outstanding':50}]
+            if harness['list_error']:r.fulfill(status=500,json={'message':'fixture list failed'});return
+            reply=([{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-00322','date':'2026-12-19','party':'توريدات الوادي','total':276,'outstanding':196},{'id':'c3206d3e-0a18-45fe-a517-a29dd8e85108','doc_no':'P-00321','date':'2026-12-18','party':'توريدات الشمال','total':310,'outstanding':0}] if register else [{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-0090','date':'2026-12-18','party':'توريد الوادي','total':130,'outstanding':50}]);reply=[x for x in reply if d['p_from']<=x['date']<=d['p_to']]
         elif k=='get_invoice':
-            assert d['p_kind']=='purchase';reply={'kind':'purchase','id':d['p_id'],'doc_no':'P-0090','date':'2026-12-18','party':'توريد الوادي','party_id':'supplier','subtotal':130,'discount':0,'total':130,'outstanding':50,'items':[]}
+            assert d['p_kind']=='purchase';reply={'kind':'purchase','id':d['p_id'],'doc_no':'P-00322' if register else 'P-0090','date':'2026-12-18','party':'توريد الوادي','party_id':'supplier','subtotal':130,'discount':0,'total':130,'outstanding':50,'items':[]}
         elif k=='list_invoice_revisions':reply=[]
         else:errors.append(k);r.abort();return
         r.fulfill(json=reply)
-    c.route('**/*',route);p=c.new_page();p.on('pageerror',lambda e:errors.append(str(e)));p.goto(origin+'/fixture-boot');p.evaluate('''async ([b,t])=>{const d=await import('/js/idb.js');await d.kvSet('session',{access_token:'fixture',expires_at:Date.now()+3600000,user:{id:'fixture-purchase'}});await d.kvSet('device_'+b,'purchase-pilot-device');localStorage.setItem('theme',t);}''',[BIZ,mode]);p.goto(origin+'/index.html#/purchases');expect(p.locator('.mk-purchase')).to_be_visible(timeout=15000);return c,p,calls,errors,sent,known,harness
+    c.route('**/*',route);p=c.new_page();p.on('pageerror',lambda e:errors.append(str(e)));p.goto(origin+'/fixture-boot');p.evaluate('''async ([b,t])=>{const d=await import('/js/idb.js');await d.kvSet('session',{access_token:'fixture',expires_at:Date.now()+3600000,user:{id:'fixture-purchase'}});await d.kvSet('device_'+b,'purchase-pilot-device');localStorage.setItem('theme',t);}''',[BIZ,mode]);p.clock.set_fixed_time(datetime(2026,12,19,12,tzinfo=timezone.utc));p.goto(origin+'/index.html#/purchases'+('/list' if register else ''));expect(p.locator('.mk-purchase')).to_be_visible(timeout=15000);return c,p,calls,errors,sent,known,harness
 
 def fill(p):
     p.locator('.mp-extra-options summary').first.click();p.locator('#supplier-q').fill('الوادي');p.get_by_role('option',name='توريد الوادي',exact=False).click();expect(p.locator('#purchase-party-balance')).to_contain_text('45.00 ILS');p.locator('.mp-extra-options summary').first.click();p.locator('#invno').fill('SUP-214')
@@ -82,7 +84,7 @@ def main(b,origin,out):
     p.locator('#save-purchase').click();p.locator('#mp-confirm').click();expect(p.locator('#mp-result')).to_have_attribute('data-state','queued');assert not sent;expect(p.locator('#toasts .toast')).to_have_count(0,timeout=5500);p.locator('#mp-result').scroll_into_view_if_needed();p.screenshot(path=out/'queued.png',animations='disabled');check['drop']=True;c.set_offline(False)
     expect(p.locator('#mp-result')).to_have_attribute('data-state','posted',timeout=15000);expect(p.locator('#mp-result')).to_contain_text('P-0091');expect(p.locator('#mp-result')).not_to_contain_text('null');assert len(known)==1 and len(sent)>=2
     payload=sent[0]['payload'];assert payload['supplier_id']=='supplier' and payload['invoice_no']=='SUP-214' and payload['warehouse_id']=='warehouse';assert [i['unit_id'] for i in payload['items']]==['rice-case','oil-base'];assert payload['payments']==[{'cash_account_id':'cash','amount':30},{'cash_account_id':'bank','amount':50}];assert len({v['op_id'] for v in sent})==1
-    p.locator('#mp-result').scroll_into_view_if_needed();p.screenshot(path=out/'posted.png',animations='disabled');p.get_by_role('tab',name='الفواتير المسجّلة').click();p.get_by_role('button',name='عرض/طباعة').click();expect(p.locator('#invoice')).to_contain_text('P-0090');expect(p.get_by_text('تسجيل مرتجع',exact=True)).to_be_visible();expect(p.get_by_role('button',name='طباعة / مشاركة / تصدير')).to_be_visible();assert not err,err;c.close()
+    p.locator('#mp-result').scroll_into_view_if_needed();p.screenshot(path=out/'posted.png',animations='disabled');p.get_by_role('tab',name='الفواتير المسجّلة').click();p.get_by_role('button',name='عرض/طباعة',exact=False).click();expect(p.locator('#invoice')).to_contain_text('P-0090');expect(p.get_by_text('تسجيل مرتجع',exact=True)).to_be_visible();expect(p.get_by_role('button',name='طباعة / مشاركة / تصدير')).to_be_visible();assert not err,err;c.close()
     c,p,calls,err,sent,known,check=setup(b,origin);fill(p);check['reject']=True;p.locator('#save-purchase').click();p.locator('#mp-confirm').click();expect(p.locator('#mp-result')).to_have_attribute('data-state','rejected');expect(p.locator('#invno')).to_have_value('SUP-214');assert not err;c.close()
     c,p,calls,err,sent,known,check=setup(b,origin,role='denied');expect(p.locator('.mk-purchase')).to_contain_text('ما قدرنا نثبت صلاحية الشراء');expect(p.locator('#save-purchase')).to_have_count(0);assert not sent and not err;c.close()
     c,p,calls,err,sent,known,check=setup(b,origin,role='manager');check['zero']=True;p.locator('.mp-extra-options summary').first.click();p.locator('#supplier-q').fill('05X');p.get_by_role('option',name='توريد الوادي',exact=False).click();expect(p.locator('#purchase-party-balance')).to_have_text('صافي رصيد الجهة: صفر حسب التقرير.');p.locator('#mp-open-pick').click();p.locator('#prodsearch').fill('000123450001');p.locator('#prodsearch').press('Enter');p.locator('.mp-line-options').click();details=p.locator('.unit-details summary');expect(details).to_be_visible();details.click();expect(p.locator('.unit-details .ud-buyv').first).to_be_visible();assert not sent and not err;c.close()

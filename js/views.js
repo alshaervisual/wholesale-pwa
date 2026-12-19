@@ -4,6 +4,7 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
+import { createPurchaseRegister } from './mikyal-purchase-register.js';
 import { mikyalMark, pilotNav, pilotMore } from './mikyal-pilot-ui.js';
 import { scanWithCamera, cameraSupported } from './scanner.js';
 import { sheetImport } from './sheetimport.js';
@@ -103,24 +104,15 @@ async function applyUnitEdits(edits) {
 }
 function guardOnline(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { toast(e.offline ? 'هذه الشاشة تحتاج اتصالاً بالإنترنت' : errText(e), 'error'); } }; }
 
-async function loadDocs(box, kind, boardMoney) {
-  try { const rows = await rpc('list_documents', { p_business: B(), p_kind: kind, p_from: '2000-01-01', p_to: '2999-12-31', p_limit: 15 });
-    if(boardMoney){
-      const available=v=>(typeof v==='number'||typeof v==='string'&&v.trim())&&Number.isFinite(Number(v));
-      const shownValue=v=>available(v)?boardMoney(Number(v)):'غير ظاهر في السجل';
-      const terms=h('input',{class:'mp-archive-search',type:'search','aria-label':'بحث في الفواتير المحمّلة',placeholder:'رقم الفاتورة أو اسم المورّد'});
-      const body=h('div',{class:'mp-archive-list'});
-      const fillList=()=>{const q=terms.value.trim().toLowerCase();const visible=rows.filter(r=>`${r.doc_no} ${r.party||''}`.toLowerCase().includes(q));body.replaceChildren(...(visible.length?visible.map(r=>h('div',{class:'mp-archive-row'},iconEl('receipt'),h('div',{},h('strong',{},r.party||'شراء نقدي'),h('p',{},h('bdi',{dir:'ltr'},r.doc_no),' · ',h('bdi',{dir:'ltr'},r.date))),h('div',{class:'mp-archive-amount'},h('strong',{},shownValue(r.total)),h('p',{},'المتبقي ',shownValue(r.outstanding))),h('button',{class:'btn sec',onclick:()=>showInvoice(r.id,kind)},'عرض/طباعة'))):[h('p',{class:'mp-archive-row'},'لا توجد نتائج في الفواتير المحمّلة.')]));};
-      terms.addEventListener('input',fillList);fillList();box.replaceChildren(terms,body,h('a',{class:'mp-text-btn',href:'#/invoices'},'افتح كاشف كل الفواتير'));return;
-    }
-    box.replaceChildren(dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['الطرف', r => r.party || 'نقدي'], ['الإجمالي', r => money(r.total), 'num'], ['المتبقي', r => money(r.outstanding), 'num'], ['', r => h('button', { class: 'btn sm sec', onclick: () => showInvoice(r.id, kind) }, 'عرض/طباعة')]], rows, { empty: 'لا توجد فواتير', stack: true }));
-  } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'القوائم تحتاج اتصالاً' : errText(e))); }
-}
-const showInvoice = guardOnline(async (id, kind, onChange) => {
-  const inv = await rpc('get_invoice', { p_business: B(), p_kind: kind, p_id: id }); const { ctx: appCtx } = await import('./app.js'); const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
+const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
+  let inv;try{inv=await rpc('get_invoice',{p_business:scope?.biz||B(),p_kind:kind,p_id:id},{signal:scope?.signal});}catch(e){if(scope?.signal.aborted||scope&&!scope.active())return;throw e;}
+  const { ctx: appCtx } = await import('./app.js');
+  if(scope&&(scope.signal.aborted||!scope.active()))return;
+  if(scope&&(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items)))throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');
+  const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   const m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
     dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
-    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), ' — المدفوع: ' + money(paidAmt) + ' — المتبقي: ' + money(inv.outstanding)),
+    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), scope&&kind==='purchase'?(inv.paid!=null?' · المدفوع: '+money(inv.paid):null):' · المدفوع: '+money(paidAmt),' · المتبقي: '+money(inv.outstanding)),
     canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
         h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
@@ -192,8 +184,9 @@ async function purchases(ctx) {
   const currencyValue=ctx.businesses?.find(b=>b.id===biz)?.currency;
   const currency=/^[A-Z]{3}$/.test(currencyValue||'')?currencyValue:'';
   const mf=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:6});
-  const shown=n=>h('bdi',{dir:'ltr'},mf.format(n),currency?[' ',h('small',{class:'mp-currency'},currency)]:null);
-  const mast=h('header',{class:'mp-head'},h('h1',{},'فاتورة شراء جديدة'),h('p',{class:'muted'},'أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.'));
+  const shown=(n,includeCurrency=true)=>h('bdi',{dir:'ltr'},mf.format(n),currency&&includeCurrency?[' ',h('small',{class:'mp-currency'},currency)]:null);
+  const title=h('h1',{},'فاتورة شراء جديدة'),lead=h('p',{class:'muted'},'أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.');
+  const mast=h('header',{class:'mp-head'},title,lead);
   const mark=h('span',{class:'mp-brand-mark','aria-hidden':'true'},mikyalMark());
   const firm=ctx.businesses?.find(b=>b.id===biz)?.name;
   const modeBtn=h('button',{class:'mp-theme',type:'button','aria-label':'تبديل الوضع الداكن',onclick:()=>{document.getElementById('themebtn')?.click();modeBtn.replaceChildren(iconEl(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},iconEl(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
@@ -231,7 +224,7 @@ async function purchases(ctx) {
   const ed=lineEditor({kind:'purchase',restyled:true,board:true,formatLine:n=>shown(n).textContent,whGetter:()=>wh.value,dateGetter:()=>date.value,partyGetter:()=>sup.value(),onEditProduct:canCat?p=>{if(canWrite())productForm(p,()=>ed.redraw(),'',productOpts());}:null,onLink:canCat?(q,cb)=>{if(picker.open)picker.close();linkBarcodeModal(q,cb);}:null,onNewProduct:canCat?newPurchaseProduct:null,onAdded:(p,u)=>{if(picker.open)picker.close();if(canCat)ensureBarcode(p,u);},unitDetails:canCat});
   const more=pilotMore('ar',ctx);
   const nav=pilotNav('sales','ar',()=>more.showModal());
-  const invoiceNav=nav.querySelector('[aria-current]');invoiceNav.href='#/purchases';invoiceNav.addEventListener('click',e=>{e.preventDefault();toggleTab('list');});
+  const invoiceNav=nav.querySelector('[aria-current]');invoiceNav.href='#/purchases/list';invoiceNav.addEventListener('click',e=>{e.preventDefault();toggleTab('list');});
   more.querySelector('.mk-register-section-links')?.prepend(h('a',{href:'#/purchases',onclick:()=>more.close()},'المشتريات'),...(can(perms(),'sales.create')?[h('a',{href:'#/sales/list'},'المبيعات')]:[]));
   const picker=h('dialog',{class:'mp-picker-sheet',dir:'rtl','aria-labelledby':'mp-pick-title'},h('header',{},h('h2',{id:'mp-pick-title'},'إضافة صنف'),h('button',{type:'button',class:'mp-outline',onclick:()=>picker.close()},'إلغاء')),h('div',{class:'mp-picker'},ed.picker()),h('div',{class:'mp-picker-footer'},ed.addMore));
   ed.addMore.addEventListener('click',()=>picker.close());
@@ -243,7 +236,6 @@ async function purchases(ctx) {
   const dockNum=h('bdi',{class:'mp-dock-total',dir:'ltr'}),discountSum=h('bdi',{dir:'ltr'});
   const discountOptions=h('details',{class:'mp-extra-options'},h('summary',{},'تعديل إجمالي الخصم'),manual.el);
   const summary=()=>{pay.sync();const items=ed.payload(),a=purchaseTotals(items,pay.payload());[a.total,a.requested,a.remaining].forEach((n,i)=>values[i].replaceChildren(shown(n)));dockNum.replaceChildren(shown(a.total));discountSum.replaceChildren(shown(ed.lines.reduce((a,i)=>a+(i.product_id?num(i.discount):0),0)));return a;};
-  const recent=h('div',{id:'mp-recent'},h('p',{class:'muted',role:'status'},'جارٍ تحميل آخر فواتير الشراء…'));
   const result=h('div',{id:'mp-result',class:'mp-status',role:'status',hidden:true});
   const note=h('p',{id:'mp-validation',class:'mp-validation',role:'status'});
   const msg={supplier:'اختر مورّداً قبل الحفظ.',warehouse:'اختر مستودعاً من القائمة.',date:'اختَر تاريخ الفاتورة من الحقل.',items:'أضف صنفاً واحداً على الأقل.',line:'تحقق من الكمية والسعر والخصم لكل بند.',payment:'اختَر صندوقاً أو بنكاً لكل دفعة وأدخل مبلغاً موجباً.',over:'الدفعات أكبر من إجمالي الفاتورة. عدّل المبالغ قبل الحفظ.'};
@@ -251,6 +243,7 @@ async function purchases(ctx) {
   const save=h('button',{class:'btn mp-primary',id:'save-purchase',type:'button',onclick:review},iconEl('check'),'مراجعة الفاتورة');
   const syncLink=()=>h('a',{href:'#/sync'},'افتح سجل المزامنة');
   const leave=new AbortController();let watched=null;
+  const register=createPurchaseRegister({biz,active:mayBuy,read:rpc,showMoney:shown,openInvoice:(id,onChange)=>showInvoice(id,'purchase',onChange,{biz,active:mayBuy,signal:leave.signal}),signal:leave.signal});
   function dispose(){if(picker.open)picker.close();if(more.open)more.close();document.querySelector('.mp-product-backdrop[open]')?.close();leave.abort();partyAbort?.abort();}
   const initialDate=date.value,initialWh=wh.value;let committedSupplier='',committedDate='',committedWh='';
   const changed=()=>!!(saving||ed.lines.length||invno.value.trim()||pay.mode()!=='debt'||date.value!==(committedDate||initialDate)||wh.value!==(committedWh||initialWh)||sup.input.value.trim()!==committedSupplier||manual.el.querySelector('input').value.trim());
@@ -263,7 +256,7 @@ async function purchases(ctx) {
     return {rejected,confirmed};
   }
   async function checkWatched(){const job=watched;if(!job||!active()||!result.isConnected)return;const next=await D.get('outbox',job.opId);if(job!==watched||!next||!active()||!result.isConnected)return;
-    if(['processed','conflict','rejected'].includes(next.status)){watched=null;const {confirmed}=renderResult(next,job.id);if(confirmed)loadDocs(recent,'purchase',shown);}
+    if(['processed','conflict','rejected'].includes(next.status)){watched=null;const {confirmed}=renderResult(next,job.id);if(confirmed)register.refresh();}
   }
   window.addEventListener('syncstate',checkWatched,{signal:leave.signal});
   async function review(){
@@ -291,7 +284,7 @@ async function purchases(ctx) {
         if(!active())return;
         const {rejected,confirmed}=renderResult(op,readyData.id);
         if(!rejected&&!confirmed&&op.status!=='processed'){watched={opId:op.op_id,id:readyData.id};await checkWatched();}
-        if(!rejected){committedSupplier=sup.input.value.trim();committedDate=date.value;committedWh=wh.value;ed.remember();sup.remember();ed.lines.length=0;ed.redraw();manual.reset();pay.reset();invno.value='';_debts=null;summary();if(confirmed)loadDocs(recent,'purchase',shown);}
+        if(!rejected){committedSupplier=sup.input.value.trim();committedDate=date.value;committedWh=wh.value;ed.remember();sup.remember();ed.lines.length=0;ed.redraw();manual.reset();pay.reset();invno.value='';_debts=null;summary();if(confirmed)register.refresh();}
       }catch(e){note.textContent=e.offline?'ما قدرنا نكمل الحفظ. افحص سجل المزامنة قبل إعادة المحاولة.':errText(e);}
       finally{saving=false;save.disabled=false;}
     }},'تأكيد الحفظ');
@@ -311,17 +304,26 @@ async function purchases(ctx) {
     h('p',{class:'mp-info'},iconEl('info'),'رقم فاتورة المورد اختياري، وهو غير رقم الشراء في مكيال.'),
     h('div',{class:'mp-footer-tools'},partyMore,pay.optionsEl,discountOptions),
     h('p',{class:'mp-offline'},iconEl('file-text'),'بدون إنترنت: بتنحفظ الفاتورة عالجهاز وبتنتظر تأكيد الخادم.'),result);
-  const archive=h('section',{hidden:true,class:'mp-archive'},controls('آخر الفواتير المسجّلة'),h('p',{class:'muted'},'آخر 15 نتيجة من الخادم، مش كل الأرشيف.'),recent);
+  const archive=register.el;
   const dock=h('div',{class:'mp-dock'},h('div',{class:'mp-dock-action'},save,dockNum,note),nav);
-  const toggleTab=t=>{const newer=t==='new';draft.hidden=!newer;archive.hidden=newer;dock.querySelector('.mp-dock-action').hidden=!newer;btNew.setAttribute('aria-selected',String(newer));btList.setAttribute('aria-selected',String(!newer));if(!newer)loadDocs(recent,'purchase',shown);};
+  let purchaseTab='new';
+  const pageHash=t=>t==='list'?'#/purchases/list':'#/purchases';
+  const toggleTab=(t,changeURL=true)=>{
+    const newer=t==='new';purchaseTab=t;draft.hidden=!newer;register.setVisible(!newer);dock.querySelector('.mp-dock-action').hidden=!newer;
+    title.textContent=newer?'فاتورة شراء جديدة':'سجل المشتريات';
+    lead.replaceChildren(...(newer?['أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.']:['الفواتير المسجّلة فقط. اللي لسه ما انرسل بتلاقيه في ',h('a',{href:'#/sync'},'سجل هذا الجهاز'),'.']));
+    for(const [button,on] of [[btNew,newer],[btList,!newer]]){button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;}
+    if(changeURL&&location.hash!==pageHash(t)){history.pushState(history.state,'',pageHash(t));window.scrollTo(0,0);}
+  };
   const btNew=h('button',{type:'button',role:'tab','aria-selected':'true',id:'mp-tab-new',onclick:()=>toggleTab('new')},'فاتورة جديدة');
-  const btList=h('button',{type:'button',role:'tab','aria-selected':'false',onclick:()=>toggleTab('list')},'الفواتير المسجّلة');
-  for(const [panel,tab,id] of [[draft,btNew,'mp-panel-new'],[archive,btList,'mp-panel-list']]){if(!tab.id)tab.id='mp-tab-list';panel.id=id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);tab.setAttribute('aria-controls',id);}
+  const btList=h('button',{type:'button',role:'tab','aria-selected':'false',id:'mp-tab-list',onclick:()=>toggleTab('list')},'الفواتير المسجّلة');
+  for(const [panel,tab,id] of [[draft,btNew,'mp-panel-new'],[archive,btList,'mp-panel-list']]){panel.id=id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);tab.setAttribute('aria-controls',id);}
   const tabsBar=h('div',{class:'mp-tabs',role:'tablist','aria-label':'المشتريات'},btNew,btList);
   tabsBar.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const target=e.key==='Home'?btNew:e.key==='End'?btList:e.target===btNew?btList:btNew;target.focus();target.click();});
   const purchasePage=h('div',{class:'mk-purchase',dir:'rtl'},topbar,h('div',{class:'mp-body'},mast,tabsBar,draft,archive),dock,picker,more);
   const online=()=>{purchasePage.dataset.online=navigator.onLine?'yes':'no';};['online','offline','syncstate'].forEach(ev=>window.addEventListener(ev,online,{signal:leave.signal}));online();
-  purchasePage.purchaseDraft={changed,dispose,ask:done=>{const d=h('dialog',{class:'mp-picker-sheet','aria-label':'التغييرات غير محفوظة'},h('header',{},h('h2',{},'التغييرات غير محفوظة')),h('p',{},'إذا طلعت هلق، بتنحذف مسوّدة فاتورة الشراء.'),h('div',{class:'row'},h('button',{class:'mp-outline',type:'button',autofocus:true,onclick:()=>d.close()},'أكمل التعديل'),h('button',{class:'mp-outline',type:'button',onclick:()=>{d.close();done();}},'اترك المسودة')));more.close();d.addEventListener('close',()=>d.remove(),{once:true});purchasePage.append(d);d.showModal();}};
+  toggleTab(location.hash==='#/purchases/list'?'list':'new',false);
+  purchasePage.purchaseDraft={changed,dispose,show:sub=>toggleTab(sub==='list'?'list':'new',false),currentHash:()=>pageHash(purchaseTab),ask:done=>{const d=h('dialog',{class:'mp-picker-sheet','aria-label':'التغييرات غير محفوظة'},h('header',{},h('h2',{},'التغييرات غير محفوظة')),h('p',{},'إذا طلعت هلق، بتنحذف مسوّدة فاتورة الشراء.'),h('div',{class:'row'},h('button',{class:'mp-outline',type:'button',autofocus:true,onclick:()=>d.close()},'أكمل التعديل'),h('button',{class:'mp-outline',type:'button',onclick:()=>{d.close();done();}},'اترك المسودة')));more.close();d.addEventListener('close',()=>d.remove(),{once:true});purchasePage.append(d);d.showModal();}};
   return purchasePage;
 }
 
