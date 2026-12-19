@@ -243,6 +243,7 @@ export function mountSale(container, ctx, {
       h('strong',{},productMap[item.product_id].name),
       h('dl',{},details(t.unit,unitMap[item.unit_id].unit_name),
         details(t.qty,h('bdi',{dir:'ltr'},fmtQty(item.qty))),
+        details(t.price,amount(item.price,currency)),
         details(t.lineTotal,amount(item.qty*item.price-item.discount,currency)))));
     const confirmation=showDialog(lang==='ar'?'راجع الفاتورة قبل الحفظ':'Review invoice before saving',
       h('section',{class:'ms-review-items','aria-labelledby':'ms-review-items-title'},
