@@ -106,6 +106,15 @@ export function paymentRows(totalGetter, {board=false}={}) {
   const MODES = [['full', 'مدفوعة كاملاً'], ['partial', 'دفع جزئي'], ['debt', 'دين']];
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'طريقة الدفع', id: 'pay-mode' }, MODES.map(([k, t]) => h('button', { type: 'button', class: 'seg-b', dataset: { mode: k }, onclick: () => setMode(k) }, t)));
   const note = h('p', { class: 'u-hint pay-note' });
+  const methods=h('div',{class:'mp-payment-methods'});
+  function drawMethods(){
+    if(!board)return;methods.hidden=!rows.length;
+    methods.replaceChildren(...rows.map((row,i)=>{
+      const name=h('label',{for:'mp-method-'+i},'طريقة الدفع'+(rows.length>1?' للدفعة '+(i+1):'')+' (اختياري)');
+      const input=h('input',{id:'mp-method-'+i,class:'mp-method',value:row.method||'',maxlength:80,autocomplete:'off',placeholder:'مثلاً: نقدي أو حوالة',oninput:e=>{row.method=e.target.value;}});
+      return h('div',{},name,input);
+    }));
+  }
   let draftCash=cat.cash[0]?.id||'';
   const options=()=>cat.cash.map(c=>[c.id,c.name]);
   const draftAccount=()=>sel(options(),draftCash,{class:'p-cash',onchange:e=>{draftCash=e.target.value;}});
@@ -119,19 +128,19 @@ export function paymentRows(totalGetter, {board=false}={}) {
     if(board){box.classList.add('mp-board-payment');box.classList.toggle('mp-split-pay',rows.length>1);}
     if(board&&mode==='debt'){
       const remove=removePay(0);remove.hidden=true;
-      const cash=draftAccount(),amt=numInput({kind:'money',value:'',attrs:{class:'p-amt','aria-label':'المدفوع الآن',placeholder:'0.00'},onValue:(v,inp)=>{if(mode==='debt'&&v>0){mode='partial';rows.push({cash:draftCash,amount:inp.value});remove.hidden=false;controls();}else if(mode==='partial'&&rows[0])rows[0].amount=inp.value;}});
+      const cash=draftAccount(),amt=numInput({kind:'money',value:'',attrs:{class:'p-amt','aria-label':'المدفوع الآن',placeholder:'0.00'},onValue:(v,inp)=>{if(mode==='debt'&&v>0){mode='partial';rows.push({cash:draftCash,amount:inp.value});remove.hidden=false;controls();drawMethods();}else if(mode==='partial'&&rows[0])rows[0].amount=inp.value;}});
       cash.addEventListener('change',()=>{if(rows[0])rows[0].cash=draftCash;});
       box.replaceChildren(h('div',{class:'pay-row mp-default-payment'},field('الصندوق',cash),field('المدفوع الآن',amt),remove));
     }else box.replaceChildren(...rows.map((r,i)=>h('div',{class:'row pay-row',dataset:{pay:i}},field(board?'الصندوق':'الصندوق / البنك',sel(options(),r.cash,{class:'p-cash',onchange:e=>{r.cash=e.target.value;}})),field(board?'المدفوع الآن':'المبلغ',numInput({kind:'money',value:r.amount,attrs:{class:'p-amt','aria-label':board?'المدفوع الآن':'المبلغ',disabled:mode==='full'},onValue:(_,inp)=>{r.amount=inp.value;}})),mode==='partial'?removePay(i):null)));
-    controls();
+    controls();drawMethods();
   };
   const add = amt => { rows.push({ cash: cat.cash[0]?.id, amount: amt ?? '' }); draw(); };
   const fire = () => el.dispatchEvent(new Event('input', { bubbles: true }));
-  function setMode(k) { mode = k; if (k === 'debt') rows.length = 0; else if (k === 'full') { const keep = rows[0]?.cash; rows.length = 0; add(Number(totalGetter().toFixed(6))); if (keep) rows[0].cash = keep; } else if (!rows.length) add(''); draw(); fire(); }
+  function setMode(k) { mode = k; if (k === 'debt') rows.length = 0; else if (k === 'full') { const keep=rows[0]; rows.length=0;rows.push({cash:keep?.cash||cat.cash[0]?.id,amount:Number(totalGetter().toFixed(6)),method:keep?.method}); } else if (!rows.length) add(''); draw(); fire(); }
   const sync = () => { if (mode === 'full' && rows[0]) { rows[0].amount = Number(totalGetter().toFixed(6)); const a = box.querySelector('.p-amt'); if (a) a.value = String(rows[0].amount); } };
   tools.append(h('button', { type: 'button', class: 'btn sm sec', id: 'add-pay', onclick: () => add() }, iconEl('plus'), 'دفعة'), h('button', { type: 'button', class: 'btn sm sec', id: 'pay-full', onclick: () => setMode('full') }, 'دفع كامل نقداً'));
-  const el = board?h('div',{},box,h('details',{class:'mp-pay-options'},h('summary',{},'خيارات الدفع'),seg,note,tools)):h('div', {}, seg, note, box, tools); draw();
-  return { el, optionsEl:board?el.querySelector('.mp-pay-options'):null, sync, setMode, mode: () => mode, hasIncomplete: () => rows.some(r => !r.cash || !(num(r.amount) > 0)), payload: () => rows.filter(r => num(r.amount) > 0).map(r => ({ cash_account_id: r.cash, amount: num(r.amount) })), total: () => rows.reduce((a, r) => a + num(r.amount), 0), reset: () => { rows.length = 0; mode = 'debt'; draw(); } };
+  const el = board?h('div',{},box,h('details',{class:'mp-pay-options'},h('summary',{},'خيارات الدفع'),seg,note,tools,methods)):h('div', {}, seg, note, box, tools); draw();
+  return { el, optionsEl:board?el.querySelector('.mp-pay-options'):null, sync, setMode, mode: () => mode, hasIncomplete: () => rows.some(r => !r.cash || !(num(r.amount) > 0)), payload: () => rows.filter(r => num(r.amount) > 0).map(r => ({ cash_account_id: r.cash, amount: num(r.amount), ...(board&&r.method?.trim()?{method:r.method.trim()}: {}) })), total: () => rows.reduce((a, r) => a + num(r.amount), 0), reset: () => { rows.length = 0; mode = 'debt'; draw(); } };
 }
 
 // شريط ملخص الفاتورة: الإجمالي | المدفوع | المتبقي (دين) بألوان دلالية

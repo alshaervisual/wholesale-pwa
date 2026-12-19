@@ -8,9 +8,10 @@ from playwright.sync_api import sync_playwright,expect
 sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikyal-sale-browser.py'));old=importlib.util.module_from_spec(sp);sp.loader.exec_module(old)
 BIZ=old.BIZ
 
-def setup(b,origin,width=390,mode='light',role='buyer',register=False):
+def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False):
     c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
+    if supplier_pay:perms+=['finance.manage']
     def route(r):
         u=urlparse(r.request.url)
         if not r.request.url.startswith(origin+'/'):
@@ -34,6 +35,8 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False):
                     u=cat['product_units'][x['unit']];row={'id':x['id'],'business_id':BIZ,'product_unit_id':u['id'],'product_id':u['product_id'],'barcode':x['barcode']};cat['product_barcodes'][row['id']]=row;result={'id':row['id'],'status':'ok'}
                 if result:
                     reply.append({'op_id':op['op_id'],'status':'processed','result':result});continue
+                if supplier_pay and op['type']=='payment':
+                    result={'id':x['id'],'doc_no':'PAY-0105'};known[op['op_id']]=result;reply.append({'op_id':op['op_id'],'status':'processed','result':result});continue
                 assert op['type']=='purchase',op
                 was=op['op_id'] in known
                 if harness['reject']:reply.append({'op_id':op['op_id'],'status':'rejected','reason':'INSUFFICIENT_CASH'});continue
@@ -44,8 +47,11 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False):
             assert d['p_kind']=='purchase' and d['p_limit']==15
             if harness['list_error']:r.fulfill(status=500,json={'message':'fixture list failed'});return
             reply=([{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-00322','date':'2026-12-19','party':'توريدات الوادي','total':276,'outstanding':196},{'id':'c3206d3e-0a18-45fe-a517-a29dd8e85108','doc_no':'P-00321','date':'2026-12-18','party':'توريدات الشمال','total':310,'outstanding':0}] if register else [{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-0090','date':'2026-12-18','party':'توريد الوادي','total':130,'outstanding':50}]);reply=[x for x in reply if d['p_from']<=x['date']<=d['p_to']]
+        elif k=='open_invoices' and supplier_pay:
+            assert d['p_business']==BIZ and d['p_ledger']=='supplier'
+            reply=[{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-00322','date':'2026-12-19','total':276,'outstanding':196},{'id':'c3206d3e-0a18-45fe-a517-a29dd8e85108','doc_no':'P-00321','date':'2026-12-18','total':50,'outstanding':50}] if d['p_party']=='supplier' else []
         elif k=='get_invoice':
-            assert d['p_kind']=='purchase';reply={'kind':'purchase','id':d['p_id'],'doc_no':'P-00322' if register else 'P-0090','date':'2026-12-18','party':'توريد الوادي','party_id':'supplier','subtotal':130,'discount':0,'total':130,'outstanding':50,'items':[]}
+            assert d['p_kind']=='purchase';reply={'kind':'purchase','id':d['p_id'],'doc_no':'P-00322' if register else 'P-0090','date':'2026-12-19' if register else '2026-12-18','party':'توريدات الوادي' if register else 'توريد الوادي','party_id':'supplier','supplier_invoice_no':'SUP-216','subtotal':282 if register else 130,'discount':6 if register else 0,'total':276 if register else 130,'outstanding':196 if register else 50,'items':[]}
         elif k=='list_invoice_revisions':reply=[]
         else:errors.append(k);r.abort();return
         r.fulfill(json=reply)

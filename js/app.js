@@ -128,6 +128,13 @@ async function updateBar() {
 async function route() {
   const epoch = ++navigation;
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
+  const payPage=document.querySelector('.mk-supplier-pay'),supplierPayment=payPage?.supplierPaymentDraft;
+  if(supplierPayment){
+    const target=location.hash;
+    if(target===supplierPayment.currentHash)return;
+    if(supplierPayment.changed()&&!supplierPayment.ask()){history.replaceState(history.state,'',supplierPayment.currentHash);return;}
+    supplierPayment.dispose();payPage.supplierPaymentDraft=null;
+  }
   const currentPurchase=document.querySelector('.mk-purchase')?.purchaseDraft;
   if(currentPurchase&&current==='purchases'){
     if(name==='purchases'){currentPurchase.show(sub);return;}

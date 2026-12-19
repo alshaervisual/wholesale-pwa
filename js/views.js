@@ -4,6 +4,7 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
+import { mountSupplierPayment } from './mikyal-supplier-payment.js';
 import { createPurchaseRegister } from './mikyal-purchase-register.js';
 import { mikyalMark, pilotNav, pilotMore } from './mikyal-pilot-ui.js';
 import { scanWithCamera, cameraSupported } from './scanner.js';
@@ -111,8 +112,10 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   if(scope&&(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items)))throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');
   const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   const m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
+    kind==='purchase'&&typeof inv.supplier_invoice_no==='string'&&inv.supplier_invoice_no.trim()?h('dl',{class:'mp-supplier-reference'},h('dt',{},'مرجع المورد'),h('dd',{},h('bdi',{},inv.supplier_invoice_no))):null,
     dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
     h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), scope&&kind==='purchase'?(inv.paid!=null?' · المدفوع: '+money(inv.paid):null):' · المدفوع: '+money(paidAmt),' · المتبقي: '+money(inv.outstanding)),
+    canPay && !isOld && kind==='purchase' && can(appCtx.perms,'purchases.create') ? h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),'دفعة بتوزيع يدوي') : null,
     canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
         h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
@@ -270,7 +273,7 @@ async function purchases(ctx) {
     const check=purchaseTotals(items,payments);
     const dataList=(title,value)=>h('div',{},h('dt',{},title),h('dd',{},value));
     const itemList=items.map(i=>h('li',{},h('strong',{},cat.byId[i.product_id].name),h('p',{},`${fmt(i.qty,3)} ${cat.unitById[i.unit_id].unit_name} × `,shown(i.price),' = ',shown(i.qty*i.price-i.discount)),i.discount?h('p',{},'خصم البند: ',shown(i.discount)):null));
-    const plannedPay=payments.map(p=>dataList(cat.cash.find(c=>c.id===p.cash_account_id)?.name,shown(p.amount)));
+    const plannedPay=payments.map(p=>dataList(cat.cash.find(c=>c.id===p.cash_account_id)?.name,h('span',{},shown(p.amount),p.method?h('small',{class:'mp-reviewed-method'},'طريقة الدفع: '+p.method):null)));
     const heading='mp-review-title',sheet=h('dialog',{class:'mp-review',dir:'rtl','aria-labelledby':heading});
     const back=h('button',{class:'btn sec',type:'button',autofocus:true,onclick:()=>sheet.close()},'ارجع للتعديل');
     const commit=h('button',{id:'mp-confirm',class:'btn mp-primary',type:'button',onclick:async()=>{
@@ -671,8 +674,16 @@ function damageTab() {
 
 // ---------------- المال ----------------
 async function finance(ctx) {
-  return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية'], ...(can(ctx.perms, 'documents.reverse') ? [['reverse', 'عكس مستند']] : []), ...(can(ctx.perms, 'finance.manage') ? [['settle', 'تسوية غير المفصلة']] : [])], 'receive', async t => ({
-    receive: () => paymentForm('customer'), pay: () => paymentForm('supplier'), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized }[t])());
+  if(location.hash.startsWith('#/finance/supplier-pay')){
+    const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(b=>b.id===biz),parts=location.hash.split('/');
+    const canUse=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create');
+    if(!business||!canUse())return h('div',{},top('دفعة لمورد'),h('p',{role:'alert'},'دفعة المورّد تحتاج صلاحية المشتريات والحسابات.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية'));
+    const valid=id=>/^[A-Za-z0-9-]{1,64}$/.test(id||'')?id:'';
+    const start={party:valid(parts[3]),invoice:valid(parts[4])};
+    return mountSupplierPayment({ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties:cat.parties.filter(p=>['supplier','both'].includes(p.party_type)),cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start,backHref:start.invoice?'#/purchases/list':'#/finance/pay',backLabel:start.invoice?'سجل المشتريات':'الحسابات',applyTheme:()=>document.getElementById('themebtn')?.click()});
+  }
+  return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية'], ...(can(ctx.perms, 'documents.reverse') ? [['reverse', 'عكس مستند']] : []), ...(can(ctx.perms, 'finance.manage') ? [['settle', 'تسوية غير المفصلة']] : [])], location.hash==='#/finance/pay'?'pay':'receive', async t => ({
+    receive: () => paymentForm('customer'), pay: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create')?h('a',{class:'btn',href:'#/finance/supplier-pay'},iconEl('wallet'),'دفعة بتوزيع يدوي'):null,await paymentForm('supplier')), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized }[t])());
 }
 async function paymentForm(ledger) {
   const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), '', { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'pay-amount' } }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
