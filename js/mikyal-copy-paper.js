@@ -1,5 +1,5 @@
 // Isolated sale copy compositor. All three exports use these same pages and figures.
-import { code128Widths } from './invoicedoc.js';
+import { invoiceQR, paperQR, stampCanvas } from './mikyal-copy-marks.js';
 import { iconEl as icon } from './icons.js';
 import { outDate, outNumber, outQty } from './mikyal-copy-data.js';
 const sumNames=['subtotal','discount','total','paid','due'];
@@ -79,7 +79,7 @@ export function renderCopyPages(d,t,dir,thermal,{testImage=null,testLabel=false}
   labels.forEach((l,j)=>txt(l,col(j,j===0?edge:'center'),y+13,12,700,green,j===0?edge:'center',dir,widths[j]-8));y+=25;
  }
  function ensure(block,items=false){ if(y+block>H-M-30){ finishPage();begin();if(items)headings(); } }
- function finishPage(){plans.at(-1).footerY=thermal?y+15:H-M+4;}
+ function finishPage(){plans.at(-1).footerY=thermal?y+16:H-M+4;}
  begin();headings();
  for(const r of d.items){
    const size=thermal?11:13, pad=thermal?14:18, from=thermal?0:1;
@@ -107,42 +107,27 @@ export function renderCopyPages(d,t,dir,thermal,{testImage=null,testLabel=false}
    y+=6;
    for(const s of wrapped(v,inner,12)){ensure(19);txt(s,front,y+9,12,400,dim);y+=19;}
  }
- const last=thermal?93:125;let extendedSealName=[];
- ensure(last+13);y+=9;line(y);y+=8;
- const r=thermal?28:44, sx=dir==='rtl'?M+r:W-M-r,sy=y+r;
+ const last=thermal?108:140;
+ ensure(last+16);y+=9;line(y);y+=8;
+ const sealSize=thermal?86:112, sealX=dir==='rtl'?M:W-M-sealSize;
  if(testImage){
-   const w=thermal?96:148, h=thermal?37:54; const q=Math.min(w/testImage.naturalWidth,h/testImage.naturalHeight);
+   const w=thermal?96:148,h=thermal?37:54,q=Math.min(w/testImage.naturalWidth,h/testImage.naturalHeight);
    const imageX=dir==='rtl'?M+w/2:W-M-w/2;
-   x.drawImage(testImage,imageX-testImage.naturalWidth*q/2,y+6,testImage.naturalWidth*q,testImage.naturalHeight*q);
+   x.drawImage(testImage,imageX-testImage.naturalWidth*q/2,y+5,testImage.naturalWidth*q,testImage.naturalHeight*q);
    txt(t.signature,imageX,y+h+10,thermal?8:11,700,ink,'center');
- }else{
-   x.strokeStyle=green;for(const [rw,lw] of [[r,2],[r-4,1]]){x.lineWidth=lw;x.beginPath();x.arc(sx,sy,rw,0,Math.PI*2);x.stroke();}
-   const stampName=wrapped(d.storeName,r*1.65,thermal?7:9,700);
-   const sealFits=stampName.length<=2;
-   if(sealFits)stampName.forEach((s,i)=>txt(s,sx,sy-r*.52+(i-(stampName.length-1)/2)*(thermal?7:9),thermal?7:9,700,green,'center'));
-   else txt(t.stamp,sx,sy-r*.52,thermal?7:9,700,green,'center');
-   const stampLabel=wrapped(dir==='rtl'?'معتمد':'Approved',r*1.52,thermal?10:14,700);
-   const printableStamp=stampLabel.length<=2?stampLabel:[stampLabel[0],stampLabel[1].slice(0,-1)+'…'];
-   printableStamp.forEach((s,i)=>txt(s,sx,sy+(i-(printableStamp.length-1)/2)*(thermal?11:16),thermal?10:14,700,green,'center'));
-   txt(outDate(d.date),sx,sy+r*.57,thermal?7:9,700,green,'center','ltr');
-   if(!sealFits) extendedSealName=wrapped(d.storeName,inner,10,700);
- }
- const code=code128Widths(d.docNo), units=Array.from(code,c=>Number(c)).reduce((n,v)=>n+v,0),barW=thermal?124:226,m=Math.min(thermal?1.4:1.9,barW/(units+20));
- if(m<.52)throw Error('Barcode too wide for this paper');
- let off=dir==='rtl'?W-M-(units+10)*m:M+10*m;x.fillStyle='#000';const barcodeY=y+12;
- Array.from(code).forEach((w,i)=>{const n=Number(w)*m;if(i%2===0)x.fillRect(off,barcodeY,n,thermal?26:36);off+=n;});
- txt(d.docNo,front,barcodeY+(thermal?36:46),thermal?8:10,700,ink,edge,'ltr',barW);
+ }else x.drawImage(stampCanvas(d.storeName,outDate(d.date),dir,green,t.approved),sealX,y+2,sealSize,sealSize);
+ const qrSize=paperQR(x,invoiceQR(d.id),front,y,thermal?82:106,res,dir==='rtl');
+ txt(d.docNo,front,y+qrSize+5,thermal?8:10,700,ink,edge,'ltr',inner*.45);
  y+=last;
- for(const part of extendedSealName){ensure(15);txt(part,far,y+7,10,700,green,other);y+=15;}
  finishPage();
  const paths=Array.from(icon('layers').querySelectorAll('path'),e=>new Path2D(e.getAttribute('d')));
  return plans.map(({canvas,ink:ctx,footerY},i)=>{
-   x=ctx;const markSize=thermal?14:18;const pos=dir==='rtl'?front-markSize:front;
-   x.save();x.translate(pos,footerY-markSize/2);x.scale(markSize/24,markSize/24);x.lineWidth=1.65;x.strokeStyle=green;x.lineCap='round';x.lineJoin='round';paths.forEach(path=>x.stroke(path));x.restore();
-   txt(t.company,dir==='rtl'?pos-5:pos+markSize+5,footerY,thermal?10:12,700,green);
+   x=ctx;const markSize=thermal?24:32;line(footerY-(thermal?16:22));const pos=dir==='rtl'?front-markSize:front;
+   x.save();x.translate(pos,footerY-markSize/2);x.scale(markSize/24,markSize/24);x.lineWidth=1.8;x.strokeStyle=green;x.lineCap='round';x.lineJoin='round';paths.forEach(path=>x.stroke(path));x.restore();
+   txt(t.company,dir==='rtl'?pos-7:pos+markSize+7,footerY,thermal?16:23,700,green);
    txt(`${t.page} \u2066${i+1}\u2069 ${t.of} \u2066${plans.length}\u2069`,far,footerY,thermal?8:10,400,dim,other);
    if(!thermal)return canvas;
-   const crop=document.createElement('canvas');crop.width=canvas.width;crop.height=Math.min(canvas.height,Math.ceil((footerY+16)*res));crop.getContext('2d').drawImage(canvas,0,0);return crop;
+   const crop=document.createElement('canvas');crop.width=canvas.width;crop.height=Math.min(canvas.height,Math.ceil((footerY+21)*res));crop.getContext('2d').drawImage(canvas,0,0);return crop;
  });
 }
 export async function pdfFromPages(pages,thermal){

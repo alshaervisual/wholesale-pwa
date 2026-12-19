@@ -88,7 +88,7 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
  const roll=button(t.thermal,()=>switchSize(true),{id:'inv-thermal',className:'mk-copy-switch'});
  const blocked=()=>{note.textContent=t.stale;sheetNote.textContent=t.stale;[btnSave,btnPrint,btnShare,sharePdf,shareImg,saveSheet].forEach(b=>b.disabled=true);};
  function switchSize(next){if(next===isThermal||!valid())return;isThermal=next;draw();}
- function basePreview(barcodeSvg){
+ function basePreview({invoiceQR,qrSvg,stampCanvas}){
    const header=h('header',{class:'mk-copy-doc-head'},h('div',{},h('h3',{},d.storeName),d.address?h('p',{},d.address):null,d.phone?h('p',{},`${t.storePhone}: `,bidi(d.phone)):null),
      h('div',{},h('h4',{},t.sale),h('div',{},bidi(d.docNo)),h('p',{},`${t.currency}: `,bidi(d.currency))));
    const meta=h('div',{class:'mk-copy-doc-meta'},h('span',{},`${t.customer}: `,h('strong',{},d.party||t.walkin)),h('span',{},`${t.date}: `,bidi(date)));
@@ -99,11 +99,11 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
       h('tbody',{},d.items.map(r=>h('tr',{},h('th',{scope:'row'},r.name),fields(r).map(v=>h('td',{},v))))));
    const totals=h('dl',{class:'mk-copy-amounts'},keys.map((k,i)=>h('div',{class:i===2?'net':null},h('dt',{},t[k]),h('dd',{},money([d.subtotal,d.discount,d.total,d.paid,d.remaining][i],true)))));
    const identity=testImage?h('div',{class:'mk-copy-signature'},h('img',{src:testImage.src,alt:t.signature}),h('small',{},t.signature)):
-     h('div',{class:'mk-copy-stamp','aria-label':`${t.stamp}: ${d.storeName}`},h('small',{},d.storeName),h('strong',{},lang==='en'?'Approved':'معتمد'),bidi(date));
+     h('div',{class:'mk-copy-stamp',role:'img','aria-label':`${t.stamp}: ${d.storeName}، ${t.approved}، ${date}`},stampCanvas(d.storeName,date,dir,isThermal?'#171717':'#0c4b3e',t.approved));
    const optional=d.stamp!=='معتمد'&&d.stamp!=='Approved'&&!testImage?h('p',{class:'mk-copy-custom-stamp'},d.stamp):null;
    return h('article',{class:`mk-copy-paper${isThermal?' mk-copy-roll':''}`},header,testLabel?h('p',{class:'mk-copy-demo'},t.demo):null,meta,table,list,totals,
     d.notes?h('p',{class:'mk-copy-paper-note'},`${t.note}: ${d.notes}`):null,d.footer?h('p',{class:'mk-copy-paper-note'},d.footer):null,optional,
-    h('div',{class:'mk-copy-doc-identity'},barcodeSvg(d.docNo,{mod:isThermal?1:1.55}),identity),h('div',{class:'mk-copy-fingerprint'},mikyalMark(),h('span',{},t.company)));
+    h('div',{class:'mk-copy-doc-identity'},h('div',{class:'mk-copy-qr-block'},qrSvg(invoiceQR(d.id),t.qr),bidi(d.docNo)),identity),h('div',{class:'mk-copy-fingerprint'},mikyalMark(),h('span',{},t.company)));
  }
  async function draw(){
    const run=++rev;built=null;[btnPrint,btnSave,sharePdf,shareImg,saveSheet].forEach(b=>b.disabled=true);
@@ -112,10 +112,11 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
    note.textContent=t.wait;sheetFile.replaceChildren(glyph('receipt'),h('div',{},h('strong',{},t.sale,' ',bidi(d.docNo)),h('small',{},isThermal?t.thermal:'PDF · A4')));
    // Coalesce duplicate assets into the same lazy module load.
    try {
-    const [{renderCopyPages,pdfFromPages,readyPaperFont,encodeCanvas},{barcodeSvg}]=await Promise.all([import('./mikyal-copy-paper.js'),import('./invoicedoc.js')]);
+    const [{renderCopyPages,pdfFromPages,readyPaperFont,encodeCanvas},marks]=await Promise.all([import('./mikyal-copy-paper.js'),import('./mikyal-copy-marks.js')]);
     if(disposed||run!==rev)return;
-    paperSlot.replaceChildren(basePreview(barcodeSvg));await readyPaperFont(dir);
+    await readyPaperFont(dir);
     if(disposed||run!==rev)return;
+    paperSlot.replaceChildren(basePreview(marks));
     const pages=renderCopyPages(d,t,dir,isThermal,{testImage,testLabel});
     const [pdf,png]=await Promise.all([pdfFromPages(pages,isThermal),pages.length===1?encodeCanvas(pages[0]):null]);
     if(disposed||run!==rev)return;if(!fresh()){blocked();return;}

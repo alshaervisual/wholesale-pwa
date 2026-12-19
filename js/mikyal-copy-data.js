@@ -18,10 +18,8 @@ export function makeSaleCopy({business,id,invoice,rows,store}){
  const currency=record.currency_code;
  if(typeof currency!=='string'||!/^[A-Z]{3}$/.test(currency))throw new CopyError('data');
  const docNo=text(invoice.doc_no,true);
- // The established printed barcode is Code 128-B. Do not encode a different string silently.
- if(!/^[\x20-\x7e]{1,72}$/.test(docNo))throw new CopyError('reference');
  const storeName=text(store.store_name,true);
- return Object.freeze({docNo,date:invoice.date,currency,party:text(invoice.party),notes:text(invoice.notes),
+ return Object.freeze({id:record.id,docNo,date:invoice.date,currency,party:text(invoice.party),notes:text(invoice.notes),
   subtotal:amount(invoice.subtotal),discount:amount(invoice.discount),total:amount(invoice.total),paid:amount(invoice.paid),remaining:amount(invoice.outstanding),
   items:invoice.items.map(i=>({name:text(i.name,true),unit:text(i.unit,true),qty:amount(i.qty),price:amount(i.price),discount:amount(i.discount),total:amount(i.total)})),
   storeName,phone:text(store.phone),address:text(store.address),footer:text(store.invoice_footer),stamp:text(store.stamp_text)||'معتمد',thermalDefault:store.thermal_default});

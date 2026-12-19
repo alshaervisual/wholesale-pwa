@@ -18,9 +18,9 @@ def main(browser,origin,out):
     for width,height,mode in [(320,680,'light'),(390,920,'light'),(390,920,'dark'),(1400,1000,'dark')]:
         c,p,calls,sent,saved,failures,state=app.setup(browser,origin,width,height,mode)
         load(p,origin);assert all(n!='sales_invoices' for n,_ in calls)
-        d=open_copy(p);expect(d.locator('.mk-copy-fingerprint')).to_have_text('مكيال');expect(d.locator('.mk-copy-stamp')).to_contain_text('معتمد');expect(d.locator('.mk-copy-amounts')).to_contain_text('260.00 ILS');expect(d.locator('.mk-copy-signature')).to_have_count(0)
+        d=open_copy(p);expect(d.locator('.mk-copy-fingerprint')).to_have_text('مكيال');expect(d.locator('.mk-copy-stamp')).to_have_accessible_name('ختم المحل: متجر الساحة التجريبي، معتمد، 19/12/2026');expect(d.get_by_role('img',name='رمز QR للفاتورة')).to_be_visible();expect(d.locator('.mk-copy-amounts')).to_contain_text('260.00 ILS');expect(d.locator('.mk-copy-signature')).to_have_count(0)
         assert d.evaluate('el=>el.scrollWidth<=el.clientWidth') and d.get_attribute('dir')=='rtl'
-        tag=f'{width}-{mode}';p.screenshot(path=out/f'stamp-{tag}.png',animations='disabled')
+        tag=f'{width}-{mode}';p.screenshot(path=out/f'stamp-{tag}.png',animations='disabled');d.locator('.mk-copy-paper').screenshot(path=out/f'paper-{tag}.png',animations='disabled')
         if width==390 and mode=='light':
             mock_share(p);d.locator('#inv-share').click();share=p.get_by_role('dialog',name='مشاركة الفاتورة');expect(share).to_be_visible();p.screenshot(path=out/'share.png',animations='disabled')
             p.locator('#mk-share-pdf').click();expect(share).to_be_hidden();assert p.evaluate('shared[0][0][1]')=='application/pdf'
@@ -31,7 +31,7 @@ def main(browser,origin,out):
             p.pdf(path=out/'stamp-browser-print.pdf',prefer_css_page_size=True,print_background=True);p.evaluate("window.dispatchEvent(new Event('afterprint'))");expect(p.locator('#mk-copy-print')).to_have_count(0)
             p.locator('#inv-thermal').click();expect(p.locator('#inv-thermal')).to_have_attribute('aria-pressed','true');expect(p.locator('#inv-pdf')).to_be_enabled(timeout=12000)
             with p.expect_download() as grab:p.locator('#inv-pdf').click()
-            grab.value.save_as(out/'stamp-thermal.pdf')
+            grab.value.save_as(out/'stamp-thermal.pdf');d.locator('.mk-copy-paper').screenshot(path=out/'paper-thermal-390.png',animations='disabled')
         p.keyboard.press('Escape');expect(d).to_be_hidden();assert not sent and not failures,(tag,failures);c.close()
     for state_change in ({'replaced':app.UUID2},{'sale_status':'draft'},{'sale_status':'reversed'},{'deny_metadata':True}):
         c,p,calls,sent,saved,failures,state=app.setup(browser,origin)

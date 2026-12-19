@@ -1,0 +1,78 @@
+import qr from './vendor/qrcode-generator.mjs';
+
+// The database guarantees sales_invoices.id as the primary key; doc_no is display-only.
+export function invoiceQR(id) {
+ if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw Error('Missing canonical sale ID');
+ const code=qr(0,'M');code.addData(`MIKYAL:SALE:${id.toLowerCase()}`);code.make();return code;
+}
+const quiet=4;
+export function qrSvg(code,label){
+ const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ const n=code.getModuleCount(),size=n+2*quiet;
+ svg.setAttribute('viewBox',`0 0 ${size} ${size}`);svg.setAttribute('role','img');svg.setAttribute('aria-label',label);svg.setAttribute('class','mk-copy-qr');svg.setAttribute('shape-rendering','crispEdges');
+ const bg=document.createElementNS(ns,'rect');bg.setAttribute('width',size);bg.setAttribute('height',size);bg.setAttribute('fill','#fff');svg.append(bg);
+ const cells=[];for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(code.isDark(row,col))cells.push(`M${col+quiet},${row+quiet}h1v1h-1z`);
+ path.setAttribute('d',cells.join(''));path.setAttribute('fill','#000');svg.append(path);return svg;
+}
+export function paperQR(ctx,code,anchor,y,maxWidth,pixelScale,fromRight){
+ const n=code.getModuleCount(), modulePx=Math.floor(maxWidth*pixelScale/(n+2*quiet));
+ if(modulePx<3)throw Error('QR would be too small to print');
+ const step=modulePx/pixelScale,size=(n+2*quiet)*step,x=Math.round((fromRight?anchor-size:anchor)*pixelScale)/pixelScale;
+ y=Math.round(y*pixelScale)/pixelScale;ctx.fillStyle='#fff';ctx.fillRect(x,y,size,size);ctx.fillStyle='#000';
+ for(let row=0;row<n;row++)for(let col=0;col<n;col++)if(code.isDark(row,col))ctx.fillRect(x+(col+quiet)*step,y+(row+quiet)*step,step,step);
+ return size;
+}
+
+const s=3,box=120,size=s*box,center=size/2, face='"Mikyal Arabic", "Mikyal Inter", sans-serif';
+function font(px){return `700 ${px}px ${face}`;}
+function nameParts(value,ctx,available){
+ if(ctx.measureText(value).width<=available)return [value];
+ const units=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(value),x=>x.segment);
+ const result=[];let current='';for(const unit of units){
+  if(current&&ctx.measureText(current+unit).width>available){
+   const breakAt=current.lastIndexOf(' ');
+   if(breakAt>=0){result.push(current.slice(0,breakAt));current=current.slice(breakAt+1);}else{result.push(current);current='';}
+  }
+  current+=unit;
+ }
+ if(current.trim())result.push(current.trim());return result;
+}
+export function stampCanvas(name,date,dir,color,label){
+ const output=document.createElement('canvas');output.width=output.height=size;
+ const ctx=output.getContext('2d'), measure=document.createElement('canvas').getContext('2d');
+ const angle=2.86;let f=11,names,radii;
+ // Prefer one curved line; for longer names use as many as three concentric
+ // arcs. Shape each entire Arabic run first, never split it into drawn letters.
+ for(;f>=5.5;f-=.5){
+  measure.font=font(f);
+  const one=measure.measureText(name).width;
+  if(one<=angle*46){names=[name];radii=[46];break;}
+  if(f>8)continue;
+  const two=nameParts(name,measure,angle*37);
+  if(two.length<=2){names=two;radii=[47,37];break;}
+  if(f>7)continue;
+  const three=nameParts(name,measure,angle*29);
+  if(three.length<=3){names=three;radii=[48,39,30];break;}
+ }
+ if(!names)throw Error('Store name exceeds the printable seal');
+ ctx.strokeStyle=color;
+ for(const [r,w] of [[58,2.6],[54,1]]){ctx.lineWidth=w*s;ctx.beginPath();ctx.arc(center,center,r*s,0,Math.PI*2);ctx.stroke();}
+ function arc(value,baseline,bottom,px,locale){
+  const strip=document.createElement('canvas'),g=strip.getContext('2d');g.font=font(px*s);
+  const width=Math.ceil(g.measureText(value).width+6*s),height=Math.ceil(px*3*s),textBaseline=px*1.5*s;
+  strip.width=width;strip.height=height;g.font=font(px*s);g.textAlign='center';g.textBaseline='alphabetic';g.direction=locale;g.fillStyle=color;g.fillText(value,width/2,textBaseline);
+  const src=g.getImageData(0,0,width,height).data;
+  const dest=ctx.getImageData(0,0,size,size),out=dest.data;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const dx=x+.5-center,dy=y+.5-center,r=Math.hypot(dx,dy);
+   const sy=Math.floor(textBaseline+(bottom?r-baseline*s:baseline*s-r));if(sy<0||sy>=height)continue;
+   const sx=Math.floor(width/2+Math.atan2(dx,bottom?dy:-dy)*baseline*s);if(sx<0||sx>=width)continue;
+   const i=4*(sy*width+sx),j=4*(y*size+x),alpha=src[i+3];if(alpha<=out[j+3])continue;
+   out[j]=src[i];out[j+1]=src[i+1];out[j+2]=src[i+2];out[j+3]=alpha;
+  }
+  ctx.putImageData(dest,0,0);
+ }
+ names.forEach((n,i)=>arc(n,radii[i],false,f,dir));arc(date,48,true,10,'ltr');
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction=dir;ctx.fillStyle=color;ctx.font=font(20*s);ctx.fillText(label,center,center+2*s);
+ return output;
+}
