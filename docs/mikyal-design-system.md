@@ -52,6 +52,8 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 
 | Invoice finder and correction, v19 candidate | `js/mikyal-invoice-finder.js`, `js/mikyal-invoice-correction.js`, `js/mikyal-correction-data.js`. Finder reports remaining balance, not an inferred payment; the exact posted code can be scanned. Edit keeps date/line tools in collapsed options, previews current scoped payments and quantities, then confirms before sending. Receipts and revision links require exact server replacement identity. Old records and the classic tools stay available. No fabricated examples or editability badges in the working app. |
 
+| Reports hub and reports, v20 candidate | `js/mikyal-reports-board.js`. Access checks match the exact RPC or table policy before reads. Period reports have date ranges; current balances and integrity do not. Current posted purchase invoices exclude superseded originals and are not net of independent returns. Cash totals never mix currencies. Confirmed empty, forbidden, offline and unavailable are separate from zero. Prior exports remain available. |
+
 ## How to update this reference with each section
 
 1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.

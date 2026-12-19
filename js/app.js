@@ -95,7 +95,7 @@ function renderShell() {
   legacyListeners?.abort();
   legacyListeners = new AbortController();
   const { signal } = legacyListeners;
-  const items = NAV.filter(n => !n[3] || can(ctx.perms, n[3]) || (n[0] === 'reports' && can(ctx.perms, 'reports.view_cost')));
+  const items = NAV.filter(n => !n[3] || can(ctx.perms, n[3]) || (n[0] === 'reports' && (can(ctx.perms, 'reports.view_cost')||can(ctx.perms, 'finance.manage'))));
   const SHORT = { items: 'الأصناف', inventory: 'المخزون', finance: 'المال', invoices: 'الفواتير' };
   const link = (n, cls = '') => h('a', { href: '#/' + n[0], dataset: { nav: n[0] }, class: cls, 'aria-label': n[1] }, icon(NAVICON[n[2]]), h('span', { class: 'nl-full' }, n[1]), h('span', { class: 'nl-short' }, SHORT[n[0]] || n[1]));
   const bar = h('div', { class: 'bar', id: 'statusbar' });
@@ -130,6 +130,7 @@ async function route() {
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
   const correction=document.querySelector('.mk-invoice-correction'),correctionDraft=correction?.invoiceCorrection;
   if(correctionDraft){if(correctionDraft.currentHash&&correctionDraft.currentHash===location.hash)return;if(correctionDraft.changed?.()&&!correctionDraft.ask()){history.replaceState(history.state,'',correctionDraft.currentHash);return;}correctionDraft.dispose();correction.invoiceCorrection=null;}
+  const reports=document.querySelector('.mk-reports-board');if(reports?.reportsBoard){reports.reportsBoard.dispose();reports.reportsBoard=null;}
   const stock=document.querySelector('.mk-stock-board,.mk-product-profile,.mk-inventory-report');if(stock?.stockBoard){stock.stockBoard.dispose();stock.stockBoard=null;}
   const statement=document.querySelector('.mk-party-statement');if(statement?.partyStatement){statement.partyStatement.dispose();statement.partyStatement=null;}
   const directory=document.querySelector('.mk-party-accounts');if(directory?.accountDirectory){directory.accountDirectory.dispose();directory.accountDirectory=null;}

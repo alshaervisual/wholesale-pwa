@@ -8,6 +8,7 @@ import { mountPartyStatement, statementPath, statementRange } from './mikyal-par
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
 import { mountInvoiceFinder, kinds as correctionKinds, findPath } from './mikyal-invoice-finder.js';
+import { mountReportsBoard, reportPages } from './mikyal-reports-board.js';
 import { mountInventoryReport } from './mikyal-inventory-reports.js';
 import { mountProductProfile } from './mikyal-product-profile.js';
 import { mountMikyalStock } from './mikyal-stock.js';
@@ -860,7 +861,7 @@ function openingForm() {
 // ---------------- التقارير ----------------
 const REPORTS = [['summary', 'الملخص وصافي الربح'], ['compare', 'مقارنة فترتين'], ['profit', 'ربح الأصناف'], ['stock', 'قيمة المخزون'], ['debts', 'الديون'], ['statement', 'كشف حساب'], ['cash', 'حركة الصناديق'], ['expenses', 'المصاريف'], ['counts', 'الجرد والتالف'], ['people', 'العمال والملاك'], ['item', 'حركة صنف'], ['integrity', 'فحص السلامة']];
 async function reports(ctx) {
-  const [, ,view,partyId,origin,from,to]=location.hash.split('/');
+  const [path,query]=location.hash.split('?');const [, ,view,partyId,origin,from,to]=path.split('/'),params=new URLSearchParams(query||'');
   const biz=B(),actor=getSession()?.user?.id,canReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view');
   const canInventoryReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view_cost');
   if(view==='stock-report'||view==='counts'){
@@ -889,7 +890,16 @@ async function reports(ctx) {
     if(!row||!canReport()||location.hash!==shownAt)return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من الجهة لكشف الحساب. تأكد من الاتصال وارجع للحسابات.'),reference);
     return h('div',{},top('كشف حساب '+row.name,reference),reportTab('statement',row,period));
   }
-  return h('div',{},top('التقارير',canReport()?h('a',{href:accountsPath(false),class:'btn sec'},iconEl('wallet'),'حسابات إلنا وعلينا'):null,canInventoryReport()?h('a',{href:'#/reports/stock-report',class:'btn sec'},'قيمة المخزون'):null,canInventoryReport()?h('a',{href:'#/reports/counts',class:'btn sec'},'الجرد والتالف'):null),tabs(REPORTS,view==='classic'&&canInventoryReport()&&['stock','counts'].includes(partyId)?partyId:'summary',async k=>reportTab(k)));
+  const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor;
+  const permitted=key=>active()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,key);
+  const business=ctx.businesses.find(x=>x.id===biz);
+  if(view==='classic'){
+    const requested=REPORTS.some(([key])=>partyId===key)?partyId:'summary';const allowed=({summary:'reports.view_cost',compare:'reports.view_cost',profit:'reports.view_cost',stock:'reports.view_cost',debts:'reports.view',statement:'reports.view',cash:'reports.view',expenses:'reports.view',counts:'reports.view_cost',people:'finance.manage',item:'reports.view_cost',integrity:'reports.view_cost'});
+    const filtered=REPORTS.filter(([key])=>permitted(allowed[key]));
+    return h('div',{},top('التقارير القديمة',h('a',{href:'#/reports',class:'btn sec'},'التقارير الجديدة')),filtered.length?tabs(filtered,filtered.some(([key])=>key===requested)?requested:filtered[0][0],async k=>reportTab(k)):h('p',{role:'alert'},'لا توجد تقارير متاحة لهالصلاحية.'));
+  }
+  if(!business||!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('التقارير'),h('p',{role:'alert'},'ما قدرنا نتحقق من بيانات المنشأة للتقارير.'));
+  return mountReportsBoard({ctx,business,active,permitted,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click(),view:Object.hasOwn(reportPages,view)||view==='report-unavailable'?view:'',params});
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
