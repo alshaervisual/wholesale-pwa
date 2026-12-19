@@ -53,7 +53,7 @@ def suite(browser, origin, output):
         expect(page.locator('.mk-summary-body')).to_have_attribute('data-state', state)
         expect(page.locator('.mk-queue-body')).to_have_attribute('data-state', 'ok')
         if story == 'normal':
-            expect(page.locator('.mk-metric dd')).to_have_text(['128,460.50','24,980.25'])
+            expect(page.locator('.mk-metric dd')).to_have_text(['128,460.50 ILS','24,980.25 ILS'])
             expect(page.locator('.mk-queue-row dd')).to_have_text(['2','1'])
             assert page.evaluate('fixture.readCalls.length') == 1
             assert page.evaluate('fixture.readCalls[0].params.p_business') == 'synthetic-a'
@@ -68,7 +68,7 @@ def suite(browser, origin, output):
             assert page.evaluate('fixture.readCalls.length') == 0
             assert not page.locator('.mk-primary[href="#/sales"]').count()
         if story == 'empty':
-            expect(page.locator('.mk-metric dd')).to_have_text(['0.00'] * 2)
+            expect(page.locator('.mk-metric dd')).to_have_text(['0.00 ILS'] * 2)
             expect(page.locator('.mk-queue-row dd')).to_have_text(['0','0'])
         if story == 'negative':
             expect(page.locator('.mk-loss').first).to_contain_text('0.000001')
@@ -86,11 +86,12 @@ def suite(browser, origin, output):
     expect(page.locator('.mk-queue-row dd')).to_have_text(['2','1'])
     page.get_by_role('button', name='المزيد').click()
     expect(page.get_by_role('dialog')).to_be_visible()
-    assert page.locator('.mk-dialog').evaluate('e => getComputedStyle(e).animationName') == 'none'
+    assert page.locator('.mk-dialog[open]').evaluate('e => getComputedStyle(e).animationName') == 'none'
     page.keyboard.press('Escape')
     expect(page.get_by_role('dialog')).not_to_be_visible()
     expect(page.get_by_role('button', name='المزيد')).to_be_focused()
-    page.get_by_role('button', name='English').click()
+    page.get_by_role('button', name='المزيد').click()
+    page.get_by_role('dialog').get_by_role('button',name='English').click()
     expect(page.locator('.mk-home')).to_have_attribute('dir', 'ltr')
     expect(page.get_by_role('heading', name='Overview')).to_be_visible()
     page.get_by_role('button', name='Dark mode').click()
@@ -116,8 +117,8 @@ def suite(browser, origin, output):
         expect(page.locator('.mk-summary-body')).to_have_attribute('data-state', 'ok')
         expect(page.locator('.mk-queue-body')).to_have_attribute('data-state', 'ok')
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (w, lang, theme)
-        assert page.locator('.mk-primary').evaluate('e => e.getBoundingClientRect().height >= 48')
-        assert page.locator('.mk-primary').evaluate('e => e.getBoundingClientRect().top < window.innerHeight')
+        assert page.locator('.mk-board-dock-actions .mk-primary').evaluate('e => e.getBoundingClientRect().height >= 48')
+        assert page.locator('.mk-board-dock-actions .mk-primary').evaluate('e => e.getBoundingClientRect().top < window.innerHeight')
         page.evaluate('document.fonts.ready')
         if axe := os.environ.get("MIKYAL_AXE_JS"):
             page.add_script_tag(path=axe)
@@ -126,7 +127,7 @@ def suite(browser, origin, output):
         if name:
             page.screenshot(path=output / f'mikyal-home-{name}.png', full_page=False, animations='disabled')
         if name == 'mobile-light':
-            page.locator('.mk-quick').scroll_into_view_if_needed()
+            page.locator('.mk-board-readmark').scroll_into_view_if_needed()
             page.screenshot(path=output / 'mikyal-home-mobile-scroll.png', animations='disabled')
         ctx.close()
 
@@ -159,7 +160,7 @@ def suite(browser, origin, output):
     p.goto(origin + '/index.html')
     expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','ok')
     assert rpc_requests.count('report_summary') == 1
-    expect(p.locator('.mk-metric dd').first).to_have_text('1,234.50')
+    expect(p.locator('.mk-metric dd').first).to_have_text('1,234.50 ILS')
     # Navigate to an existing section and use browser Back; no dashboard element survives route exit.
     p.locator('.mk-rail-nav button').click(); p.locator('dialog a[href="#/items"]').click()
     expect(p.locator('#main')).to_be_visible()

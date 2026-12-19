@@ -1,6 +1,7 @@
 import {h,today,monthStart} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
+import {postedPurchaseTotal} from './mikyal-report-sources.js';
 import {verifiedStockCatalog} from './mikyal-stock.js';
 import {verifiedPartyAccounts,validPartyAccountId as idOk} from './mikyal-party-accounts.js';
 import {statementRange,validProductRangeLabel} from './mikyal-product-range.js';
@@ -42,17 +43,6 @@ export function reportFrame({ctx,business,applyTheme,modifier=''}){
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
   const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),frame=h('div',{class:'mk-purchase mk-reports-board '+modifier,dir:'rtl'},brand,body,h('div',{class:'mp-dock'},nav),more);
   return {frame,body,header,more};
-}
-async function postedPurchaseTotal(select,business,range,opts){
-  const scope={select:'id,business_id,document_date,status,superseded_by,grand_total,currency_code',business_id:'eq.'+business.id,and:'(document_date.gte.'+range.from+',document_date.lte.'+range.to+')',status:'eq.posted',superseded_by:'is.null',order:'id.asc',limit:'500'};
-  let total=0,last='';const seen=new Set();
-  for(let page=0;page<20;page++){
-    const rows=await select('purchase_invoices',new URLSearchParams({...scope,...(last?{id:'gt.'+last}:{})}).toString(),opts);
-    list(rows,r=>idOk(r.id)&&!seen.has(r.id)&&r.business_id===business.id&&r.status==='posted'&&r.superseded_by===null&&r.currency_code===business.currency&&statementRange(r.document_date,r.document_date)&&r.document_date>=range.from&&r.document_date<=range.to&&numValid(r.grand_total)&&Number(r.grand_total)>=0);
-    for(const r of rows){need(!seen.has(r.id));seen.add(r.id);total+=Number(r.grand_total);}
-    if(rows.length<500)return round(total);last=rows.at(-1).id;
-  }
-  throw Error('REPORT_WIDER_THAN_LIMIT');
 }
 export function mountReportsBoard({ctx,business,active,permitted,read,select,applyTheme,view,params}){
   const {frame,header,body,more}=reportFrame({ctx,business,applyTheme,modifier:'mk-report-'+(view||'hub')});

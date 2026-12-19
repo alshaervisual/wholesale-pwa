@@ -13,7 +13,7 @@ export function monthRange(date = new Date()) {
 
 export function reportValues(payload, range) {
   if (payload?.from !== range.from || payload?.to !== range.to) return null;
-  const entries = [...METRICS.map(m=>m.key),'cash_total','receivables','payables','stock_value_now'].flatMap((key) => {
+  const entries = [...METRICS.map(m=>m.key),'cash_total','receivables','payables','stock_value_now','operating_expenses'].flatMap((key) => {
     const raw = payload[key];
     const valid = typeof raw === 'number' || (typeof raw === 'string' && /^-?\d+(\.\d+)?$/.test(raw));
     return valid && Number.isFinite(Number(raw)) ? [[key, raw]] : [];
@@ -29,4 +29,9 @@ export function queueCounts(records, business) {
     if (op.status === 'conflict' || op.status === 'rejected') counts.failed++;
   }
   return counts;
+}
+
+export function scopedQueueCounts(records,business,actor,device){
+  const own=records.filter(x=>x.actor_id===actor&&x.device_id===device);
+  return {...queueCounts(own,actor&&device?business:null),unattributed:records.some(x=>x.business_id===business&&(!x.actor_id||!x.device_id)&&QUEUE_STATES.includes(x.status))};
 }

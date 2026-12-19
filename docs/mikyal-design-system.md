@@ -56,6 +56,10 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 
 | Operation records and invoice revisions, v21 candidate | `js/mikyal-operation-logs.js`. Local records belong to the authenticated actor and its verified device ID; older rows without attribution are not assumed to belong to the active user. Server received/accepted is distinct from posted. Audit uses metadata and reason only, and correction event links require an exact invoice and a separate invoice-read permission. Revision comparisons do not change any transaction. Old synchronization actions remain separately accessible. |
 
+### Dashboard and other actions (v24 review candidate)
+
+The `dashboard` and `dashboard-sheet` boards use `.mk-home-board` in `css/mikyal-home.css`. The header and period control lead into the hero and metric grid, per-actor/device queue, current balances, stock with dated count/damage, latest exact posted sale/purchase and role-controlled dock. The date sheet only changes period data, not current balances, stock value or recent posted invoices. Refresh and the detailed reports route remain available below; More retains language, quick links and legacy destinations. `js/mikyal-home-data.js` documents input shapes; `js/mikyal-report-sources.js` shares the current posted purchase read with reports. `report_summary` requires verified cost access; never use its raw purchase total (old and replacement may both be posted). `report_debts` and count/damage require their report access. Recent invoices require read access and a scoped actual invoice, including any linked party. Local queue uses verified actor and device, with unlabeled older rows explicitly not included.
+
 ## How to update this reference with each section
 
 1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.
