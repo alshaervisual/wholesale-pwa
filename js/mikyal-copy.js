@@ -5,10 +5,11 @@ import {getSession,rpc,select} from './api.js';
 import {state as sync} from './sync.js';
 import {download} from './export.js';
 import {CopyError,makeSaleCopy,outDate,outNumber,outQty,saleCopyFilters} from './mikyal-copy-data.js';
+import {loadSavedSignature} from './mikyal-signature-data.js';
 import {ar,en} from './mikyal-copy-text.js';
 const maxAge=120000;
 const labels=lang=>lang==='en'?en:ar;
-export const copyErrorText=(error,lang)=>error?.code==='ineligible'||error?.code==='42501'||error?.status===401||error?.status===403?labels(lang).ineligible:labels(lang).missing;
+export const copyErrorText=(error,lang)=>error?.code==='signatureDenied'?labels(lang).signatureDenied:error?.code==='signatureRead'?labels(lang).signatureRead:error?.code==='ineligible'||error?.code==='42501'||error?.status===401||error?.status===403?labels(lang).ineligible:labels(lang).missing;
 let css;
 function readyStyle(){
  if(css)return css;
@@ -31,20 +32,26 @@ export async function openVerifiedSaleCopy({business,id,host,lang='ar',signal,re
  const uid=sessionKey(),alive=()=>!signal?.aborted&&sync.business===business&&!!uid&&sessionKey()===uid;
  if(!alive()||!navigator.onLine)throw new CopyError('ineligible');
  const filter=saleCopyFilters(business,id);
- // Three bounded reads on an explicit open. Metadata is a scoped RLS read, never a per-row request.
+ // Bounded reads on explicit open only, never a per-row request or a cached image.
  const checkedAt=Date.now();
  const deadline=AbortSignal.timeout(12000),requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
  // Fetch the document first, then check its authoritative status/identity and the store settings.
  const invoice=await read('get_invoice',{p_business:business,p_kind:'sale',p_id:id},{signal:requestSignal});
- const [rows,store]=await Promise.all([readRows('sales_invoices',filter,{signal:requestSignal}),read('get_store_settings',{p_business:business},{signal:requestSignal})]);
+ const [rows,store,signature]=await Promise.all([readRows('sales_invoices',filter,{signal:requestSignal}),read('get_store_settings',{p_business:business},{signal:requestSignal}),read('get_sale_copy_signature_v1',{p_business:business,p_invoice:id},{signal:requestSignal}).catch(error=>{if(error?.code==='42501'||error?.status===403)throw new CopyError('signatureDenied');if(error?.code==='P0002'&&/ineligible/.test(error.message))throw new CopyError('ineligible');throw new CopyError('signatureRead');})]);
  if(!alive()||requestSignal.aborted||!host?.isConnected)throw new CopyError('ineligible');
  const doc=makeSaleCopy({business,id,invoice,rows,store});
- return openCopyDialog(host,doc,lang,{fresh:()=>alive()&&navigator.onLine&&Date.now()-checkedAt<maxAge,signal});
+ const saved=await loadSavedSignature(signature).catch(()=>{throw new CopyError('signatureRead');});
+ if(!alive()||requestSignal.aborted||!navigator.onLine||!host.isConnected){saved?.release();throw new CopyError('ineligible');}
+ try{
+  const dialog=await openCopyDialog(host,doc,lang,{fresh:()=>alive()&&navigator.onLine&&Date.now()-checkedAt<maxAge,signal,savedImage:saved?.image,onCleanup:saved?.release});
+  if(!dialog)saved?.release();return dialog;
+ }catch(e){saved?.release();throw e;}
 }
 // Tests use this entry with an explicitly labeled synthetic image, not the production flow above.
-export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testImage=null,testLabel=false}={}){
+export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,savedImage=null,onCleanup,testImage=null,testLabel=false}={}){
  await readyStyle();
  if(signal?.aborted||!host?.isConnected)return null;
+ const image=savedImage??testImage;
  const t=labels(lang),dir=lang==='en'?'ltr':'rtl';
  const docName=`sale-${d.docNo.replace(/[^a-z0-9._-]/gi,'_')}`;
  const keys=['subtotal','discount','total','paid','due']; let isThermal=d.thermalDefault,rev=0,disposed=false,built=null;
@@ -86,7 +93,7 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
  const saveSheet=button([h('span',{},t.savePdf,h('small',{},t.saveHint)),glyph('left')],()=>downloadPdf(sheetNote),{name:'download',className:'mk-copy-share-row'});
  const a4=button('A4',()=>switchSize(false),{id:'mk-copy-a4',className:'mk-copy-switch'});
  const roll=button(t.thermal,()=>switchSize(true),{id:'inv-thermal',className:'mk-copy-switch'});
- const blocked=()=>{note.textContent=t.stale;sheetNote.textContent=t.stale;[btnSave,btnPrint,btnShare,sharePdf,shareImg,saveSheet].forEach(b=>b.disabled=true);};
+ const blocked=()=>{built=null;paperSlot.replaceChildren();onCleanup?.();note.textContent=t.stale;sheetNote.textContent=t.stale;[btnSave,btnPrint,btnShare,sharePdf,shareImg,saveSheet].forEach(b=>b.disabled=true);};
  function switchSize(next){if(next===isThermal||!valid())return;isThermal=next;draw();}
  function basePreview({invoiceQR,qrSvg,stampCanvas}){
    const header=h('header',{class:'mk-copy-doc-head'},h('div',{},h('h3',{},d.storeName),d.address?h('p',{},d.address):null,d.phone?h('p',{},`${t.storePhone}: `,bidi(d.phone)):null),
@@ -98,9 +105,9 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
    const table=h('table',{class:'mk-copy-doc-table'},h('thead',{},h('tr',{},[t.item,...labels].map(l=>h('th',{scope:'col'},l)))),
       h('tbody',{},d.items.map(r=>h('tr',{},h('th',{scope:'row'},r.name),fields(r).map(v=>h('td',{},v))))));
    const totals=h('dl',{class:'mk-copy-amounts'},keys.map((k,i)=>h('div',{class:i===2?'net':null},h('dt',{},t[k]),h('dd',{},money([d.subtotal,d.discount,d.total,d.paid,d.remaining][i],true)))));
-   const identity=testImage?h('div',{class:'mk-copy-signature'},h('img',{src:testImage.src,alt:t.signature}),h('small',{},t.signature)):
+   const identity=image?h('div',{class:'mk-copy-signature'},h('img',{src:image.src,alt:t.signature}),h('small',{},t.signature)):
      h('div',{class:'mk-copy-stamp',role:'img','aria-label':`${t.stamp}: ${d.storeName}، ${t.approved}، ${date}`},stampCanvas(d.storeName,date,dir,isThermal?'#171717':'#0c4b3e',t.approved));
-   const optional=d.stamp!=='معتمد'&&d.stamp!=='Approved'&&!testImage?h('p',{class:'mk-copy-custom-stamp'},d.stamp):null;
+   const optional=d.stamp!=='معتمد'&&d.stamp!=='Approved'&&!image?h('p',{class:'mk-copy-custom-stamp'},d.stamp):null;
    return h('article',{class:`mk-copy-paper${isThermal?' mk-copy-roll':''}`},header,testLabel?h('p',{class:'mk-copy-demo'},t.demo):null,meta,table,list,totals,
     d.notes?h('p',{class:'mk-copy-paper-note'},`${t.note}: ${d.notes}`):null,d.footer?h('p',{class:'mk-copy-paper-note'},d.footer):null,optional,
     h('div',{class:'mk-copy-doc-identity'},h('div',{class:'mk-copy-qr-block'},qrSvg(invoiceQR(d.id),t.qr),bidi(d.docNo)),identity),h('div',{class:'mk-copy-fingerprint'},mikyalMark(),h('span',{},t.company)));
@@ -115,9 +122,9 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
     const [{renderCopyPages,pdfFromPages,readyPaperFont,encodeCanvas},marks]=await Promise.all([import('./mikyal-copy-paper.js'),import('./mikyal-copy-marks.js')]);
     if(disposed||run!==rev)return;
     await readyPaperFont(dir);
-    if(disposed||run!==rev)return;
+    if(disposed||run!==rev)return;if(!fresh()){blocked();return;}
     paperSlot.replaceChildren(basePreview(marks));
-    const pages=renderCopyPages(d,t,dir,isThermal,{testImage,testLabel});
+    const pages=renderCopyPages(d,t,dir,isThermal,{signatureImage:image,testLabel});
     const [pdf,png]=await Promise.all([pdfFromPages(pages,isThermal),pages.length===1?encodeCanvas(pages[0]):null]);
     if(disposed||run!==rev)return;if(!fresh()){blocked();return;}
     built={pages,pdf:new File([pdf],`${docName}.pdf`,{type:pdf.type}),png:png?new File([png],`${docName}.png`,{type:png.type}):null};
@@ -133,7 +140,7 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,testIma
  host.append(dialog,sheet);
  const expire=window.setTimeout(blocked,maxAge);
  window.addEventListener('offline',blocked,opts);
- const cleanup=()=>{if(disposed)return;disposed=true;built=null;window.clearTimeout(expire);life.abort();if(sheet.open)sheet.close();sheet.remove();dialog.remove();};
+ const cleanup=()=>{if(disposed)return;disposed=true;built=null;onCleanup?.();window.clearTimeout(expire);life.abort();if(sheet.open)sheet.close();sheet.remove();dialog.remove();};
  dialog.addEventListener('close',cleanup,{once:true});
  signal?.addEventListener('abort',()=>{if(dialog.open)dialog.close();cleanup();},{once:true,signal:life.signal});
  dialog.showModal();draw();return dialog;

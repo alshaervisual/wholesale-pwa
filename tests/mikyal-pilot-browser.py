@@ -18,7 +18,7 @@ def server(root):
 
 def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=False,worker_block=True):
     ctx=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500,reduced_motion='reduce',service_workers='block' if worker_block else 'allow',timezone_id='Asia/Hebron')
-    calls=[]; sent=[]; failures=[]; saved={}; state={'deny_read':False,'lose_first_ack':False,'sale_status':'posted','replaced':None,'with_many_items':False,'deny_metadata':False}
+    calls=[]; sent=[]; failures=[]; saved={}; state={'deny_read':False,'lose_first_ack':False,'sale_status':'posted','replaced':None,'with_many_items':False,'deny_metadata':False,'role':'owner','signature_active':None,'signature_response':{'state':'unsigned'},'signature_writes':[],'signature_settings':False}
     def handle(route):
         path=urlsplit(route.request.url).path
         if not route.request.url.startswith(origin+'/'):
@@ -28,7 +28,23 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
         name=path.rsplit('/',1)[-1]; raw=route.request.post_data_json or {}; calls.append((name,raw))
         if delay:time.sleep(delay/1000)
         if name=='my_businesses': result=[{'id':BIZ,'name':'تجارة الساحة · بيانات تجريبية','currency':'ILS'}]
-        elif name=='sync_pull':result=fx.pull('ar',fx.PERMS)
+        elif name=='sync_pull':result=fx.pull('ar',fx.PERMS+(['users.manage'] if state['signature_settings'] and state['role']=='owner' else []))
+        elif name=='list_members':result=[]
+        elif name=='get_sale_signature_setting_v1':
+            if state['role']!='owner':route.fulfill(status=403,json={'code':'42501','message':'Signature setting denied'});return
+            result={'active_asset_id':state['signature_active']}
+        elif name=='mikyal-sale-signature':
+            assert set(raw)=={'business','expected','image'} and raw['business']==BIZ
+            assert state['role']=='owner' and state['signature_active']==raw['expected']
+            assert 'fixture-test-only' in route.request.headers.get('authorization','')
+            state['signature_writes'].append(raw)
+            state['signature_active']=None if raw['image'] is None else '30000000-0000-4000-8000-000000000001'
+            result={'active_asset_id':state['signature_active']}
+        elif name=='get_sale_copy_signature_v1':
+            assert raw['p_business']==BIZ and raw['p_invoice'] in {UUID,UUID2,*[k['id'] for k in saved.values()]}
+            if state['replaced'] or state['sale_status']!='posted':route.fulfill(status=404,json={'code':'P0002','message':'Sale copy not found or ineligible'});return
+            if state['signature_response'].get('state')=='signed' and state['role'] not in {'owner','cashier'}:route.fulfill(status=403,json={'code':'42501','message':'Signed sale copy denied'});return
+            result=state['signature_response']
         elif name=='report_summary':result={'from':raw['p_from'],'to':raw['p_to'],**REPORT}
         elif name in {'list_documents','get_invoice'}:
             assert raw['p_business']==BIZ and raw['p_kind']=='sale',raw

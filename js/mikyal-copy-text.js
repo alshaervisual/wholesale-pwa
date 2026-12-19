@@ -12,6 +12,8 @@ export const ar = {
  stale:'انتهت مدة التحقق. سكّر المعاينة وافتحها مرة ثانية بعد الاتصال.',
  page:'الصفحة',of:'من',demo:'معاينة اختبار فقط',
  ineligible:'ما قدرنا نثبت إن هاي نسخة مسجّلة وحالية. ما طبعنا أو شاركنا نسخة مختومة.',
+ signatureDenied:'نسخة البيع الموقّعة متاحة للمالك والكاشير المخوّلين فقط. ما جهّزنا نسخة بديلة.',
+ signatureRead:'ما قدرنا نتحقق من توقيع الفاتورة. ما طبّعنا نسخة بختم بديل. جرّب تعيد فتحها.',
  missing:'بيانات الفاتورة أو المحل ناقصة. ما جهزنا نسخة فيها معلومات مفترضة.'
 };
 export const en = {
@@ -28,5 +30,7 @@ export const en = {
  stale:'Verification expired. Reconnect and reopen the preview.',
  page:'Page',of:'of',demo:'TEST PREVIEW ONLY',
  ineligible:'This invoice could not be verified as both posted and current. A stamped copy was not created.',
+ signatureDenied:'Only the authorized owner or cashier can print this signed sale copy.',
+ signatureRead:'The invoice signature could not be verified. No stamp or copy was created instead.',
  missing:'Invoice or store data is incomplete. No copy was generated with assumed values.'
 };

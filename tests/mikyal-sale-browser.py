@@ -61,6 +61,7 @@ def suite(browser,origin,output):
                 if key=='list_batches':
                     assert params['p_warehouse']=='warehouse' and params['p_business']==BIZ
                     r.fulfill(json=[{'batch_id':'demo-batch','remaining':25,'date':'2026-12-15','code':'TEST-BATCH','rank':1}]);return
+                if key=='get_sale_copy_signature_v1':r.fulfill(json={'state':'unsigned'});return
                 if key=='get_store_settings':r.fulfill(json={'store_name':'Synthetic store','thermal_default':False,'stamp_text':'معتمد'});return
                 if key=='sales_invoices':
                     q=parse_qs(url.query); assert q['business_id']==[f'eq.{BIZ}'] and q['id']==['eq.'+sent[-1]['payload']['id']]

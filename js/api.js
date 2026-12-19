@@ -50,3 +50,6 @@ export async function rpc(fn, args = {}, { signal } = {}) {
   try { return await call(); }
   catch (e) { if (e.status === 401) { await refresh(); return call(); } throw e; }
 }
+
+// Owner-only backend upload. Never put image contents in local persistence or the outbox.
+export const writeSaleSignature = (body, {signal} = {}) => authed('/functions/v1/mikyal-sale-signature', {method:'POST',signal,cache:'no-store',body:JSON.stringify(body)});

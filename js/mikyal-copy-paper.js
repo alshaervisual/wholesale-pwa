@@ -10,8 +10,8 @@ export async function readyPaperFont(dir){
  for(const weight of [400,700]) if(!(await document.fonts.load(`${weight} 14px "${face}"`,dir==='rtl'?'مكيال':'Mikyal')).length)throw new Error('Paper font not ready');
 }
 const maxPages=100;
-export function renderCopyPages(d,t,dir,thermal,{testImage=null,testLabel=false}={}){
- // testImage is injected only by the isolated gallery. The app does not load or store real signatures.
+export function renderCopyPages(d,t,dir,thermal,{signatureImage=null,testLabel=false}={}){
+ // The caller supplies only a verified snapshot or a labeled synthetic test image.
  const W=thermal?302:794,H=thermal?1040:1122,M=thermal?15:54,inner=W-2*M,res=2;
  const ink='#171b1a',dim=thermal?'#343434':'#515956',rule=thermal?'#a6a6a6':'#d9ddd9',green=thermal?'#171717':'#0c4b3e';
  const front=dir==='rtl'?W-M:M,far=dir==='rtl'?M:W-M,edge=dir==='rtl'?'right':'left',other=dir==='rtl'?'left':'right';
@@ -103,17 +103,17 @@ export function renderCopyPages(d,t,dir,thermal,{testImage=null,testLabel=false}
   txt(`${outNumber.format(values[i])} ${d.currency}`,far,y+rh/2,hot?15:12,i>=2?700:400,colr,other,'ltr',sumW*.52);
   y+=rh;
  });
- for(const v of [d.notes?`${t.note}: ${d.notes}`:'',d.footer,(!testImage&&d.stamp!=='معتمد'&&d.stamp!=='Approved')?d.stamp:'']) if(v){
+ for(const v of [d.notes?`${t.note}: ${d.notes}`:'',d.footer,(!signatureImage&&d.stamp!=='معتمد'&&d.stamp!=='Approved')?d.stamp:'']) if(v){
    y+=6;
    for(const s of wrapped(v,inner,12)){ensure(19);txt(s,front,y+9,12,400,dim);y+=19;}
  }
  const last=thermal?108:140;
  ensure(last+16);y+=9;line(y);y+=8;
  const sealSize=thermal?86:112, sealX=dir==='rtl'?M:W-M-sealSize;
- if(testImage){
-   const w=thermal?96:148,h=thermal?37:54,q=Math.min(w/testImage.naturalWidth,h/testImage.naturalHeight);
+ if(signatureImage){
+   const w=thermal?96:148,h=thermal?37:54,q=Math.min(w/signatureImage.naturalWidth,h/signatureImage.naturalHeight);
    const imageX=dir==='rtl'?M+w/2:W-M-w/2;
-   x.drawImage(testImage,imageX-testImage.naturalWidth*q/2,y+5,testImage.naturalWidth*q,testImage.naturalHeight*q);
+   x.drawImage(signatureImage,imageX-signatureImage.naturalWidth*q/2,y+5,signatureImage.naturalWidth*q,signatureImage.naturalHeight*q);
    txt(t.signature,imageX,y+h+10,thermal?8:11,700,ink,'center');
  }else x.drawImage(stampCanvas(d.storeName,outDate(d.date),dir,green,t.approved),sealX,y+2,sealSize,sealSize);
  const qrSize=paperQR(x,invoiceQR(d.id),front,y,thermal?82:106,res,dir==='rtl');

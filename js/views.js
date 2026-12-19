@@ -12,6 +12,7 @@ import * as D from './idb.js';
 import { rpc, select as dbSelect, getSession } from './api.js';
 import { toXlsx, toCsv, download, printPage } from './export.js';
 import { importCard } from './importer.js';
+import { saleSignatureCard } from './mikyal-signature-settings.js';
 import { addBarcode, linkBarcodeModal, KIND_LABEL } from './barcodes.js';
 
 const B = () => SY.state.business;
@@ -663,7 +664,7 @@ async function syncView() {
         ['', o => (o.status === 'conflict' || o.status === 'rejected') ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { await SY.retry(o); draw(); } }, 'إعادة المحاولة'), h('button', { class: 'btn sm bad', onclick: async () => { if (await confirmBox('تجاهل هذه العملية نهائياً؟ لن تُسجَّل في النظام.')) { await SY.discard(o); draw(); } } }, 'تجاهل')) : null]], ops, { empty: 'لا توجد عمليات' })); };
   window.addEventListener('syncstate', draw, { once: true }); await draw(); return h('div', {}, top('المزامنة وسجل العمليات'), h('div', { class: 'card' }, box));
 }
-const ACTION_AR = { import_opening_data: 'استيراد بيانات', deactivate_member: 'إيقاف مستخدم', add_member: 'إضافة مستخدم', reverse_sale: 'عكس فاتورة بيع', reverse_document: 'عكس مستند', settle_unitemized_sale: 'تسوية غير مفصلة', override_batch: 'اختيار دفعة يدوياً' };
+const ACTION_AR = { sale_signature_activate:'تفعيل توقيع المحل', sale_signature_disable:'إيقاف توقيع المحل', import_opening_data: 'استيراد بيانات', deactivate_member: 'إيقاف مستخدم', add_member: 'إضافة مستخدم', reverse_sale: 'عكس فاتورة بيع', reverse_document: 'عكس مستند', settle_unitemized_sale: 'تسوية غير مفصلة', override_batch: 'اختيار دفعة يدوياً' };
 function lazyCard(id, title, note, loader) {
   const body = h('div'); let done = false; const d = h('details', { class: 'sect', id }, h('summary', {}, title), h('p', { class: 'muted' }, note), body);
   d.addEventListener('toggle', async () => { if (!d.open || done) return; done = true; body.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); try { body.replaceChildren(await loader()); } catch (e) { done = false; body.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'هذا السجل يحتاج اتصالاً بالإنترنت' : errText(e))); } });
@@ -691,6 +692,7 @@ async function settings(ctx) {
     h('div', { class: 'row' }, field('بريد مستخدم مسجّل في النظام', email), field('الدور', role), h('button', { class: 'btn fix', id: 'add-member', onclick: guardOnline(async () => { await rpc('add_member', { p_business: B(), p_email: email.value, p_role_code: role.value }); toast('أُضيف المستخدم', 'ok'); rerender(); }) }, 'إضافة'))) : null,
     canU ? serverLogCard() : null, (canU || can(ctx.perms, 'reports.view_cost')) ? auditCard() : null,
     canU ? await storeCard() : null,
+    canU ? saleSignatureCard(B()) : null,
     (can(ctx.perms, 'catalog.manage') && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust')) ? importCard(B) : null,
     h('div', { class: 'card' }, h('p', {}, 'الجهاز: ' + (SY.state.device || '—')), h('button', { class: 'btn bad', id: 'logout', onclick: async () => { const c = await SY.counts(); if (c.pending && !(await confirmBox(`توجد ${c.pending} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`))) return; doLogout(); } }, 'تسجيل الخروج')));
 }
