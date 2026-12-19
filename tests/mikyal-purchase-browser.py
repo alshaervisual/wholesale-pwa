@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright,expect
 sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikyal-sale-browser.py'));old=importlib.util.module_from_spec(sp);sp.loader.exec_module(old)
 BIZ=old.BIZ
 
-def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False,inventory=False,profile=False,height=920):
+def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False,inventory=False,profile=False,height=920,hook=None):
     inventory=inventory or profile
     c=b.new_context(viewport={'width':width,'height':height},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'inventory_error':False,'inventory_cost_error':False,'inventory_quantity_changed':False,'inventory_report_error':False,'inventory_report_link_error':False,'receipt_open_error':False,'receipt_open':260,'receipt_two':False,'reject_payment':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
@@ -22,6 +22,7 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
         if u.path=='/config.json':r.fulfill(json={'supabaseUrl':origin+'/stub','supabaseAnonKey':'fixture-only'});return
         if not u.path.startswith('/stub/'):r.continue_();return
         k=u.path.rsplit('/',1)[-1];d=r.request.post_data_json or {};calls.append((k,d))
+        if hook and hook(r,k,d,u,perms,sent,tstate=harness):return
         if k=='my_businesses':reply=[{'id':BIZ,'name':'ساحة الاختبار','currency':'ILS'}]
         elif k=='sync_pull':
             if inventory and harness['inventory_error']:r.fulfill(status=503,json={'message':'inventory unavailable'});return

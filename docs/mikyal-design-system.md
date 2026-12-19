@@ -50,6 +50,8 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 
 | Product profile, movement, units, suppliers, invoice refs, period and wide board, v17 candidate | `js/mikyal-product-profile.js`, `.mp-profile-*`. Sticky wide columns use a global rail and product tab card; mobile uses a four-tab underline. Product performance is the exact period report and is not business net profit. Cost-valued sections require permission; a verified movement source plus a matching posted document gates invoice links. Show unavailable, confirmed empty and incomplete references separately. |
 
+| Invoice finder and correction, v19 candidate | `js/mikyal-invoice-finder.js`, `js/mikyal-invoice-correction.js`, `js/mikyal-correction-data.js`. Finder reports remaining balance, not an inferred payment; the exact posted code can be scanned. Edit keeps date/line tools in collapsed options, previews current scoped payments and quantities, then confirms before sending. Receipts and revision links require exact server replacement identity. Old records and the classic tools stay available. No fabricated examples or editability badges in the working app. |
+
 ## How to update this reference with each section
 
 1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.
@@ -60,3 +62,7 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 ### Inventory reports (v18 review candidate)
 
 Stock value is a current authorized snapshot, never a period KPI. The warehouse control uses confirmed choices. Value and reorder KPIs cover the whole selected warehouse scope, including any rows beyond the visible viewport. Count rows and damage events have separate groups and empty states. Counts use the selected inclusive period; damage links come from the exact scoped event table with verified matching report coverage, never a guess from product name alone. Existing exports and operational forms remain reachable separately. Source disagreements, missing permission and offline data are never shown as zeros.
+
+### Correction source gaps to review before adoption
+
+The existing replacement RPC transfers posted payment allocations, but does not migrate independent supplier-discount or landed-cost links. The new purchase correction stops when those are present, or when the cost scope cannot prove they are absent. For sale edits without the separate permission on raw line records, do not infer old stock impact from today’s unit conversion. History shows verified stored before/after amounts and exact record links; the editor’s name is not exposed. No database change is included.

@@ -6,6 +6,8 @@ import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fi
 import { iconEl } from './icons.js';
 import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
+import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
+import { mountInvoiceFinder, kinds as correctionKinds, findPath } from './mikyal-invoice-finder.js';
 import { mountInventoryReport } from './mikyal-inventory-reports.js';
 import { mountProductProfile } from './mikyal-product-profile.js';
 import { mountMikyalStock } from './mikyal-stock.js';
@@ -965,8 +967,30 @@ async function settings(ctx) {
     h('div', { class: 'card' }, h('p', {}, 'الجهاز: ' + (SY.state.device || '—')), h('button', { class: 'btn bad', id: 'logout', onclick: async () => { const c = await SY.counts(); if (c.pending && !(await confirmBox(`توجد ${c.pending} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`))) return; doLogout(); } }, 'تسجيل الخروج')));
 }
 // ---------------- كاشف الفواتير ----------------
-async function invoices(ctx) {
-  let kind = 'sale'; const q = h('input', { id: 'fnd-q', type: 'search', placeholder: 'رقم الفاتورة أو الباركود أو اسم الطرف', autocomplete: 'off', enterkeyhint: 'search' });
+async function invoices(ctx){
+  const [path,query]=location.hash.split('?'),[, ,mode,type,id]=path.split('/'),params=new URLSearchParams(query||''),biz=B(),actor=getSession()?.user?.id;
+  const scope=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz;
+  const permissions=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms;
+  const allowed=k=>scope()&&(can(permissions(),k==='sale'?'sales.create':'purchases.create')||can(permissions(),'reports.view')||can(permissions(),'reports.view_cost'));
+  const business=ctx.businesses.find(x=>x.id===biz);
+  const correction=['current','edit','history'].includes(mode);
+  const kind=correction||mode==='classic'?type:Object.hasOwn(correctionKinds,mode)?mode:allowed('sale')?'sale':'purchase';
+  if(!business||!Object.hasOwn(correctionKinds,kind)||!allowed(kind))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'عرض هالفواتير يحتاج صلاحية.'),allowed(kind==='sale'?'purchase':'sale')?h('a',{href:findPath(kind==='sale'?'purchase':'sale')},'افتح نوع الفاتورة المتاح'):h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
+  if(mode==='classic')return invoicesClassic(ctx,kind);
+  if(!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة الفواتير.'));
+  if(correction){
+    if(!validPartyAccountId(id))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'معرّف الفاتورة مش صحيح.'),h('a',{href:findPath(kind)},'رجوع للفواتير'));
+    const mayEdit=k=>allowed(k)&&can(permissions(),'documents.edit')&&can(permissions(),k==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
+    const canCost=()=>scope()&&can(permissions(),'reports.view_cost');
+    const canFinance=()=>scope()&&can(permissions(),'finance.manage')&&can(permissions(),'documents.reverse');
+    const canAllocation=()=>scope()&&['finance.manage','reports.view','reports.view_cost'].some(x=>can(permissions(),x));
+    const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
+    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,applyTheme:()=>document.getElementById('themebtn')?.click()});
+  }
+  return mountInvoiceFinder({ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
+}
+async function invoicesClassic(ctx, initialKind='sale') {
+  let kind = initialKind; const q = h('input', { id: 'fnd-q', type: 'search', placeholder: 'رقم الفاتورة أو الباركود أو اسم الطرف', autocomplete: 'off', enterkeyhint: 'search' });
   const from = h('input', { type: 'date', id: 'fnd-from', value: new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10) }), to = h('input', { type: 'date', id: 'fnd-to', value: today() });
   const status = sel([['all', 'كل الحالات'], ['open', 'عليها متبقي'], ['partial', 'دفع جزئي'], ['debt', 'آجلة (بلا دفع)'], ['paid', 'مدفوعة بالكامل']], 'all', { id: 'fnd-status' });
   const box = h('div', { id: 'fnd-list' }), sum = h('div', { class: 'row', id: 'fnd-sum' }); let rows = [];
@@ -986,8 +1010,8 @@ async function invoices(ctx) {
     const hit = rows.filter(r => String(r.doc_no).toLowerCase() === t.toLowerCase()); draw(); if (hit.length === 1) open(hit[0]); else if (!hit.length && !rows.some(r => norm(r.doc_no).includes(norm(t)) || norm(r.party || '').includes(norm(t)))) toast('لا توجد فاتورة بهذا الرقم/الباركود في الفترة المحددة', 'error'); };
   q.addEventListener('input', draw); status.addEventListener('change', draw); from.addEventListener('change', load); to.addEventListener('change', load);
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(q.value); } });
-  const kinds = tabs([['sale', 'فواتير البيع'], ['purchase', 'فواتير الشراء']], 'sale', async t => { kind = t; await load(); return h('div'); });
+  const kinds = tabs([['sale', 'فواتير البيع'], ['purchase', 'فواتير الشراء']], initialKind, async t => { kind = t; await load(); return h('div'); });
   const cam = cameraSupported() ? h('button', { type: 'button', class: 'btn sec fix', id: 'fnd-cam', 'aria-label': 'مسح باركود الفاتورة بالكاميرا', onclick: () => scanWithCamera(go) }, iconEl('scan-barcode')) : null;
-  return h('div', {}, top('كاشف الفواتير'), kinds, h('div', { class: 'card' }, h('div', { class: 'picker-row' }, h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl('search')), q), cam), h('div', { class: 'row' }, field('من', from), field('إلى', to), field('الحالة', status)), sum, box));
+  return h('div', {}, top('كاشف الفواتير',h('a',{class:'btn sec',href:findPath(kind)},'كاشف الفواتير الجديد')), kinds, h('div', { class: 'card' }, h('div', { class: 'picker-row' }, h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl('search')), q), cam), h('div', { class: 'row' }, field('من', from), field('إلى', to), field('الحالة', status)), sum, box));
 }
 export const views = { purchases, invoices, items, inventory, finance, reports, sync: syncView, settings };

@@ -128,6 +128,8 @@ async function updateBar() {
 async function route() {
   const epoch = ++navigation;
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
+  const correction=document.querySelector('.mk-invoice-correction'),correctionDraft=correction?.invoiceCorrection;
+  if(correctionDraft){if(correctionDraft.currentHash&&correctionDraft.currentHash===location.hash)return;if(correctionDraft.changed?.()&&!correctionDraft.ask()){history.replaceState(history.state,'',correctionDraft.currentHash);return;}correctionDraft.dispose();correction.invoiceCorrection=null;}
   const stock=document.querySelector('.mk-stock-board,.mk-product-profile,.mk-inventory-report');if(stock?.stockBoard){stock.stockBoard.dispose();stock.stockBoard=null;}
   const statement=document.querySelector('.mk-party-statement');if(statement?.partyStatement){statement.partyStatement.dispose();statement.partyStatement=null;}
   const directory=document.querySelector('.mk-party-accounts');if(directory?.accountDirectory){directory.accountDirectory.dispose();directory.accountDirectory=null;}
