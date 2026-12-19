@@ -61,11 +61,22 @@ export function mountRegister(container,ctx,{detail=null,applyTheme,focus=false,
  function showDetail(inv){
   heading.replaceChildren(t('فاتورة بيع ','Sales invoice '),h('bdi',{dir:'ltr'},inv.doc_no));
   const label=(ar,enText)=>t(ar,enText);const section=(title,el)=>h('section',{class:'mk-reg-section'},h('h2',{},title),el);
+  const outputStatus=h('p',{class:'mk-reg-note',role:'status'});
+  const output=button(t('نسخة الفاتورة','Invoice copy'),async e=>{
+    const btn=e.currentTarget;btn.disabled=true;outputStatus.textContent='';
+    try {
+     const {openVerifiedSaleCopy,copyErrorText}=await import('./mikyal-copy.js');
+     if(signal.aborted||!btn.isConnected)return;
+     try {await openVerifiedSaleCopy({business:ctx.business,id:inv.id,host:root,lang:root.lang,read,signal:AbortSignal.any([signal,action.signal])});}
+     catch(err){if(btn.isConnected)outputStatus.textContent=copyErrorText(err,root.lang);}
+    }catch{if(btn.isConnected)outputStatus.textContent=t('تعذّر فتح نسخة الفاتورة.','Could not open the invoice copy.');}
+    finally {btn.disabled=false;}
+  },'mk-reg-primary','receipt');
   list.replaceChildren(h('div',{class:'mk-reg-totals'},h('div',{},h('span',{},label('إجمالي الفاتورة','Invoice total')),money(get(inv,'total'))),h('div',{},h('span',{},label('المتبقي على الفاتورة','Remaining balance')),money(get(inv,'outstanding')))),
    section(label('بيانات الفاتورة','Invoice details'),ledger([[label('الجهة','Customer'),inv.party||label('زبون نقدي','Walk-in customer')],[label('رقم الفاتورة','Invoice number'),h('bdi',{dir:'ltr'},inv.doc_no)],[label('التاريخ','Date'),dateText(inv.date)],[label('المبلغ المدفوع','Paid amount'),money(get(inv,'paid'))]])),
    section(label('بنود الفاتورة','Items'),h('ul',{class:'mk-reg-items'},inv.items.map(x=>h('li',{},h('div',{},h('strong',{},x.name),h('small',{},h('bdi',{dir:'ltr'},x.qty),` ${x.unit} · `,money(get(x,'price')),label(' للوحدة',' per unit'))),money(get(x,'total')))))),
    h('p',{class:'mk-reg-info'},label('الباقي ممكن يقل بسبب مرتجع أو تغيير بالحساب، مش بس دفعة.','A return or adjustment can reduce the balance, as well as a payment.')),
-   anchor(label('فتح كاشف الفواتير','Open invoice finder'),'#/invoices','mk-reg-secondary','ellipsis'));
+   h('div',{class:'mk-reg-actions'},inv.doc_no.includes('~')?null:output,anchor(label('فتح كاشف الفواتير','Open invoice finder'),'#/invoices','mk-reg-secondary','ellipsis')),outputStatus);
  }
  const request=(name,args,req)=>read(name,{p_business:ctx.business,...args},{signal:AbortSignal.any([signal,req.signal,AbortSignal.timeout(12000)])});
  const range=()=>({p_kind:'sale',p_from:state.from,p_to:state.to,p_limit:limit});

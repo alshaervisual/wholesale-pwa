@@ -2,7 +2,7 @@
 import argparse, functools, importlib.util, json, math, os, threading, time
 from pathlib import Path
 from http.server import ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location('sales_fixture',ROOT/'tests/mikyal-sale-browser.py'); fx=importlib.util.module_from_spec(spec); spec.loader.exec_module(fx)
@@ -10,7 +10,7 @@ UUID='10000000-0000-4000-8000-000000000042'; UUID2='10000000-0000-4000-8000-0000
 DATE='2026-12-19'
 REPORT={'net_sales':18420,'gross_profit':6980,'net_profit':5340,'operating_expenses':680,'stock_value_now':31240,'cash_total':9850,'receivables':5600,'payables':3150,'purchases':7160}
 REG=[{'id':UUID,'doc_no':'S-01042','date':DATE,'party':'متجر الساحة','total':360,'outstanding':260},{'id':UUID2,'doc_no':'S-01041','date':'2026-12-18','party':'متجر النخيل','total':480,'outstanding':0}]
-DETAIL={'kind':'sale',**REG[0],'paid':100,'items':[{'name':'أرز بسمتي','qty':2,'unit':'كرتونة','price':120,'total':240},{'name':'زيت زيتون','qty':3,'unit':'عبوة','price':40,'total':120}]}
+DETAIL={'kind':'sale',**REG[0],'paid':100,'subtotal':360,'discount':0,'notes':'الاستلام من المحل.','items':[{'name':'أرز بسمتي','qty':2,'unit':'كرتونة','price':120,'discount':0,'total':240},{'name':'زيت زيتون','qty':3,'unit':'عبوة','price':40,'discount':0,'total':120}]}
 
 def server(root):
     srv=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(fx.Handler,directory=root))
@@ -18,7 +18,7 @@ def server(root):
 
 def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=False,worker_block=True):
     ctx=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<500,has_touch=width<500,reduced_motion='reduce',service_workers='block' if worker_block else 'allow',timezone_id='Asia/Hebron')
-    calls=[]; sent=[]; failures=[]; saved={}; state={'deny_read':False,'lose_first_ack':False}
+    calls=[]; sent=[]; failures=[]; saved={}; state={'deny_read':False,'lose_first_ack':False,'sale_status':'posted','replaced':None,'with_many_items':False,'deny_metadata':False}
     def handle(route):
         path=urlsplit(route.request.url).path
         if not route.request.url.startswith(origin+'/'):
@@ -36,7 +36,17 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
             if name=='list_documents':
                 assert original or raw['p_limit']==20,raw
                 result=[d for d in REG if raw['p_from']<=d['date']<=raw['p_to']]
-            else:result=DETAIL if raw['p_id']==UUID else dict(DETAIL,id=raw['p_id'],doc_no='S-01043')
+            else:
+                result=dict(DETAIL) if raw['p_id']==UUID else dict(DETAIL,id=raw['p_id'],doc_no='S-01043')
+                if state['with_many_items']:
+                    result.update(items=[dict(DETAIL['items'][i%2],name=f'صنف تجريبي برقم {i + 1}: ' + DETAIL['items'][i%2]['name']) for i in range(55)])
+                    result['subtotal']=result['total']=sum(i['total'] for i in result['items']);result['outstanding']=result['total']-result['paid']
+        elif name=='sales_invoices':
+            q=parse_qs(urlsplit(route.request.url).query)
+            assert q['select']==['id,business_id,status,superseded_by,currency_code'] and q['business_id']==[f'eq.{BIZ}'],q
+            assert route.request.method=='GET'
+            if state['deny_metadata']:route.fulfill(status=403,json={'message':'Permission denied','code':'42501'});return
+            result=[{'id':q['id'][0][3:],'business_id':BIZ,'status':state['sale_status'],'superseded_by':state['replaced'],'currency_code':'ILS'}]
         elif name=='sync_apply':
             assert raw.get('p_business')==BIZ and raw.get('p_device')=='fixture-device'
             result=[]
@@ -45,7 +55,7 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
                 if fresh:saved[key]={'id':p['id'],'doc_no':'S-01043','total':sum(float(i['qty'])*float(i['price'])-float(i['discount']) for i in p['items'])}
                 if state['lose_first_ack'] and fresh:route.abort();return
                 result.append({'op_id':key,'status':'processed','result':saved[key]})
-        elif name=='get_store_settings': result={'store_name':'تجارة الساحة · بيانات تجريبية'}
+        elif name=='get_store_settings': result={'store_name':'متجر الساحة التجريبي','phone':'05X XXX XXXX','address':'الشارع التجاري · بيانات تجريبية','stamp_text':'معتمد','invoice_footer':'شكراً لتعاملكم معنا','currency_symbol':'₪','thermal_default':False}
         else:failures.append(name);route.abort();return
         route.fulfill(json=result)
     ctx.route('**/*',handle); p=ctx.new_page();p.on('pageerror',lambda e:failures.append(str(e)))

@@ -7,7 +7,7 @@ import math
 import os
 from pathlib import Path
 import threading
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -61,10 +61,13 @@ def suite(browser,origin,output):
                 if key=='list_batches':
                     assert params['p_warehouse']=='warehouse' and params['p_business']==BIZ
                     r.fulfill(json=[{'batch_id':'demo-batch','remaining':25,'date':'2026-12-15','code':'TEST-BATCH','rank':1}]);return
-                if key=='get_store_settings':r.fulfill(json={'store_name':'Synthetic store'});return
+                if key=='get_store_settings':r.fulfill(json={'store_name':'Synthetic store','thermal_default':False,'stamp_text':'معتمد'});return
+                if key=='sales_invoices':
+                    q=parse_qs(url.query); assert q['business_id']==[f'eq.{BIZ}'] and q['id']==['eq.'+sent[-1]['payload']['id']]
+                    r.fulfill(json=[{'id':sent[-1]['payload']['id'],'business_id':BIZ,'status':'posted','superseded_by':None,'currency_code':'ILS'}]);return
                 if key=='get_invoice':
                     assert params['p_id']==sent[-1]['payload']['id']
-                    r.fulfill(json={'id':params['p_id'],'doc_no':'SAMPLE-0042','date':'2026-12-19','total':24.5,'subtotal':24.5,'outstanding':0,'paid':24.5,'items':[{'name':'Synthetic item','unit':'Bag','qty':1,'price':24.5,'discount':0,'total':24.5}],'party':'Synthetic customer'});return
+                    r.fulfill(json={'kind':'sale','id':params['p_id'],'discount':0,'doc_no':'SAMPLE-0042','date':'2026-12-19','total':24.5,'subtotal':24.5,'outstanding':0,'paid':24.5,'items':[{'name':'Synthetic item','unit':'Bag','qty':1,'price':24.5,'discount':0,'total':24.5}],'party':'Synthetic customer'});return
                 unexpected.append(key);r.abort();return
             r.continue_()
         c.route('**/*',handle)
@@ -142,7 +145,7 @@ def suite(browser,origin,output):
     payload=sent[0]['payload'];assert payload['items']==[dict(product_id='rice',unit_id='rice-base',qty=1,price=24.5,discount=0,batches=[dict(batch_id='demo-batch',qty_base=1)],override_reason='Test reason')]
     assert payload['customer_id']=='customer' and payload['payments']==[] and 'invoice_no' not in payload
     p.get_by_role('button',name='View / print posted invoice').click();expect(p.locator('#invoice-doc')).to_be_visible();
-    expect(p.locator('#inv-thermal')).to_be_visible();p.locator('#inv-thermal').check();expect(p.locator('#inv-thermal')).to_be_checked()
+    expect(p.locator('#inv-thermal')).to_be_visible();p.locator('#inv-thermal').click();expect(p.locator('#inv-thermal')).to_have_attribute('aria-pressed','true');expect(p.locator('#inv-pdf')).to_be_enabled()
     assert not unexpected and not err,(unexpected,err)
     c.close()
 

@@ -23,7 +23,7 @@ const priceOf = u => u.default_sale_price == null ? '' : String(u.default_sale_p
 
 export function mountSale(container, ctx, {
   catalog, scope, applyTheme, focus = false, sample = false, sync = SY, read = rpc,
-  readOp = id => D.get('outbox', id), print = async (inv, phone) => (await import('./invoicedoc.js')).showInvoiceDoc(inv, 'sale', { phone }),
+  readOp = id => D.get('outbox', id),
 } = {}) {
   const biz = ctx.business;
   const active = r => r?.business_id === biz && r.is_active !== false;
@@ -287,13 +287,13 @@ export function mountSale(container, ctx, {
   async function openPosted(btn) {
     if (!network() || op?.status!=='processed' || !op.result?.id || sync.state.business!==biz) return;
     btn.disabled=true;
+    const id=op.result.id;
     try {
-      const inv=await read('get_invoice',{p_business:biz,p_kind:'sale',p_id:op.result.id});
-      if (!dead && inv?.id===op.result.id) {
-        const d=await print(inv,parties.find(p=>p.id===op.payload.customer_id)?.phone || '');
-        if (dead) d?.close();
-      } else if (!dead) error('outputError');
-    } catch { if (!dead) error('outputError'); }
+      const {openVerifiedSaleCopy,copyErrorText}=await import('./mikyal-copy.js');
+      if(dead)return;
+      try {await openVerifiedSaleCopy({business:biz,id,host:root,lang,read,signal:listeners.signal});}
+      catch(e){if(!dead)error(copyErrorText(e,lang));}
+    } catch {if(!dead)error('outputError');}
     finally {btn.disabled=false;}
   }
   function updateResult() {

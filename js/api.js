@@ -42,7 +42,7 @@ async function authed(path, opts = {}) {
   try { return await call(); } catch (e) { if (e.status === 401) { await refresh(); return call(); } throw e; }
 }
 // قراءة مباشرة لجدول تحت سياسات RLS (للقراءة فقط؛ مثل audit_logs). query بصيغة PostgREST.
-export const select = (table, query = '') => authed('/rest/v1/' + table + (query ? '?' + query : ''), { method: 'GET' });
+export const select = (table, query = '', { signal } = {}) => authed('/rest/v1/' + table + (query ? '?' + query : ''), { method: 'GET', signal });
 export async function rpc(fn, args = {}, { signal } = {}) {
   if (!session) throw new ApiError('غير مسجّل الدخول', 401, 'NO_SESSION');
   if (Date.now() > session.expires_at) { try { await refresh(); } catch (e) { if (!e.offline) throw e; } }
