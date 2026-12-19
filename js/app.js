@@ -14,7 +14,10 @@ const NAV = [
 function applyTheme(t) { document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#0E1626' : '#FAFAF7'; }
 try { applyTheme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); } catch { applyTheme('light'); }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const installWorker = () => {const run=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});if('requestIdleCallback' in window) requestIdleCallback(run,{timeout:1500});else setTimeout(run,0);};
+  if(document.readyState==='complete')installWorker();else addEventListener('load',installWorker,{once:true});
+}
 
 async function boot() {
   await API.loadSession();
@@ -33,12 +36,25 @@ async function enterBusiness() {
   await D.kvSet('business', b); await D.kvSet('business_id', b.id); ctx.business = b.id;
   await startApp(b.id, true);
 }
+let readyForCatalog = Promise.resolve();
 async function startApp(bid, online) {
-  let dev = await D.kvGet('device_' + bid);
-  if (!dev && navigator.onLine) { dev = await API.rpc('register_device', { p_business: bid, p_label: navigator.userAgent.slice(0, 60), p_fingerprint: await fingerprint() }); await D.kvSet('device_' + bid, dev); }
-  await SY.init(bid, dev);
-  if (online && navigator.onLine) { try { await SY.flush(); await SY.pull(); } catch {} }
-  ctx.perms = (await D.kvGet('permissions')) || [];
+  const oldDevice = await D.kvGet('device_' + bid);
+  // Cached permissions are only a fallback offline. The new-sale screen also
+  // checks its own business-and-account-bound catalog scope before posting.
+  ctx.perms = online ? [] : (await D.kvGet('permissions')) || [];
+  await SY.init(bid, oldDevice);
+  readyForCatalog = (async () => {
+    if (!online || !navigator.onLine) return;
+    try {
+      if (!oldDevice) {
+        const dev = await API.rpc('register_device', { p_business: bid, p_label: navigator.userAgent.slice(0, 60), p_fingerprint: await fingerprint() });
+        await D.kvSet('device_' + bid, dev); SY.state.device = dev;
+      }
+      await SY.flush();
+      if (!SY.state.pullAccess) await SY.pull();
+      if (SY.state.pullAccess?.business === bid) ctx.perms = SY.state.pullAccess.permissions;
+    } catch { /* individual routes render unavailable/offline states */ }
+  })();
   routed = true;
   route();
 }
@@ -72,6 +88,7 @@ function renderSetup() {
 }
 
 let current = 'dashboard';
+let register = null;
 let navigation = 0, initialRoute = true, legacyListeners = null, home = null, sale = null, routed = false;
 addEventListener('hashchange', () => { if (routed) route(); });
 function renderShell() {
@@ -110,9 +127,14 @@ async function updateBar() {
 }
 async function route() {
   const epoch = ++navigation;
-  const name = (location.hash.replace('#/', '') || 'dashboard').split('/')[0];
+  const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
+  if (sale?.hasUnsaved() && (name!=='sales'||(sub&&sub!=='new'))) {
+    const target=location.hash||'#/dashboard';history.replaceState(history.state,'','#/sales');
+    sale.askLeave(()=>{location.hash=target;});return;
+  }
   current = NAV.some(([route]) => route === name) ? name : 'dashboard';
-  if (current !== 'sales') { sale?.dispose(); sale = null; }
+  if (current !== 'sales' || (sub && sub !== 'new')) { sale?.dispose(); sale = null; }
+  if (current !== 'sales' || !sub || sub === 'new') { register?.dispose(); register = null; }
   if (current === 'dashboard') {
     if (home) return;
     legacyListeners?.abort(); legacyListeners = null;
@@ -126,6 +148,19 @@ async function route() {
     } finally { if (epoch === navigation) initialRoute = false; }
     return;
   }
+  if (current === 'sales' && sub && sub !== 'new') {
+    home?.dispose(); home = null;
+    legacyListeners?.abort(); legacyListeners = null;
+    const app = $('#app');
+    try {
+      const {mountRegister} = await import('./mikyal-register.js');
+      if (epoch !== navigation) return;
+      register?.dispose();
+      register = mountRegister(app, ctx, {detail:sub==='detail' ? docId : null, applyTheme, focus:!initialRoute});
+    } catch {if (epoch === navigation) app.replaceChildren(h('p', {role:'alert'}, 'تعذّر فتح الفواتير. حاول مجددًا.'));}
+    finally {if (epoch === navigation) initialRoute = false;}
+    return;
+  }
   if (current === 'sales') {
     if (sale) return;
     home?.dispose(); home = null;
@@ -133,7 +168,9 @@ async function route() {
     const app = $('#app');
     app.replaceChildren(h('p', { class: 'muted', role: 'status' }, 'جارٍ تحميل فاتورة البيع…'));
     try {
-      const [{ mountSale }, catalog, scope] = await Promise.all([import('./mikyal-sale.js'), loadCatalog(), D.kvGet('mikyal_sale_access')]);
+      const mod = import('./mikyal-sale.js');
+      await readyForCatalog;
+      const [{ mountSale }, catalog, scope] = await Promise.all([mod, loadCatalog(), D.kvGet('mikyal_sale_access')]);
       if (epoch !== navigation) return;
       const actor = API.getSession()?.user?.id;
       sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute });
@@ -153,7 +190,7 @@ async function route() {
   const main = $('#main'); const routeName = current;
   main.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
   try {
-    const [{ views }] = await Promise.all([import('./views.js'), loadCatalog()]);
+    const [{ views }] = await Promise.all([import('./views.js'), readyForCatalog.then(loadCatalog)]);
     if (epoch !== navigation) return;
     const content = await views[routeName](ctx);
     if (epoch === navigation) main.replaceChildren(content);

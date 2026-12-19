@@ -13,7 +13,7 @@ export function monthRange(date = new Date()) {
 
 export function reportValues(payload, range) {
   if (payload?.from !== range.from || payload?.to !== range.to) return null;
-  const entries = METRICS.flatMap(({ key }) => {
+  const entries = [...METRICS.map(m=>m.key),'cash_total','receivables','payables','stock_value_now'].flatMap((key) => {
     const raw = payload[key];
     const valid = typeof raw === 'number' || (typeof raw === 'string' && /^-?\d+(\.\d+)?$/.test(raw));
     return valid && Number.isFinite(Number(raw)) ? [[key, raw]] : [];

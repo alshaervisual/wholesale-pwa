@@ -11,7 +11,7 @@ const emit = () => window.dispatchEvent(new CustomEvent('syncstate'));
 
 export async function init(business, device) { S.business = business; S.device = device; S.pullAccess = null;
   // استرجاع بعد انهيار: العمليات العالقة في "sending" ترجع للانتظار (آمن بسبب idempotency)
-  for (const o of await D.all('outbox')) if (o.status === 'sending') { o.status = 'pending'; await D.put('outbox', o); }
+  for (const o of await D.all('outbox')) if (o.business_id === S.business && o.status === 'sending') { o.status = 'pending'; await D.put('outbox', o); }
   addEventListener('online', () => { S.online = true; emit(); flush(); }); addEventListener('offline', () => { S.online = false; emit(); });
   setInterval(() => { if (navigator.onLine) flush(); }, 30000);
   emit(); }
@@ -25,9 +25,9 @@ export async function enqueue(type, payload, label = '') {
 }
 export async function counts() {
   const o = await D.all('outbox'); const c = { pending: 0, sending: 0, conflict: 0, rejected: 0, processed: 0, discarded: 0 };
-  o.forEach(x => { c[x.status] = (c[x.status] || 0) + 1; }); c.failed = c.conflict + c.rejected; return c;
+  o.filter(x=>x.business_id===S.business).forEach(x => { c[x.status] = (c[x.status] || 0) + 1; }); c.failed = c.conflict + c.rejected; return c;
 }
-export async function list() { return (await D.all('outbox')).sort((a, b) => b.seq - a.seq); }
+export async function list() { return (await D.all('outbox')).filter(x=>x.business_id===S.business).sort((a, b) => b.seq - a.seq); }
 
 // ينتظر نتيجة عملية معيّنة لمدة محدودة (للواجهة: "تم الحفظ" مقابل "محفوظ محلياً")
 export async function submit(type, payload, label) {

@@ -53,7 +53,7 @@ def suite(browser, origin, output):
         expect(page.locator('.mk-summary-body')).to_have_attribute('data-state', state)
         expect(page.locator('.mk-queue-body')).to_have_attribute('data-state', 'ok')
         if story == 'normal':
-            expect(page.locator('.mk-metric dd')).to_have_text(['128,460.50','24,980.25','18,640.00'])
+            expect(page.locator('.mk-metric dd')).to_have_text(['128,460.50','24,980.25'])
             expect(page.locator('.mk-queue-row dd')).to_have_text(['2','1'])
             assert page.evaluate('fixture.readCalls.length') == 1
             assert page.evaluate('fixture.readCalls[0].params.p_business') == 'synthetic-a'
@@ -68,10 +68,10 @@ def suite(browser, origin, output):
             assert page.evaluate('fixture.readCalls.length') == 0
             assert not page.locator('.mk-primary[href="#/sales"]').count()
         if story == 'empty':
-            expect(page.locator('.mk-metric dd')).to_have_text(['0.00'] * 3)
+            expect(page.locator('.mk-metric dd')).to_have_text(['0.00'] * 2)
             expect(page.locator('.mk-queue-row dd')).to_have_text(['0','0'])
         if story == 'negative':
-            expect(page.locator('.mk-loss')).to_contain_text('0.000001')
+            expect(page.locator('.mk-loss').first).to_contain_text('0.000001')
         if story == 'denied':
             page.evaluate('fixture.animate(); fixture.animate()')
             expect(page.locator('.mk-summary-body')).to_have_attribute('data-state', 'restricted')
@@ -161,7 +161,7 @@ def suite(browser, origin, output):
     assert rpc_requests.count('report_summary') == 1
     expect(p.locator('.mk-metric dd').first).to_have_text('1,234.50')
     # Navigate to an existing section and use browser Back; no dashboard element survives route exit.
-    p.locator('.mk-rail a[href="#/items"]').click()
+    p.locator('.mk-rail-nav button').click(); p.locator('dialog a[href="#/items"]').click()
     expect(p.locator('#main')).to_be_visible()
     expect(p.locator('.mk-home')).to_have_count(0)
     p.go_back()

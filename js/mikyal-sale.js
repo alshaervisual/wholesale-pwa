@@ -1,3 +1,4 @@
+import {mikyalMark,pilotNav,pilotMore,salesRoute} from './mikyal-pilot-ui.js';
 import { h, today, norm, errText } from './util.js';
 import { iconEl as icon } from './icons.js';
 import { rpc } from './api.js';
@@ -98,7 +99,7 @@ export function mountSale(container, ctx, {
   function showDialog(title, ...content) {
     overlay?.close();
     const dialog = h('dialog', { class:'ms-dialog', 'aria-labelledby':'ms-dialog-title' });
-    dialog.append(h('div', { class:'ms-dialog-title' }, h('h2',{id:'ms-dialog-title'},title), button('',()=>dialog.close(),'ms-icon',{'aria-label':t.close},'x')), ...content);
+    dialog.append(h('div', { class:'ms-dialog-title' }, h('h2',{id:'ms-dialog-title'},title), button('',()=>dialog.close(),'ms-icon',{'aria-label':t.close,'data-sheet-close':'1'},'x')), ...content);
     root.append(dialog); overlay=dialog;
     dialog.addEventListener('close', () => { if (overlay === dialog) overlay = null; dialog.remove(); }, { once:true });
     dialog.showModal(); return dialog;
@@ -234,7 +235,18 @@ export function mountSale(container, ctx, {
     if (busy || op || dead) return;
     const check=review();
     if (check.error) { node.error.dataset.validation=check.error; error(check.error); if(check.focus){check.focus.setAttribute('aria-invalid','true');check.focus.focus();} return; }
-    node.error.dataset.validation=''; error(''); busy=true;
+    node.error.dataset.validation=''; error('');
+    const okLabel=lang==='ar'?'تأكيد وحفظ':'Confirm and save';
+    const confirmation=showDialog(lang==='ar'?'راجع الفاتورة قبل الحفظ':'Review invoice before saving',h('p',{},lang==='ar'?'المجموع: ':'Total: ',amount(check.total,currency)),h('p',{},lang==='ar'?'الحفظ على الجهاز أولًا. ما بنقول إنها تسجّلت إلا بعد تأكيد مكيال.':'Saved on this device first. Only the server can confirm posting.'));
+    if(!confirmation)return;
+    const cancel=confirmation.querySelector('[data-sheet-close]');cancel.replaceChildren(lang==='ar'?'إلغاء':'Cancel');cancel.className='mk-secondary';cancel.setAttribute('aria-label',lang==='ar'?'إلغاء':'Cancel');
+    confirmation.append(h('div',{class:'ms-pilot-dialog-actions'},button(okLabel,()=>{confirmation.close();commit(check);},'mk-primary',{id:'ms-confirm'})));
+  }
+  async function commit(check) {
+    if(busy||op||dead)return;
+    const current=review();
+    if(current.error){error(current.error);current.focus?.focus();return;}
+    check=current;busy=true;
     node.formFields.disabled=true; node.save.disabled=true;
     node.storeStatus.textContent=t.storage;
     // Existing single sale pipeline. Await the durable outbox write separately from transport.
@@ -279,14 +291,14 @@ export function mountSale(container, ctx, {
     const key = confirmed ? 'posted' : kind==='conflict' ? 'review' : kind==='rejected' ? 'rejected' : kind==='discarded' ? 'discarded' : statusError || kind==='processed' ? 'storedUnknown' : kind==='sending' ? 'sending' : 'queued';
     if (node.receipt.dataset.state !== key || node.receipt.dataset.doc !== (op.result?.doc_no || '') || node.receipt.dataset.network !== String(network())) {
       node.receipt.dataset.state=key; node.receipt.dataset.doc=op.result?.doc_no || ''; node.receipt.dataset.network=String(network());
-      node.statusTitle.replaceChildren(icon(confirmed ? 'circle-check' : ['review','rejected','discarded'].includes(key) ? 'triangle-alert' : 'info'),t[key],confirmed && op.result.doc_no ? h('bdi',{},`#${op.result.doc_no}`) : null);
-      node.resultNote.replaceChildren(confirmed && typeof op.result.total === 'number' ? amount(op.result.total,currency) : null,
+      node.statusTitle.replaceChildren(...[icon(confirmed ? 'circle-check' : ['review','rejected','discarded'].includes(key) ? 'triangle-alert' : 'info'),t[key],confirmed && op.result.doc_no ? h('bdi',{},`#${op.result.doc_no}`) : null].filter(x=>x!=null));
+      node.resultNote.replaceChildren(...[confirmed && typeof op.result.total === 'number' ? amount(op.result.total,currency) : null,
         confirmed && op.result.reallocated?.length ? h('span',{},lang==='ar' ? 'أعاد الخادم احتساب كلفة فواتير لاحقة بسبب تاريخ هذه الفاتورة.' : 'The server recalculated later invoice costs because of this sale’s date.') : null,
-        ['review','rejected'].includes(key) && lang==='ar' && op.error_code ? h('span',{},errText({message:op.error_code})) : null);
-      node.resultActions.replaceChildren(
+        ['review','rejected'].includes(key) && lang==='ar' && op.error_code ? h('span',{},errText({message:op.error_code})) : null].filter(Boolean));
+      node.resultActions.replaceChildren(...[
         confirmed && network() ? button(t.output, e=>openPosted(e.currentTarget),'mk-secondary',{},'receipt') : null,
         !confirmed ? link(t.sync,'#/sync','mk-secondary','refresh-cw') : null,
-        button(t.newSale,()=>{op=null;statusError=false;reset();draw();root.querySelector('h1')?.focus();},'mk-secondary',{},'plus'));
+        button(t.newSale,()=>{op=null;statusError=false;reset();draw();root.querySelector('h1')?.focus();},'mk-secondary',{},'plus')].filter(Boolean));
     }
     node.receipt.hidden=false; node.storeStatus.textContent=''; node.save.hidden=true; node.quickAmount.hidden=true;
     node.formFields.disabled=true;
@@ -294,21 +306,28 @@ export function mountSale(container, ctx, {
   }
   function draw() {
     t=lang==='en' ? en : ar; root.lang=lang; root.dir=lang==='en' ? 'ltr' : 'rtl';
-    document.documentElement.lang=root.lang; document.documentElement.dir=root.dir; document.title=`${t.title} | ${lang==='ar'?'مِكيال':'Mikyal'}`;
+    document.documentElement.lang=root.lang; document.documentElement.dir=root.dir; document.title=`${t.title} | ${lang==='ar'?'مكيال':'Mikyal'}`;
     const theme=()=>document.documentElement.dataset.theme==='dark';
     const langBtn=button(lang==='ar' ? 'English' : 'العربية',()=>{if (busy || overlay) return;lang=lang==='ar'?'en':'ar';try{localStorage.setItem('mikyal.home.language',lang);}catch{}draw();root.querySelector('.ms-language')?.focus();},'mk-icon-btn ms-language',{lang:lang==='ar'?'en':'ar'});
     const styleBtn=button('',()=>{const v=theme()?'light':'dark';applyTheme?.(v);try{localStorage.setItem('theme',v);}catch{}styleBtn.setAttribute('aria-label',theme()?t.light:t.dark);styleBtn.replaceChildren(icon(theme()?'sun':'moon'));},'mk-icon-btn',{'aria-label':theme()?t.light:t.dark},theme()?'sun':'moon');
     node={}; node.network=h('span',{class:'mk-chip'}); node.stage=h('span',{class:'mk-chip ms-draft'},t.draft);
     const header=h('header',{class:'ms-header'},h('div',{class:'ms-header-inner'},
-      h('div',{class:'ms-tools'},link(t.home,'#/dashboard','ms-header-home','layout-grid'),h('span',{class:'ms-header-divider','aria-hidden':'true'}),h('span',{class:'ms-brand-name'},lang==='ar'?'مِكيال الجملة':'Mikyal Wholesale')),
+      h('div',{class:'ms-tools'},h('span',{class:'ms-brand-icon mk-reg-mark'},mikyalMark()),h('span',{class:'ms-brand-name'},lang==='ar'?'مكيال':'Mikyal')),
       h('div',{class:'ms-tools'},node.network,langBtn,styleBtn)));
-    const title=h('div',{class:'ms-hero'},h('div',{class:'ms-hero-icon'},icon('receipt')),h('div',{},h('div',{class:'ms-statusrow'},node.stage,sample ? h('span',{class:'mk-chip ms-sample'},t.sample) : null),h('h1',{tabindex:'-1'},t.title),h('p',{},t.subtitle)),link(t.invoices,'#/invoices','mk-secondary ms-invoices','list'));
-    const shell=h('main',{class:'ms-shell'},title);
+    const back=link(lang==='ar'?'رجوع · سجل المبيعات':'Back · Sales invoices',salesRoute(),'mk-reg-back','left');
+    const more=pilotMore(lang,{...ctx,perms:access()||[]});
+    let fromMore;const nav=pilotNav('sales',lang,e=>{fromMore=e.currentTarget;more.showModal();});
+    more.addEventListener('close',()=>fromMore?.focus({preventScroll:true}));
+    const title=h('div',{class:'ms-hero'},h('div',{class:'ms-hero-icon'},icon('receipt')),h('div',{},h('div',{class:'ms-statusrow'},node.stage,sample ? h('span',{class:'mk-chip ms-sample'},t.sample) : null),h('h1',{tabindex:'-1'},t.title),h('p',{},t.subtitle)),null);
+    const shell=h('main',{class:'ms-shell'},back,title);
     const blocked=guard();
-    if (blocked) { shell.append(h('section',{class:'ms-panel ms-block',role:'status'},icon('info'),h('p',{},t[blocked]),link(t.home,'#/dashboard','mk-secondary')));root.replaceChildren(header,shell);updateNetwork();return; }
+    if (blocked) { shell.append(h('section',{class:'ms-panel ms-block',role:'status'},icon('info'),h('p',{},t[blocked]),link(t.home,'#/dashboard','mk-secondary')));root.replaceChildren(header,nav,shell,more);updateNetwork();return; }
     node.error=h('p',{class:'ms-error',role:'alert',hidden:true}); node.dating=h('p',{class:'ms-help ms-warning',hidden:true},t.backdate);
     node.date=h('input',{type:'date',min:'0001-01-01',max:'2999-12-31',value:model.date,oninput:e=>{model.date=e.target.value;clearBatches();update();}});
-    const setDate=v=>{model.date=v;node.date.value=v;clearBatches();update();};
+    const dateText=h('small',{class:'ms-help'});
+    const showDate=()=>{dateText.textContent=lang==='ar'&&dateValid(model.date)?new Intl.DateTimeFormat('ar-PS-u-ca-gregory-nu-arab',{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(model.date+'T12:00:00Z')):'';};
+    const setDate=v=>{model.date=v;node.date.value=v;clearBatches();showDate();update();};
+    node.date.addEventListener('input',showDate);showDate();
     const clearBatches=()=>{ if (model.lines.some(l=>l.batches?.length)) {for (const l of model.lines){l.batches=null;l.reason='';}drawLines();} };
     node.wh=options([['',t.pickWarehouse],...selectNames(warehouses)],model.wh,{onchange:e=>{model.wh=e.target.value;clearBatches();update();}});
     node.customer=options([['',t.walkin],...selectNames(parties)],model.customer,{onchange:e=>{model.customer=e.target.value;drawLines();update();}});
@@ -331,7 +350,7 @@ export function mountSale(container, ctx, {
     node.lines=h('div',{class:'ms-lines'}); node.count=h('span',{class:'mk-chip'});
     const items=panel('ms-items',t.items,'package',h('div',{class:'ms-selector'},h('div',{class:'ms-search'},icon('search'),node.query),button(t.scan,camera,'mk-secondary',{'aria-label':t.scanLabel},'scan-barcode'),node.matches),h('p',{id:'ms-catalog-help',class:'ms-help'},products.length?t.catalogHelp:t.noCatalog),node.catalogStatus,node.lines);
     items.querySelector('h2').append(node.count);
-    const details=panel('ms-details',t.details,'calendar',h('div',{class:'ms-detail-fields'},field(t.customer,node.customer),field(t.warehouse,node.wh),h('div',{},field(t.date,node.date),h('div',{class:'ms-date-actions'},button(t.today,()=>setDate(today()),'ms-small'),button(t.yesterday,()=>setDate(yesterday()),'ms-small')))),node.dating,h('p',{class:'ms-help'},t.autoNumber));
+    const details=panel('ms-details',t.details,'calendar',h('div',{class:'ms-detail-fields'},field(t.customer,node.customer),field(t.warehouse,node.wh),h('div',{},field(t.date,node.date),dateText,h('div',{class:'ms-date-actions'},button(t.today,()=>setDate(today()),'ms-small'),button(t.yesterday,()=>setDate(yesterday()),'ms-small')))),node.dating,h('p',{class:'ms-help'},t.autoNumber));
     node.modes=h('div',{class:'ms-modes',role:'group','aria-label':t.payment},['full','partial','debt'].map(mode=>button(t[mode],()=>{if(model.mode===mode)return; const old=model.pay[0]?.cash || '';model.mode=mode;model.pay=mode==='debt'?[]:[{cash:old,amount:''}];drawPayment();update();},'',{dataset:{mode},'aria-pressed':'false'})));
     node.paymentHelp=h('p',{class:'ms-help'}); node.accountsEmpty=h('p',{class:'ms-help ms-warning',hidden:true},t.noAccounts);
     node.payRows=h('div',{class:'ms-pay-rows'});
@@ -353,15 +372,26 @@ export function mountSale(container, ctx, {
     node.formFields=h('fieldset',{class:'ms-form-fields',disabled:!!op || busy},details,items,h('div',{class:'ms-right'},payment,summary),extra);
     const clearInvalid=e=>e.target.removeAttribute('aria-invalid');
     const form=h('form',{id:'ms-sale-form',onsubmit:store,oninput:clearInvalid,onchange:clearInvalid,novalidate:true},node.formFields,h('div',{class:'ms-commit'},node.error,node.storeStatus,h('div',{class:'ms-commit-bar'},node.quickAmount,node.save),node.receipt));
-    shell.append(form);root.replaceChildren(header,shell);
+    shell.append(form);root.replaceChildren(header,nav,shell,more);
     drawLines();drawPayment();update();updateNetwork();if(model.q && !op)search();
   }
+  const changed=()=>!op&&!busy&&!!(model.lines.length||model.customer||model.notes||model.mode!=='full'||model.adjustment);
+  function askLeave(go){
+    if(overlay)return;
+    const ask=showDialog(lang==='ar'?'في تغييرات ما انحفظت':'Unsaved changes',h('p',{},lang==='ar'?'إذا طلعت، التغييرات اللي في هالمسوّدة ما بتنحفظ.':'Leaving this page discards the unsaved draft.'));
+    if(!ask)return;ask.append(h('div',{class:'ms-pilot-dialog-actions'},button(lang==='ar'?'كمّل التعديل':'Keep editing',()=>ask.close(),'mk-primary'),button(lang==='ar'?'اطلع بدون حفظ':'Leave without saving',()=>{ask.close();reset();go();},'mk-secondary')));
+  }
+  root.addEventListener('click',e=>{
+    const a=e.target.closest('a[href^="#/"]');if(!a||!changed()||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;
+    e.preventDefault();askLeave(()=>{location.hash=a.hash;});
+  },{capture:true,signal:listeners.signal});
+  window.addEventListener('beforeunload',e=>{if(changed()){e.preventDefault();e.returnValue='';}},{signal:listeners.signal});
   draw();
   if (focus) root.querySelector('h1')?.focus();
   let lastGuard=guard(), lastOverride=override();
   window.addEventListener('syncstate',()=>{if(dead)return;const g=guard(),o=override();if((g!==lastGuard || o!==lastOverride) && !busy && !op){lastGuard=g;lastOverride=o;draw();}updateNetwork();refreshResult();},{signal:listeners.signal});
   for (const e of ['online','offline']) window.addEventListener(e,updateNetwork,{signal:listeners.signal});
-  return { dispose(){dead=true; listeners.abort(); scanStop?.(); overlay?.close(); root.remove();
+  return { hasUnsaved:changed, askLeave, dispose(){dead=true; listeners.abort(); scanStop?.(); overlay?.close(); root.remove();
     document.documentElement.lang=priorDoc.lang; document.documentElement.dir=priorDoc.dir; document.title=priorDoc.title;
     if (priorLive!==null) container.setAttribute('aria-live',priorLive);
   } };

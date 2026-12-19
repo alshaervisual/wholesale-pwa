@@ -1,1 +1,4 @@
 config.json
+
+# Local Python QA artifacts
+__pycache__/

@@ -1,3 +1,4 @@
+import {mikyalMark} from './mikyal-pilot-ui.js';
 import { h } from './util.js';
 import { iconEl as icon } from './icons.js';
 import { rpc } from './api.js';
@@ -7,9 +8,9 @@ import { METRICS, QUEUE_STATES, monthRange, queueCounts, reportValues } from './
 
 const TEXT = {
   ar: {
-    brand: 'مِكيال', workspace: 'مساحة العمل', fallback: 'محل الجملة', home: 'الرئيسية', sales: 'المبيعات', purchases: 'المشتريات',
+    brand: 'مكيال', workspace: 'مساحة العمل', fallback: 'محل الجملة', home: 'الرئيسية', sales: 'المبيعات', purchases: 'المشتريات',
     invoices: 'الفواتير', inventory: 'المخزون', items: 'الأصناف والجهات', finance: 'المال والحسابات', reports: 'التقارير', sync: 'المزامنة', settings: 'الإعدادات',
-    skip: 'انتقل إلى المحتوى', nav: 'أقسام مِكيال', more: 'المزيد', close: 'إغلاق', en: 'English', theme: 'الوضع الداكن', lightTheme: 'الوضع الفاتح',
+    skip: 'انتقل إلى المحتوى', nav: 'أقسام مكيال', more: 'المزيد', close: 'إغلاق', en: 'English', theme: 'الوضع الداكن', lightTheme: 'الوضع الفاتح',
     title: 'نظرة عامة', intro: 'تابع أداء المحل وابدأ أعمالك اليومية من مكان واحد.', saleAction: 'فاتورة بيع جديدة', invoiceAction: 'عرض الفواتير',
     summary: 'ملخّص الشهر', confirmed: 'مؤكّد من الخادم', posted: 'مبالغ مسجّلة في الدفتر. العمليات المعلّقة لا تدخل في هذه المبالغ.',
     net_sales: 'صافي المبيعات', gross_profit: 'مجمل الربح', net_profit: 'صافي الربح', missing: 'غير متاح', loading: 'جارٍ جلب الملخّص…',
@@ -39,8 +40,8 @@ const TEXT = {
 };
 
 const LINKS = [
-  ['home', 'dashboard', 'layout-grid'], ['sales', 'sales', 'shopping-cart', 'sales.create'], ['purchases', 'purchases', 'arrow-down-left', 'purchases.create'],
-  ['invoices', 'invoices', 'receipt'], ['items', 'items', 'package'], ['inventory', 'inventory', 'clipboard-list'],
+  ['home', 'dashboard', 'home'], ['sales', 'sales', 'shopping-cart', 'sales.create'], ['purchases', 'purchases', 'arrow-down-left', 'purchases.create'],
+  ['invoices', 'sales/list', 'receipt'], ['items', 'items', 'package'], ['inventory', 'inventory', 'clipboard-list'],
   ['finance', 'finance', 'wallet', 'finance.manage'], ['reports', 'reports', 'chart-bar', 'reports.view'],
   ['sync', 'sync', 'refresh-cw'], ['settings', 'settings', 'settings'],
 ];
@@ -99,7 +100,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     layoutRoles = roles().join('|');
     const name = business?.name || t('fallback');
     const lead = entries.some(([key]) => key === 'sales');
-    const primary = linkTo(lead ? 'sales' : 'invoices', { class: 'mk-primary' }, icon(lead ? 'plus' : 'receipt'), t(lead ? 'saleAction' : 'invoiceAction'));
+    const primary = linkTo(lead ? 'sales' : 'sales/list', { class: 'mk-primary' }, icon(lead ? 'plus' : 'receipt'), t(lead ? 'saleAction' : 'invoiceAction'));
     heading = h('h1', { tabindex: '-1', id: 'mk-view-title' }, t('title'));
     summaryBody = n('summary-body'); summaryBody.setAttribute('aria-live', 'polite');
     summaryPeriod = n('period');
@@ -118,22 +119,21 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const syncPanel = h('section', { class: 'mk-panel mk-queue', 'aria-labelledby': 'mk-queue-title' },
       n('section-head', bodyHeading('mk-queue-title', t('queue')), chip(t('local'), 'neutral', null)), queueBody,
       linkTo('sync', { class: 'mk-text-link' }, t('openQueue'), arrow()));
-    const brand = n('brand', n('brand-icon', icon('store')), n('brand-text', h('strong', {}, t('brand')), h('span', {}, t('workspace'))));
-    const navPrimary = entries.filter(([key]) => !['sync', 'settings'].includes(key));
-    const navSystem = entries.filter(([key]) => ['sync', 'settings'].includes(key));
-    const rail = h('aside', { class: 'mk-rail' }, brand,
-      h('nav', { class: 'mk-rail-nav', 'aria-label': t('nav') }, n('nav-main', navPrimary.map(entry => goto(entry))), n('nav-system', navSystem.map(entry => goto(entry)))));
-    moreDialog = h('dialog', { class: 'mk-dialog', id: 'mk-more', 'aria-labelledby': 'mk-more-title' });
+    const brand = n('brand', n('brand-icon', mikyalMark()), n('brand-text', h('strong', {}, t('brand')), h('span', {}, t('workspace'))));
     const mobileKeys = ['home', 'invoices', 'inventory'];
+    const navPrimary = entries.filter(([key]) => mobileKeys.includes(key));
+    const rail = h('aside', { class: 'mk-rail' }, brand,
+      h('nav', { class: 'mk-rail-nav', 'aria-label': t('nav') }, n('nav-main', navPrimary.map(entry => goto(entry)), control(t('more'), 'ellipsis', () => moreDialog.showModal(), {'aria-haspopup':'dialog'}))));
+    moreDialog = h('dialog', { class: 'mk-dialog', id: 'mk-more', 'aria-labelledby': 'mk-more-title' });
     const moreButton = h('button', { type: 'button', class: 'mk-nav-link mk-more', 'aria-haspopup': 'dialog', 'aria-controls': 'mk-more',
       onclick: () => moreDialog.showModal() }, icon('ellipsis'), h('span', {}, t('more')));
     moreDialog.append(n('section-head', h('h2', { id: 'mk-more-title' }, t('more')), control(t('close'), 'x', () => moreDialog.close())),
-      n('dialog-links', entries.filter(([key]) => !mobileKeys.includes(key)).map(entry => goto(entry))));
+      n('dialog-links', entries.filter(([key]) => !mobileKeys.includes(key)).map(entry => goto(entry)),linkTo('invoices',{class:'mk-nav-link'},icon('search'),locale==='ar'?'كاشف كل الفواتير':'Full invoice finder')));
     moreDialog.addEventListener('click', e => { if (e.target === moreDialog) {
       const rect = moreDialog.getBoundingClientRect();
       if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) moreDialog.close();
     } });
-    moreDialog.addEventListener('close', () => { if (root.isConnected && moreButton.isConnected) moreButton.focus(); });
+    moreDialog.addEventListener('close', () => { if (root.isConnected && moreButton.isConnected) (root.querySelector('.mk-rail-nav button')?.getClientRects().length ? root.querySelector('.mk-rail-nav button') : moreButton).focus(); });
     const bottom = h('nav', { class: 'mk-bottom', 'aria-label': t('nav') }, mobileKeys.map(key => goto(navLink(key))), moreButton);
     const languageButton = h('button', { type: 'button', class: 'mk-language mk-icon-btn', lang: locale === 'ar' ? 'en' : 'ar', onclick: () => {
       locale = locale === 'ar' ? 'en' : 'ar'; storePref('mikyal.home.language', locale); render('.mk-language');
@@ -146,7 +146,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
       themeButton.replaceChildren(icon(next === 'dark' ? 'sun' : 'moon'));
     });
     const header = h('header', { class: 'mk-header' },
-      n('business', n('business-icon', icon('store')), n('business-text', h('span', {}, t('brand')), h('bdi', { dir: 'auto' }, name))),
+      n('business', n('business-icon', mikyalMark()), n('business-text', h('span', {}, t('brand')), h('bdi', { dir: 'auto' }, name))),
       n('header-tools', connection, languageButton, themeButton));
     const today = h('time', { datetime: period.to }, date(dateFrom(period.to), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
     const main = h('main', { class: 'mk-content', id: 'mk-main', 'aria-labelledby': 'mk-view-title' },
@@ -181,13 +181,16 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
       refresh.remove();
     }
     if (kind === 'ok') {
-      summaryBody.replaceChildren(h('dl', { class: 'mk-metrics' }, METRICS.map(({ key, icon: glyph }) => {
+      const hero = Object.hasOwn(values,'net_profit') ? h('dl',{class:'mk-hero'},h('dt',{},t('net_profit')),h('dd',{},h('bdi',{dir:'ltr',class:Number(values.net_profit)<0?'mk-loss':null},fmt(values.net_profit)),currency?h('span',{class:'mk-hero-currency'},currency):null)) : null;
+      const balances = [['cash_total','رصيد الصناديق','Cash balances'],['receivables','فلوس إلنا','Receivables'],['payables','فلوس علينا','Payables'],['stock_value_now','قيمة المخزون بالتكلفة','Inventory at cost']].filter(([key])=>Object.hasOwn(values,key));
+      const current = balances.length?h('section',{class:'mk-current'},h('h3',{},locale==='ar'?'الأرصدة الحالية':'Current balances'),h('p',{},locale==='ar'?'أرصدة اليوم، منفصلة عن ملخّص الفترة.':'Current balances are separate from the period summary.'),h('dl',{},balances.map(([key,arText,enText])=>h('div',{},h('dt',{},locale==='ar'?arText:enText),h('dd',{dir:'ltr'},fmt(values[key])))))):null;
+      summaryBody.replaceChildren(...(hero?[hero]:[]),h('dl', { class: 'mk-metrics' }, METRICS.filter(x=>!hero || x.key!=='net_profit').map(({ key, icon: glyph }) => {
         const hasValue = Object.hasOwn(values, key);
         return n('metric', h('dt', { class: 'mk-metric-caption' }, n('tile', icon(glyph)), t(key)),
           h('dd', {}, hasValue ? h('bdi', { class: Number(values[key]) < 0 ? 'mk-loss' : null, dir: 'ltr' }, fmt(values[key])) : h('span', { class: 'mk-missing' }, t('missing'))));
       })), n('report-footer', chip(t('confirmed'), 'confirmed', 'circle-check'),
         n('report-note', h('p', {}, t('posted')), h('span', {}, `${t('checkedAt')}: `, h('time', { datetime: checkedAt.toISOString() }, labelTime(checkedAt)))),
-        linkTo('reports', { class: 'mk-text-link' }, t('openReport'), arrow())));
+        linkTo('reports', { class: 'mk-text-link' }, t('openReport'), arrow())),...(current?[current]:[]));
       return;
     }
     const fallback = {

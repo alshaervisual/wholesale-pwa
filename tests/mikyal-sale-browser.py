@@ -138,7 +138,7 @@ def suite(browser,origin,output):
     expect(p.locator('.ms-line').get_by_text('Manual batches selected')).to_be_visible()
     p.get_by_role('button',name='العربية').click();expect(p.locator('.mk-sale')).to_have_attribute('dir','rtl');expect(p.locator('.ms-line')).to_have_count(1)
     p.get_by_role('button',name='English').click();expect(p.locator('.mk-sale')).to_have_attribute('dir','ltr')
-    p.locator('#ms-save').dblclick();expect(p.locator('.ms-result')).to_have_attribute('data-state','posted');assert len(sent)==1
+    p.locator('#ms-save').click();expect(p.get_by_role('dialog')).to_be_visible();p.locator('#ms-confirm').click();expect(p.locator('.ms-result')).to_have_attribute('data-state','posted');assert len(sent)==1
     payload=sent[0]['payload'];assert payload['items']==[dict(product_id='rice',unit_id='rice-base',qty=1,price=24.5,discount=0,batches=[dict(batch_id='demo-batch',qty_base=1)],override_reason='Test reason')]
     assert payload['customer_id']=='customer' and payload['payments']==[] and 'invoice_no' not in payload
     p.get_by_role('button',name='View / print posted invoice').click();expect(p.locator('#invoice-doc')).to_be_visible();
@@ -150,7 +150,7 @@ def suite(browser,origin,output):
     c,p,calls,sent,err,unexpected,harness=fixture(lang='en')
     p.evaluate('navigator.serviceWorker.ready');p.wait_for_function('navigator.serviceWorker.controller !== null')
     c.set_offline(True);p.reload();expect(p.locator('.mk-sale')).to_be_visible();expect(p.locator('.ms-tools .mk-chip')).to_have_text('Offline')
-    add(p,'MK-101');pay(p);p.get_by_role('button',name='Save to this device').click()
+    add(p,'MK-101');pay(p);p.locator('#ms-save').click();p.locator('#ms-confirm').click()
     expect(p.locator('.ms-result')).to_have_attribute('data-state','queued');expect(p.locator('.ms-result-title')).to_be_focused();expect(p.get_by_role('button',name='View / print posted invoice')).to_have_count(0)
     records=p.evaluate('''async ()=>(await(await import('/js/idb.js')).all('outbox')).map(o=>({status:o.status,op_id:o.op_id,id:o.payload.id}))''');assert len(records)==1 and records[0]['status']=='pending' and not sent
     c.set_offline(False);expect(p.locator('.ms-result')).to_have_attribute('data-state','posted');assert len(sent)==1
@@ -159,7 +159,7 @@ def suite(browser,origin,output):
 
     for outcome in ['conflict','rejected']:
         c,p,calls,sent,err,unexpected,_=fixture(lang='en',outcome=outcome)
-        add(p,'MK-101');pay(p);p.locator('#ms-save').click();expect(p.locator('.ms-result')).to_have_attribute('data-state','review' if outcome=='conflict' else 'rejected')
+        add(p,'MK-101');pay(p);p.locator('#ms-save').click();p.locator('#ms-confirm').click();expect(p.locator('.ms-result')).to_have_attribute('data-state','review' if outcome=='conflict' else 'rejected')
         assert len(sent)==1;expect(p.get_by_role('link',name='Open Sync')).to_be_visible();expect(p.get_by_role('button',name='View / print posted invoice')).to_have_count(0)
         assert not unexpected and not err,(unexpected,err);c.close()
     c,p,calls,sent,err,unexpected,_=fixture(lang='en',allowed=False)
