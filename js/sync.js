@@ -2,7 +2,7 @@
 // الضمانات: كل عملية تُحفظ محلياً أولاً (IndexedDB) ثم تُرسل بمعرّف فريد؛ إعادة الإرسال آمنة (الخادم idempotent)؛
 // الفشل يظهر للمستخدم ولا يُحذف شيء تلقائياً؛ لا تُرسل عمليتان معاً (Web Locks).
 import * as D from './idb.js';
-import { rpc, ApiError } from './api.js';
+import { rpc, ApiError, getSession } from './api.js';
 import { uuid } from './util.js';
 
 const S = { business: null, device: null, flushing: false, again: false, timer: null, backoff: 0, online: navigator.onLine, lastError: null, lastSync: null, pullAccess: null };
@@ -90,15 +90,20 @@ async function purge() { const o = (await D.all('outbox')).filter(x => x.status 
 export async function pull() {
   if (!S.business || !navigator.onLine) return;
   const business = S.business;
+  const user = getSession()?.user?.id;
   const p = await rpc('sync_pull', { p_business: business });
   const unsent = (await D.all('outbox')).filter(o => o.status === 'pending' || o.status === 'sending');
   const pendingIds = new Set(unsent.filter(o => o.type === 'upsert').map(o => o.payload.row?.id));
   for (const t of ['products', 'product_units', 'product_barcodes', 'product_categories', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'product_suppliers', 'barcode_conflicts']) {
     const cur = await D.all(t); const keep = cur.filter(x => pendingIds.has(x.id));
-    await D.replaceAll(t, [...(p[t] || []).filter(x => !pendingIds.has(x.id)), ...keep]);
+    // The existing RPC omits business_id from cash account summaries only. Scope those local rows when receiving them.
+    const incoming = (p[t] || []).filter(x => !pendingIds.has(x.id));
+    await D.replaceAll(t, [...(t === 'cash_accounts' ? incoming.map(x => ({ ...x, business_id: business })) : incoming), ...keep]);
   }
   await D.replaceAll('stock', p.stock.map(s => ({ k: s.product_id + '|' + s.warehouse_id, ...s })));
   await D.kvSet('permissions', p.permissions); await D.kvSet('last_pull', p.server_time);
+  // Bind the offline sale grants to a successfully pulled business; never infer them from another business's cache.
+  await D.kvSet('mikyal_sale_access', { business, user: user || null, permissions: Array.isArray(p.permissions) ? p.permissions : [] });
   // Keep the in-memory authorization identity stable when a periodic pull changes nothing.
   const nextAccess = Array.isArray(p.permissions) ? [...new Set(p.permissions)].sort() : null;
   if (!nextAccess) S.pullAccess = null;

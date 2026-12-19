@@ -1,0 +1,31 @@
+{
+  "measure": "Warm synchronous DOM times in ms; synthetic catalog of four sellable products; excludes startup, real device, network, layout paint and SQL. No live API.",
+  "layout": {
+    "mobile-light-ar": {
+      "runs": 35,
+      "query": {
+        "p50": 0.1,
+        "p95": 0.2,
+        "p99": 0.2
+      },
+      "add": {
+        "p50": 0.5,
+        "p95": 1.5,
+        "p99": 4.1
+      }
+    },
+    "desktop-light-ar": {
+      "runs": 35,
+      "query": {
+        "p50": 0,
+        "p95": 0.2,
+        "p99": 0.4
+      },
+      "add": {
+        "p50": 0.5,
+        "p95": 1.2,
+        "p99": 3.8
+      }
+    }
+  }
+}

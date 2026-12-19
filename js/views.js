@@ -100,37 +100,6 @@ async function applyUnitEdits(edits) {
 }
 function guardOnline(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { toast(e.offline ? 'هذه الشاشة تحتاج اتصالاً بالإنترنت' : errText(e), 'error'); } }; }
 
-// ---------------- المبيعات ----------------
-async function sales(ctx) {
-  const wh = h('select', { id: 'wh' }, whOpts().map(([v, t]) => h('option', { value: v }, t))); wh.value = defaultWh();
-  const showCost = can(ctx.perms, 'reports.view_cost') && localStorage.getItem('show_cost') === '1';   // فاتورة البيع تعرض سعر البيع فقط؛ التكلفة اختيارية للمالك
-  const costMap = {};   // متوسط تكلفة الوحدة الأساسية (تقديري للعرض فقط؛ التكلفة الفعلية FIFO عند الحفظ)
-  const date = dateInput(); const canCat = can(ctx.perms, 'catalog.manage'); const cust = partyField({ types: ['customer', 'both'], blank: 'زبون نقدي (بدون اسم)', id: 'customer', canEdit: canCat, placeholder: 'زبون نقدي — اكتب للبحث أو اختر', onPick: () => { custHint.set(''); refresh(); partyBalance(cust.value()).then(b => custHint.set(balanceText('customer', b), b > 0 ? 'warn' : '')); } });
-  const ed = lineEditor({ kind: 'sale', whGetter: () => wh.value, canOverride: can(ctx.perms, 'inventory.batch_override'), dateGetter: () => date.value, partyGetter: () => cust.value(), onEditProduct: canCat ? p => productForm(p, () => ed.redraw()) : null, onNewProduct: canCat ? (q, add) => productForm(null, np => add(np), q) : null, onLink: canCat ? linkBarcodeModal : null, onAdded: canCat ? ensureBarcode : null, costOf: showCost ? pid => costMap[pid] : null });
-  const custHint = hint(), eff = effect('', 'info'); const effT = eff.querySelector('span');
-  const dHint = hint(); const chkDate = () => dHint.set(date.value && date.value < today() ? 'فاتورة بتاريخ سابق: التكلفة تُحتسب من الدفعات المتاحة حتى ذلك التاريخ، وقد تُعاد تكلفة فواتير أحدث وفق FIFO الزمني (يتطلب صلاحية «بيع بتاريخ سابق» عند الحاجة).' : '', 'warn'); date.addEventListener('change', chkDate); date.addEventListener('input', chkDate);
-  const pay = paymentRows(() => ed.total()); const sb = summaryBar(); const mp = manualPrice(ed); const invno = h('input', { id: 'sale-invno', placeholder: 'تلقائي', autocomplete: 'off' });
-  const notes = notesField('notes', 'ملاحظات (اختياري)');
-  const costHint = hint();
-  const refresh = () => { pay.sync(); effT.textContent = summaryEffect('sale', ed.total(), pay.total(), !!cust.value()); sb.update(ed.total(), pay.total()); if (!showCost) return; const ec = ed.estCost(); costHint.set(ed.lines.some(l => l.product_id) ? `تكلفة الفاتورة التقديرية ≈ ${money(ec.cost)} — الربح ≈ ${money(ed.total() - ec.cost)}` + (ec.unknown ? ` (${ec.unknown} بند بلا تكلفة معروفة)` : '') + ' — التكلفة الفعلية تُحسب FIFO عند الحفظ' : ''); }; ed.onchange(refresh); pay.el.addEventListener('input', refresh); pay.el.addEventListener('click', () => setTimeout(refresh, 0)); refresh();
-  const save = h('button', { class: 'btn cta', id: 'save-sale', onclick: async () => {
-    const items = ed.payload(); if (!items.length) return toast('أضف صنفاً واحداً على الأقل', 'error');
-    const payments = pay.payload(); if (!cust.value() && pay.total() + 1e-9 < ed.total()) return toast('البيع لزبون نقدي يجب أن يُدفع كاملاً', 'error');
-    const payload = { date: date.value || today(), warehouse_id: wh.value, customer_id: cust.value() || null, items, payments, notes: notes.value, ...(invno.value.trim() ? { invoice_no: invno.value.trim() } : {}) };
-    const op = await submitDoc('sale', payload, 'بيع ' + money(ed.total()), 'تم حفظ فاتورة البيع', save);
-    if (op.status !== 'conflict' && op.status !== 'rejected') { for (const i of items) await adjustStock(i.product_id, wh.value, -i.qty * (cat.unitById[i.unit_id]?.conversion_to_base || 1)); ed.remember(); cust.remember(); ed.lines.length = 0; ed.redraw(); mp.reset(); pay.reset(); notes.value = ''; invno.value = ''; _debts = null; refresh(); if (op.status === 'processed' && op.result?.reallocated?.length) toast('أُعيد احتساب تكلفة ' + op.result.reallocated.length + ' فاتورة أحدث وفق FIFO الزمني (فرق التكلفة: ' + money(op.result.reallocated.reduce((s, x) => s + Number(x.delta), 0)) + ')', 'warn'); if (op.status === 'processed' && op.result?.id) showInvoice(op.result.id, 'sale'); }
-  } }, 'حفظ الفاتورة');
-  if (showCost && navigator.onLine) rpc('report_stock', { p_business: B(), p_warehouse: null }).then(r => { r.forEach(x => { if (x.avg_unit_cost != null) costMap[x.product_id] = Number(x.avg_unit_cost); }); ed.redraw(); }).catch(() => {});
-  const recent = h('div', {}); loadDocs(recent, 'sale');
-  return h('div', {}, top('فاتورة بيع جديدة'), h('div', { class: 'card' },
-    h('div', { class: 'sale-head' }, field('التاريخ', date), field('رقم الفاتورة (اختياري)', invno)), dHint,
-    h('div', {}, h('label', { for: 'customer-q' }, 'الزبون'), cust.el, custHint),
-    cat.warehouses.length > 1 ? field('المستودع', wh) : h('div', { hidden: true }, wh),
-    h('h4', { class: 'h-ic' }, iconEl('wallet'), 'طريقة الدفع'), pay.el,
-    h('div', { style: 'margin:10px 0' }, ed.picker()), ed.el, mp.el,
-    h('p', {}, 'الإجمالي: ', ed.totalEl), eff, costHint, can(ctx.perms, 'reports.view_cost') ? (() => { const t = toggle('إظهار التكلفة والربح التقديريين (للمالك فقط — الفاتورة تعرض سعر البيع فقط)', { id: 'show-cost', checked: showCost }); t.input.addEventListener('change', async () => { try { localStorage.setItem('show_cost', t.input.checked ? '1' : '0'); } catch { /* ignore */ } (await import('./app.js')).refresh(); }); return t; })() : null, field('ملاحظات', notes), sb.el, h('div', { style: 'margin-top:12px' }, save)),
-    h('div', { class: 'card' }, h('h3', { class: 'h-ic' }, iconEl('receipt'), 'آخر الفواتير'), recent));
-}
 async function loadDocs(box, kind) {
   try { const rows = await rpc('list_documents', { p_business: B(), p_kind: kind, p_from: '2000-01-01', p_to: '2999-12-31', p_limit: 15 });
     box.replaceChildren(dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['الطرف', r => r.party || 'نقدي'], ['الإجمالي', r => money(r.total), 'num'], ['المتبقي', r => money(r.outstanding), 'num'], ['', r => h('button', { class: 'btn sm sec', onclick: () => showInvoice(r.id, kind) }, 'عرض/طباعة')]], rows, { empty: 'لا توجد فواتير', stack: true }));
@@ -751,4 +720,4 @@ async function invoices(ctx) {
   const cam = cameraSupported() ? h('button', { type: 'button', class: 'btn sec fix', id: 'fnd-cam', 'aria-label': 'مسح باركود الفاتورة بالكاميرا', onclick: () => scanWithCamera(go) }, iconEl('scan-barcode')) : null;
   return h('div', {}, top('كاشف الفواتير'), kinds, h('div', { class: 'card' }, h('div', { class: 'picker-row' }, h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl('search')), q), cam), h('div', { class: 'row' }, field('من', from), field('إلى', to), field('الحالة', status)), sum, box));
 }
-export const views = { sales, purchases, invoices, items, inventory, finance, reports, sync: syncView, settings };
+export const views = { purchases, invoices, items, inventory, finance, reports, sync: syncView, settings };

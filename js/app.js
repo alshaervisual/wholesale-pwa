@@ -72,7 +72,7 @@ function renderSetup() {
 }
 
 let current = 'dashboard';
-let navigation = 0, initialRoute = true, legacyListeners = null, home = null, routed = false;
+let navigation = 0, initialRoute = true, legacyListeners = null, home = null, sale = null, routed = false;
 addEventListener('hashchange', () => { if (routed) route(); });
 function renderShell() {
   legacyListeners?.abort();
@@ -112,6 +112,7 @@ async function route() {
   const epoch = ++navigation;
   const name = (location.hash.replace('#/', '') || 'dashboard').split('/')[0];
   current = NAV.some(([route]) => route === name) ? name : 'dashboard';
+  if (current !== 'sales') { sale?.dispose(); sale = null; }
   if (current === 'dashboard') {
     if (home) return;
     legacyListeners?.abort(); legacyListeners = null;
@@ -122,6 +123,22 @@ async function route() {
       home = mountHome($('#app'), ctx, { applyTheme, focus: !initialRoute });
     } catch {
       if (epoch === navigation) $('#app').replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح الرئيسية. حدّث الصفحة وحاول مجددًا.'));
+    } finally { if (epoch === navigation) initialRoute = false; }
+    return;
+  }
+  if (current === 'sales') {
+    if (sale) return;
+    home?.dispose(); home = null;
+    legacyListeners?.abort(); legacyListeners = null;
+    const app = $('#app');
+    app.replaceChildren(h('p', { class: 'muted', role: 'status' }, 'جارٍ تحميل فاتورة البيع…'));
+    try {
+      const [{ mountSale }, catalog, scope] = await Promise.all([import('./mikyal-sale.js'), loadCatalog(), D.kvGet('mikyal_sale_access')]);
+      if (epoch !== navigation) return;
+      const actor = API.getSession()?.user?.id;
+      sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute });
+    } catch {
+      if (epoch === navigation) app.replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح فاتورة البيع. حدّث الصفحة وحاول مجددًا.'));
     } finally { if (epoch === navigation) initialRoute = false; }
     return;
   }
