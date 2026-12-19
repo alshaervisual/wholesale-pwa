@@ -33,7 +33,7 @@ const normalizePromise=async result=>normalize(await result);
 const steps={amount:'أدخل مبلغ دفعة صحيح وأكبر من صفر.',portion:'أدخل مبلغاً صحيحاً لكل فاتورة (حتى ٦ منازل عشرية).',invoice:'إحدى الفواتير المختارة ليست ضمن الفواتير المفتوحة لهالطرف.',limit:'مبلغ التخصيص أكبر من المتبقي على إحدى الفواتير.',total:'مجموع التخصيص أكبر من مبلغ الدفعة.'};
 const outline=(text,onclick,extra={})=>h('button',{type:'button',class:'mp-outline',onclick,...extra},text);
 export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAccounts,read,submit,readOp,start,backHref,backLabel,applyTheme,ledger='supplier',classicHref}){
-  const receipt=ledger==='customer',titleText=receipt?'قبض من عميل':'دفعة لمورد',noun=receipt?'العميل':'المورّد',eventName=receipt?'القبض':'الدفعة',invoiceKey=receipt?'sales_invoice_id':'purchase_invoice_id';
+  const receipt=ledger==='customer', exactPreview=receipt&&start.previewOnly===true, titleText=exactPreview?'دفعة لهذه الفاتورة':receipt?'قبض من عميل':'دفعة لمورد',noun=receipt?'العميل':'المورّد',eventName=receipt?'القبض':'الدفعة',invoiceKey=receipt?'sales_invoice_id':'purchase_invoice_id';
   const lifecycle=new AbortController(), signal=lifecycle.signal,currentHash=location.hash;
   const values=new Map(), dateDefault=today(), seed=parties.some(p=>p.id===start.party)?start.party:'';
   let invoices=[], request, saving=false, tracked=null, status='idle', lastKey='', lastId='', reviewSheet=null;
@@ -41,6 +41,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
   const currency=/^[A-Z]{3}$/.test(business.currency||'')?business.currency:'';
   const money=n=>h('bdi',{dir:'ltr'},format.format(n),currency?[' ',h('small',{class:'mp-currency'},currency)]:null);
   const party=sel([['','اختر '+noun],...parties.map(p=>[p.id,p.name])],seed,{id:'mp-sp-party'});
+  if(exactPreview)party.disabled=true;
   const cash=sel([['','اختر الصندوق'],...cashAccounts.map(c=>[c.id,c.name])],'',{id:'mp-sp-cash'});
   const date=h('input',{id:'mp-sp-date',type:'date',value:dateDefault});
   const amount=numInput({kind:'qty',attrs:{id:'mp-sp-amount','aria-label':'المبلغ',placeholder:'0.00'}});
@@ -63,7 +64,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     list.replaceChildren();extraItems.replaceChildren();selExtra.hidden=modeChoice.value!=='manual'||status!=='ready'||(receipt?invoices.length<2:invoices.length<2&&values.size===0);
     if(status!=='ready'){
       const text=status==='loading'?'جارٍ التحقق من فواتير '+noun+'…':status==='offline'?(receipt?'ما بنقدر نتحقق من الفواتير بدون إنترنت. اختر بلا توزيع إذا بدك تكمل.':'ما بنقدر نتحقق من الفواتير بدون إنترنت. الدفعة بلا فاتورة ممكنة إذا اخترتها صراحة.'):status==='error'?(receipt?'ما قدرنا نحمّل الفواتير. أعد المحاولة، أو اختر بلا توزيع.':'ما قدرنا نحمّل الفواتير. أعد المحاولة، أو اختر دفعة بلا فاتورة.'):'اختَر '+noun+' لعرض الفواتير المفتوحة.';
-      list.append(h('p',{class:'mp-register-blank',role:'status'},text));
+      list.append(h('p',{class:'mp-register-blank',role:'status'},exactPreview&&status!=='loading'?'ما قدرنا نتحقق من نفس الفاتورة المفتوحة. ما رح نختار فاتورة ثانية.':text));
       if(status==='offline'||status==='error')list.append(outline('أعد التحميل',load));
     }
     if(modeChoice.value==='none'){list.append(h('p',{class:'mp-register-blank'},'كل المبلغ رح يبقى بلا فاتورة.'));repaintTotals();return;}
@@ -83,7 +84,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     if(!currentScope()){status='idle';invoices=[];repaintInvoices();return;}
     if(!navigator.onLine){status='offline';repaintInvoices();return;}
     const owner=party.value;status='loading';repaintInvoices();
-    try{const r=normalize(await read('open_invoices',{p_business:business.id,p_party:owner,p_ledger:ledger},{signal:AbortSignal.any([signal,get.signal,AbortSignal.timeout(12000)])}));
+    try{const options={signal:AbortSignal.any([signal,get.signal,AbortSignal.timeout(12000)])};const r=normalize(await(exactPreview?start.verifyExact(owner,options):read('open_invoices',{p_business:business.id,p_party:owner,p_ledger:ledger},options)));
       if(get.signal.aborted||!currentScope()||party.value!==owner)return;
       invoices=r;status='ready';if(!values.size){const one=r.find(x=>owner===seed&&x.id===start.invoice)||(r.length===1?r[0]:null);if(one)values.set(one.id,'');}repaintInvoices();
     }catch(e){if(!get.signal.aborted&&currentScope()&&owner===party.value){status=e.offline?'offline':'error';repaintInvoices();}}
@@ -97,7 +98,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     result.replaceChildren(h('strong',{},bad?'ما قدرنا نسجّل '+eventName+': '+errText({message:op.error||''}):success?(receipt?'تسجّل القبض في مكيال':'تسجّلت الدفعة في مكيال'):op.status==='processed'?'وصل رد بدون رقم مؤكد. افتح سجل المزامنة.':'انحفظت عالجهاز وبانتظار المزامنة.'),success?h('p',{},receipt?'رقم القبض: ':'رقم الدفعة: ',h('bdi',{dir:'ltr'},op.result.doc_no)):h('a',{href:'#/sync'},'سجل هذا الجهاز'));
     return {bad,success};
   }
-  const findFresh=owner=>normalizePromise(read('open_invoices',{p_business:business.id,p_party:owner,p_ledger:ledger},{signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])}));
+  const findFresh=owner=>{const options={signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])};return normalizePromise(exactPreview?start.verifyExact(owner,options):read('open_invoices',{p_business:business.id,p_party:owner,p_ledger:ledger},options));};
   const matches=s=>currentScope()&&s.party_id===party.value&&s.cash_account_id===cash.value&&s.date===date.value&&s.rawAmount===amount.value&&s.mode===modeChoice.value&&JSON.stringify(s.selected)===JSON.stringify([...values]);
   async function openReview(){
     if(saving||reviewSheet?.open)return;
@@ -107,6 +108,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     if(receipt&&snapshot.mode!=='none'&&(status!=='ready'||!navigator.onLine)){warning.textContent='ما قدرنا نتحقق من الفواتير. أعد التحميل، أو اختَر «بلا توزيع على الفواتير» صراحة.';return;}
     let validated=calc(snapshot.rawAmount,snapshot.selected,invoices,snapshot.mode);
     if(validated.error){warning.textContent=steps[validated.error];return;}
+    if(exactPreview&&(validated.allocations.length!==1||validated.allocations[0].sales_invoice_id!==start.invoice||validated.unallocated!==0)){warning.textContent='للمراجعة من الفاتورة، حط كامل الدفعة على نفس الفاتورة.';return;}
     const needsRead=validated.allocations.length>0||receipt&&snapshot.mode!=='none';
     if(needsRead){
       if(status!=='ready'||!navigator.onLine){warning.textContent='التخصيص يحتاج تحقق من الفواتير المفتوحة بالإنترنت.';return;}
@@ -128,7 +130,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     const sheet=h('dialog',{class:receipt?'mp-review mp-receipt-review':'mp-review',dir:'rtl','aria-labelledby':'mp-sp-review-title'});reviewSheet=sheet;
     const reviewWarning=h('p',{class:'mp-register-error',role:'alert'});
     const confirm=h('button',{type:'button',id:'mp-sp-confirm',class:'btn mp-primary',onclick:async()=>{
-      if(saving||!matches(snapshot)||!canPost()){reviewWarning.textContent='ما قدرنا نثبت صلاحية الحفظ أو تغيّرت المسودة.';return;}
+      if(exactPreview||saving||!matches(snapshot)||!canPost()){reviewWarning.textContent='ما قدرنا نثبت صلاحية الحفظ أو تغيّرت المسودة.';return;}
       saving=true;review.disabled=true;confirm.disabled=true;
       try{
         if(receipt&&needsRead){
@@ -146,7 +148,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     const title=h('h2',{id:'mp-sp-review-title'},receipt?'مراجعة القبض':'راجع دفعة المورّد');
     const reviewRows=()=>[row(noun,parties.find(p=>p.id===draft.party_id)?.name),row('الصندوق',cashAccounts.find(c=>c.id===draft.cash_account_id)?.name),row('تاريخ الحركة',h('bdi',{dir:'ltr'},draft.date))];
     if(receipt){
-      sheet.append(h('div',{class:'mp-receipt-review-head'},title,outline('إغلاق',()=>sheet.close(),{autofocus:true})),h('p',{class:'mp-receipt-review-story'},'المبلغ ',money(validated.amount),'. ',validated.allocations.length?validated.allocations.map((a,i)=>[i?'، ':'منه ',money(a.amount),' للفاتورة ',h('bdi',{dir:'ltr'},eligible(a[invoiceKey])?.doc_no)]):null,validated.allocations.length?'، و':'',money(validated.unallocated),' غير موزّع. المراجعة ما بتسجّل أي حركة.'),h('dl',{class:'mp-receipt-review-context'},reviewRows()),reviewWarning,h('div',{class:'mp-review-actions'},confirm));
+      sheet.append(h('div',{class:'mp-receipt-review-head'},title,outline('إغلاق',()=>sheet.close(),{autofocus:true})),h('p',{class:'mp-receipt-review-story'},'المبلغ ',money(validated.amount),'. ',validated.allocations.length?validated.allocations.map((a,i)=>[i?'، ':'منه ',money(a.amount),' للفاتورة ',h('bdi',{dir:'ltr'},eligible(a[invoiceKey])?.doc_no)]):null,validated.allocations.length?'، و':'',money(validated.unallocated),' غير موزّع. المراجعة ما بتسجّل أي حركة.'),h('dl',{class:'mp-receipt-review-context'},reviewRows()),reviewWarning,h('div',{class:'mp-review-actions'},exactPreview?h('p',{role:'status'},'هذي معاينة فقط. الحفظ من الفاتورة غير مفعّل حتى يتحقّق الخادم من النسخة عند التسجيل.'):confirm));
     }else{
       sheet.append(title,h('dl',{},reviewRows(),row('الدفعة',money(validated.amount)),validated.allocations.map(a=>row(eligible(a[invoiceKey])?.doc_no,money(a.amount))),row('بلا فاتورة',money(validated.unallocated))),reviewWarning,h('div',{class:'mp-review-actions'},outline('ارجع للتعديل',()=>sheet.close(),{autofocus:true}),confirm));
     }
@@ -157,13 +159,13 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
   const mode=h('button',{class:'mp-theme','aria-label':'تبديل الوضع الداكن',type:'button',onclick:()=>{applyTheme();mode.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),mode);
   const more=pilotMore('ar',ctx), nav=pilotNav('more','ar',()=>more.showModal());nav.querySelector('button').setAttribute('aria-current','page');nav.querySelector('a[href="#/sales/list"]').href='#/purchases/list';
-  const review=h('button',{id:'mp-sp-review',type:'button',class:'btn mp-primary',onclick:openReview},icon('check'),'مراجعة الحركة');
-  const title=h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:backHref},icon('left'),'رجوع ',h('span',{},' · '+backLabel)),h('h1',{},titleText),h('p',{class:'muted'},'الدفعة منفصلة. فيك تحسب جزء منها على فاتورة محددة.'));
+  const review=h('button',{id:'mp-sp-review',type:'button',class:'btn mp-primary',onclick:openReview},icon('check'),exactPreview?'معاينة الدفعة':'مراجعة الحركة');
+  const title=h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:backHref},icon('left'),'رجوع ',h('span',{},' · '+backLabel)),h('h1',{},titleText),h('p',{class:'muted'},exactPreview?'المبلغ يتراجع على نفس الفاتورة فقط. الحفظ من هالمسار مش مفعّل.':'الدفعة منفصلة. فيك تحسب جزء منها على فاتورة محددة.'));
   const section=(title,...content)=>h('section',{},h('div',{class:'mp-section-name'},h('h2',{},title)),content);
   const shell=h('div',{class:'mk-purchase mk-supplier-pay'+(receipt?' mk-customer-receipt':''),dir:'rtl'},brand,h('div',{class:'mp-body'},title,
     section('تفاصيل الدفعة',h('div',{class:'mp-fields'},field(receipt?'العميل':'المورد',party,party.id),field('الصندوق',cash,cash.id),field('تاريخ الحركة',date,date.id),field('المبلغ',amount,amount.id))),
     section('كم من الدفعة لهالفاتورة؟',list,h('dl',{class:'mp-metrics'},h('div',{},h('dt',{},'على الفاتورة'),onInv),h('div',{},h('dt',{},'بلا فاتورة'),without))),
-    h('p',{class:'mp-info'},icon('info'),'أي جزء ما ربطته بفاتورة ما بينقص من باقيها. إذا ما قدرنا نجيب الفواتير، ما بنقول إنها فاضية.'),selExtra,receipt?h('details',{class:'mp-extra-options mp-receipt-options'},h('summary',{},'خيارات التوزيع'),field('طريقة توزيع المبلغ',modeChoice,modeChoice.id),classicHref?h('a',{href:classicHref},'نموذج القبض القديم'):null):null,result),h('div',{class:'mp-dock'},h('div',{class:'mp-dock-action'},review,totalLabel,warning),nav),more);
+    h('p',{class:'mp-info'},icon('info'),'أي جزء ما ربطته بفاتورة ما بينقص من باقيها. إذا ما قدرنا نجيب الفواتير، ما بنقول إنها فاضية.'),exactPreview?null:selExtra,receipt&&!exactPreview?h('details',{class:'mp-extra-options mp-receipt-options'},h('summary',{},'خيارات التوزيع'),field('طريقة توزيع المبلغ',modeChoice,modeChoice.id),classicHref?h('a',{href:classicHref},'نموذج القبض القديم'):null):null,result),h('div',{class:'mp-dock'},h('div',{class:'mp-dock-action'},review,totalLabel,warning),nav),more);
   const changed=()=>saving||!!amount.value.trim()||date.value!==dateDefault||[...values.values()].some(v=>micros(v)>0);
   shell.supplierPaymentDraft={changed,currentHash,ask:()=>window.confirm('إذا طلعت هلق، بتنحذف مسوّدة '+eventName+'. تكمل؟'),dispose(){lifecycle.abort();reviewSheet?.close();if(more.open)more.close();}};
   window.addEventListener('beforeunload',e=>{if(changed()){e.preventDefault();e.returnValue='';}},{signal});

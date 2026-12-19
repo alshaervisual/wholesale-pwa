@@ -14,6 +14,7 @@ import { mountInventoryReport } from './mikyal-inventory-reports.js';
 import { mountProductProfile } from './mikyal-product-profile.js';
 import { mountMikyalStock } from './mikyal-stock.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
+import {saleId,saleDetail,saleMetadata,verifiedSaleReceipt,saleReceiptOpen} from './mikyal-sale-register-data.js';
 import { purchaseDetailView, verifiedPurchaseDetail } from './mikyal-purchase-detail.js';
 import { createPurchaseRegister } from './mikyal-purchase-register.js';
 import { mikyalMark, pilotNav, pilotMore } from './mikyal-pilot-ui.js';
@@ -763,6 +764,30 @@ async function finance(ctx) {
   }
   if(financeView==='customer-receipt'||(financeView==='receive'&&financeOrigin==='statement')){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(b=>b.id===biz),parties=cat.parties.filter(row=>['customer','both'].includes(row.party_type));
+    if(financeOrigin==='sale'){
+      const id=financeFrom,party=financeParty,route=location.hash,back=saleId(id)?'#/sales/detail/'+id:'#/sales/list';
+      const denied=message=>h('div',{},top('قبض لهذه الفاتورة'),h('p',{role:'alert'},message),h('a',{href:back},'رجوع للفاتورة'));
+      const active=()=>{const perms=SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:[];return !!actor&&getSession()?.user?.id===actor&&B()===biz&&location.hash===route&&SY.state.business===biz&&!!SY.state.device&&['sales.create','finance.manage','sync.use'].every(p=>can(perms,p));};
+      if(!business||!active()||!saleId(party)||!saleId(id)||financeTo||!parties.some(row=>row.id===party&&row.business_id===biz&&row.is_active!==false))return denied('ما قدرنا نثبت الفاتورة والعميل وصلاحية القبض.');
+      const verifyExact=async (owner,options)=>{
+        if(!active()||owner!==party||!navigator.onLine)throw Error('SALE_RECEIPT_SCOPE');
+        const inv=saleDetail(await rpc('get_invoice',{p_business:biz,p_kind:'sale',p_id:id},options),id);
+        const meta=(await saleMetadata(dbSelect,biz,[inv],options)).get(id);
+        const exact=verifiedSaleReceipt(inv,meta,party,business.currency);
+        if(!exact||!active())throw Error('SALE_RECEIPT_SCOPE');
+        const available=await rpc('open_invoices',{p_business:biz,p_party:party,p_ledger:'customer'},options);
+        const selected=saleReceiptOpen(available,exact);
+        if(!selected||!active())throw Error('SALE_RECEIPT_SCOPE');
+        return [selected];
+      };
+      try{
+        const options={signal:AbortSignal.timeout(12000)};
+        const [,boxes]=await Promise.all([verifyExact(party,options),dbSelect('cash_accounts',new URLSearchParams({select:'id,business_id,is_active,currency_code',business_id:`eq.${biz}`,is_active:'eq.true',currency_code:`eq.${business.currency}`}).toString(),options)]);
+        if(!Array.isArray(boxes)||!active())return denied('ما قدرنا نثبت الصناديق بنفس عملة الفاتورة.');
+        const verifiedBoxIds=new Set(boxes.filter(x=>saleId(x?.id)&&x.business_id===biz&&x.is_active===true&&x.currency_code===business.currency).map(x=>x.id));
+        return mountSupplierPayment({ledger:'customer',ctx,business,active,canPost:active,parties:parties.filter(row=>row.id===party),cashAccounts:cat.cash.filter(box=>box.business_id===biz&&verifiedBoxIds.has(box.id)&&box.is_active!==false),read:rpc,readOp:()=>null,start:{party,invoice:id,previewOnly:true,verifyExact},backHref:back,backLabel:'فاتورة البيع',applyTheme:()=>document.getElementById('themebtn')?.click()});
+      }catch{return denied('ما قدرنا نثبت إن الفاتورة الحالية مفتوحة لهالعميل وبنفس عملة القبض. ما تسجّل شي.');}
+    }
     const exact=financeOrigin==='statement'&&validPartyAccountId(financeParty),back=exact?statementPath(financeParty,false,statementRange(financeFrom,financeTo)):'#/finance';
     const canUse=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'sales.create');
     if(!business||!canUse()||(financeOrigin==='statement'&&(!exact||!parties.some(row=>row.id===financeParty))))return h('div',{},top('قبض من عميل'),h('p',{role:'alert'},'ما قدرنا نثبت صلاحية القبض لهالعميل.'),h('a',{href:back},exact?'رجوع لكشف الحساب':'رجوع للحسابات'));

@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parent.parent
 spec=importlib.util.spec_from_file_location('sales_fixture',ROOT/'tests/mikyal-sale-browser.py'); fx=importlib.util.module_from_spec(spec); spec.loader.exec_module(fx)
-UUID='10000000-0000-4000-8000-000000000042'; UUID2='10000000-0000-4000-8000-000000000043'; BIZ=fx.BIZ
+UUID='10000000-0000-4000-8000-000000000042'; UUID2='10000000-0000-4000-8000-000000000043'; BIZ=fx.BIZ='10000000-0000-4000-8000-000000000091'
 DATE='2026-12-19'
 REPORT={'net_sales':18420,'gross_profit':6980,'net_profit':5340,'operating_expenses':680,'stock_value_now':31240,'cash_total':9850,'receivables':5600,'payables':3150,'purchases':7160}
 REG=[{'id':UUID,'doc_no':'S-01042','date':DATE,'party':'متجر الساحة','total':360,'outstanding':260},{'id':UUID2,'doc_no':'S-01041','date':'2026-12-18','party':'متجر النخيل','total':480,'outstanding':0}]
@@ -46,6 +46,8 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
             if state['signature_response'].get('state')=='signed' and state['role'] not in {'owner','cashier'}:route.fulfill(status=403,json={'code':'42501','message':'Signed sale copy denied'});return
             result=state['signature_response']
         elif name=='report_summary':result={'from':raw['p_from'],'to':raw['p_to'],**REPORT}
+        elif name in ('purchase_invoices','report_debts'):result=[]
+        elif name=='report_counts_damage':result={'counts':[],'damage':[]}
         elif name in {'list_documents','get_invoice'}:
             assert raw['p_business']==BIZ and raw['p_kind']=='sale',raw
             if state['deny_read']:route.fulfill(status=403,json={'message':'Permission denied','code':'42501'});return
@@ -59,10 +61,15 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
                     result['subtotal']=result['total']=sum(i['total'] for i in result['items']);result['outstanding']=result['total']-result['paid']
         elif name=='sales_invoices':
             q=parse_qs(urlsplit(route.request.url).query)
-            assert q['select']==['id,business_id,status,superseded_by,currency_code'] and q['business_id']==[f'eq.{BIZ}'],q
+            assert q['business_id']==[f'eq.{BIZ}'],q
             assert route.request.method=='GET'
             if state['deny_metadata']:route.fulfill(status=403,json={'message':'Permission denied','code':'42501'});return
-            result=[{'id':q['id'][0][3:],'business_id':BIZ,'status':state['sale_status'],'superseded_by':state['replaced'],'currency_code':'ILS'}]
+            if 'id' not in q:route.fulfill(json=[]);return
+            rid=q['id'][0];ids=rid[4:-1].split(',') if rid.startswith('in.(') else [rid[3:]]
+            result=[]
+            for docid in ids:
+                row=next((d for d in REG if d['id']==docid),REG[0])
+                result.append({'id':docid,'business_id':BIZ,'status':state['sale_status'],'superseded_by':state['replaced'],'currency_code':'ILS','document_date':row['date'],'doc_no':row['doc_no'],'customer_id':None})
         elif name=='sync_apply':
             assert raw.get('p_business')==BIZ and raw.get('p_device')=='fixture-device'
             result=[]
@@ -81,13 +88,13 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
 def gallery(browser,origin,out,axe_path):
     for width,height,mode,tag in [(390,920,'light','mobile-light'),(390,920,'dark','mobile-dark'),(1440,1024,'dark','desktop-dark'),(320,680,'light','narrow-light')]:
         c,p,calls,sent,saved,failures,state=setup(browser,origin,width,height,mode,worker_block=False)
-        p.goto(origin+'/index.html');expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','ok');expect(p.locator('.mk-hero')).to_contain_text('5,340.00');expect(p.locator('.mk-current')).to_contain_text('9,850.00')
+        p.goto(origin+'/index.html');expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','ok');expect(p.locator('.mk-hero')).to_contain_text('5,340.00');expect(p.locator('.mk-board-balances')).to_contain_text('9,850.00')
         p.evaluate('document.fonts.ready');p.screenshot(path=out/f'home-{tag}.png',animations='disabled')
         visible=lambda path:p.locator(path+':visible').first
         visible('a[href="#/sales/list"]').click();expect(p.locator('.mk-reg-row').first).to_be_visible();p.screenshot(path=out/f'list-{tag}.png',animations='disabled')
         p.locator('.mk-reg-search input').fill('S-01042');expect(p.locator('.mk-reg-row')).to_have_count(1)
         before=sum(k=='list_documents' for k,_ in calls)
-        expect(p.locator('.mk-reg-row').first).to_contain_text('متجر الساحة');p.locator('.mk-reg-row').first.click();expect(p.get_by_role('heading',name='فاتورة بيع S-01042')).to_be_visible();expect(p.locator('.mk-reg-totals')).to_contain_text('260.00')
+        expect(p.locator('.mk-reg-row').first).to_contain_text('متجر الساحة');p.locator('.mk-reg-row').first.click();expect(p.get_by_role('heading',name='تفاصيل فاتورة بيع')).to_be_visible();expect(p.locator('.mk-reg-totals')).to_contain_text('260.00')
         if width>=1000:expect(p.locator('.mk-reg-list-aside [aria-current]')).to_be_visible()
         assert sum(k=='get_invoice' for k,_ in calls)==1
         p.screenshot(path=out/f'detail-{tag}.png',full_page=width>=1000,animations='disabled')
@@ -96,14 +103,14 @@ def gallery(browser,origin,out,axe_path):
         p.locator('.mk-reg-back').click();expect(p.locator('.mk-reg-search input')).to_have_value('S-01042');expect(p.locator('.mk-reg-row')).to_have_count(1)
         p.get_by_role('button',name='الفترة',exact=True).click();expect(p.get_by_role('dialog')).to_be_visible();p.screenshot(path=out/f'period-{tag}.png',animations='disabled');p.keyboard.press('Escape');expect(p.get_by_role('button',name='الفترة',exact=True)).to_be_focused()
         state['deny_read']=True;p.reload();expect(p.locator('main .mk-reg-note')).to_contain_text('ما عندك صلاحية');assert not p.locator('.mk-reg-row').count();state['deny_read']=False
-        p.locator('.mk-reg-actions .mk-reg-primary').click();expect(p.locator('#ms-search')).to_be_visible()
+        p.locator('.mk-reg-board-tabs a').click();p.locator('.ms-fast summary').click();expect(p.locator('#ms-search')).to_be_visible()
         for code in ['MK-101','MK-102']:
             p.locator('#ms-search').fill(code);p.locator('#ms-search').press('Enter')
         p.get_by_role('textbox',name='الكمية: أرز بسمتي · 1',exact=True).fill('2')
         p.get_by_role('textbox',name='الخصم: أرز بسمتي · 1',exact=True).fill('1')
         p.get_by_role('textbox',name='الكمية: زيت زيتون بكر · 2',exact=True).fill('3')
-        p.locator('button[aria-controls="ms-adjustment"]').click();p.locator('#ms-adjustment input').fill('140');p.locator('#ms-account-0').select_option('cash');expect(p.locator('.ms-totals')).to_contain_text('140.00');p.screenshot(path=out/f'new-{tag}.png',animations='disabled')
-        p.locator('.mk-reg-back').click();expect(p.get_by_role('dialog')).to_contain_text('تغييرات ما انحفظت');p.screenshot(path=out/f'unsaved-{tag}.png',animations='disabled');p.get_by_role('button',name='كمّل التعديل').click();expect(p.locator('.ms-line')).to_have_count(2)
+        p.locator('.ms-pay-options summary').click();p.locator('button[aria-controls="ms-adjustment"]').click();p.locator('#ms-adjustment input').fill('140');p.locator('#ms-account-0').select_option('cash');expect(p.locator('.ms-totals')).to_contain_text('140.00');p.screenshot(path=out/f'new-{tag}.png',animations='disabled')
+        p.locator('.ms-board-tabs a').click();expect(p.get_by_role('dialog')).to_contain_text('تغييرات ما انحفظت');p.screenshot(path=out/f'unsaved-{tag}.png',animations='disabled');p.get_by_role('button',name='كمّل التعديل').click();expect(p.locator('.ms-line')).to_have_count(2)
         p.locator('#ms-save').click();expect(p.get_by_role('button',name='إلغاء',exact=True)).to_be_focused();p.keyboard.press('Escape');expect(p.locator('#ms-save')).to_be_focused();assert not sent
         p.evaluate('navigator.serviceWorker.ready');p.wait_for_function('navigator.serviceWorker.controller !== null');c.set_offline(True)
         p.locator('#ms-save').click();sheet=p.get_by_role('dialog');expect(sheet).to_be_visible()
@@ -111,7 +118,7 @@ def gallery(browser,origin,out,axe_path):
         for item,name,fields in [(items.nth(0),'أرز بسمتي',['كيس','2','24.50 ILS','46.67 ILS']),(items.nth(1),'زيت زيتون بكر',['زجاجة','3','32.00 ILS','93.33 ILS'])]:
             expect(item.locator('strong')).to_have_text(name);expect(item.locator('dd')).to_have_text(fields);expect(item.locator('dt')).to_have_text(['الوحدة','الكمية','سعر الوحدة','إجمالي البند'])
         assert sheet.evaluate('(el) => getComputedStyle(el).direction === "rtl"'),tag
-        expect(sheet.locator('.ms-review-total .ms-amount')).to_have_text('140.00 ILS')
+        expect(sheet.locator('.ms-review-balance .ms-amount').first).to_have_text('140.00 ILS')
         assert sheet.evaluate('(el) => el.scrollWidth <= el.clientWidth'),tag
         if axe_path:
             p.add_script_tag(path=axe_path);v=p.evaluate("async()=>(await axe.run('dialog[open]',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(x=>[x.id,x.nodes.map(n=>n.target)])");assert not v,(tag,'review',v)
