@@ -80,7 +80,11 @@ def suite(browser,origin,output):
         assert not unexpected and not err,(unexpected,err)
         return c,p,calls,sent,err,unexpected,harness
 
-    def add(p,q):p.locator('#ms-search').fill(q);p.locator('#ms-search').press('Enter')
+    def fast(p):
+        if p.locator('.ms-fast').get_attribute('open') is None:p.locator('.ms-fast summary').click()
+    def partial(p):
+        if p.locator('.ms-pay-options').get_attribute('open') is None:p.locator('.ms-pay-options summary').click()
+    def add(p,q):fast(p);p.locator('#ms-search').fill(q);p.locator('#ms-search').press('Enter')
     def pay(p,account='cash'):p.locator('#ms-account-0').select_option(account)
     def errors(p):return p.locator('.ms-error').first
     def mark(p,lang):
@@ -127,11 +131,11 @@ def suite(browser,origin,output):
 
     (output/'sales-baseline.json').write_text(json.dumps({'measure':'Warm synchronous DOM times in ms; synthetic catalog of four sellable products; excludes startup, real device, network, layout paint and SQL. No live API.', 'layout':baselines},indent=2)+'\n')
     c,p,calls,sent,err,unexpected,_=fixture(lang='en')
-    p.locator('#ms-search').fill('FOREIGN');expect(p.locator('.ms-no-matches')).to_be_visible();expect(p.get_by_text('FOREIGN SENSITIVE')).to_have_count(0)
+    fast(p);p.locator('#ms-search').fill('FOREIGN');expect(p.locator('.ms-no-matches')).to_be_visible();expect(p.get_by_text('FOREIGN SENSITIVE')).to_have_count(0)
     add(p,'000123450001');expect(p.locator('.ms-line select')).to_have_value('rice-case')
     add(p,'000123450001');expect(p.locator('.ms-line input').first).to_have_value('2');expect(p.locator('.ms-line')).to_have_count(1)
     p.locator('#ms-save').click();expect(errors(p)).to_contain_text('Choose a valid account');assert not sent
-    pay(p);p.locator('.ms-modes [data-mode=debt]').click();p.locator('#ms-save').click();expect(errors(p)).to_contain_text('walk-in invoice');assert not sent
+    pay(p);partial(p);p.locator('.ms-modes [data-mode=debt]').click();p.locator('#ms-save').click();expect(errors(p)).to_contain_text('walk-in invoice');assert not sent
     p.locator('.ms-detail-fields select').first.select_option('customer')
     p.locator('.ms-modes [data-mode=partial]').click();pay(p);p.locator('.ms-pay-row input').fill('300');p.locator('#ms-save').click();expect(errors(p)).to_contain_text('can’t exceed');assert not sent
     p.locator('.ms-pay-row input').fill('20');expect(p.locator('.ms-totals dd').nth(1)).to_have_text('20.00 ILS');expect(p.locator('.ms-totals dd').last).to_have_text('270.00 ILS')
@@ -140,8 +144,8 @@ def suite(browser,origin,output):
     p.get_by_role('button',name='Choose stock batches').click();expect(p.get_by_role('dialog')).to_be_visible()
     p.locator('dialog input').first.fill('1');p.locator('dialog input').last.fill('Test reason');p.get_by_role('button',name='Apply selection').click()
     expect(p.locator('.ms-line').get_by_text('Manual batches selected')).to_be_visible()
-    p.get_by_role('button',name='العربية').click();expect(p.locator('.mk-sale')).to_have_attribute('dir','rtl');expect(p.locator('.ms-line')).to_have_count(1)
-    p.get_by_role('button',name='English').click();expect(p.locator('.mk-sale')).to_have_attribute('dir','ltr')
+    p.locator('.mk-pill-nav button').click();p.get_by_role('button',name='العربية').click();expect(p.locator('.mk-sale')).to_have_attribute('dir','rtl');expect(p.locator('.ms-line')).to_have_count(1)
+    p.locator('.mk-pill-nav button').click();p.get_by_role('button',name='English').click();expect(p.locator('.mk-sale')).to_have_attribute('dir','ltr')
     p.locator('#ms-save').click();expect(p.get_by_role('dialog')).to_be_visible();p.locator('#ms-confirm').click();expect(p.locator('.ms-result')).to_have_attribute('data-state','posted');assert len(sent)==1
     payload=sent[0]['payload'];assert payload['items']==[dict(product_id='rice',unit_id='rice-base',qty=1,price=24.5,discount=0,batches=[dict(batch_id='demo-batch',qty_base=1)],override_reason='Test reason')]
     assert payload['customer_id']=='customer' and payload['payments']==[] and 'invoice_no' not in payload
