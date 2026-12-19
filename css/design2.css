@@ -144,3 +144,10 @@ tbody tr:hover{background:var(--brand-teal-soft)}
 .p360 .row{margin-top:12px;gap:8px}
 a.p360-link{color:var(--teal-700,#0F766E);font-weight:600;text-decoration:none}
 a.p360-link:hover{text-decoration:underline}
+
+/* الجرد متعدد الوحدات: خانة لكل وحدة في السطر */
+.cnt-parts{display:flex;flex-wrap:wrap;gap:8px}
+.cnt-part{display:flex;flex-direction:column;gap:2px;min-width:76px;flex:1 1 76px}
+.cnt-part>span:first-child{font-size:12px;color:var(--c-text-2,#51605b)}
+.cnt-part input{width:100%;min-width:0}
+.cnt-part .c-bc{font-size:12px}

@@ -32,7 +32,7 @@ export const ERR = {
   BATCH_QTY_MISMATCH: 'مجموع كميات الدفعات لا يساوي كمية البند', OVERRIDE_REASON_REQUIRED: 'سبب اختيار الدفعة يدوياً مطلوب', OVER_ALLOCATION: 'المبلغ أكبر من المتبقي على الفاتورة',
   ALLOCATION_EXCEEDS_PAYMENT: 'مجموع التوزيع أكبر من الدفعة', RETURN_EXCEEDS_SOLD: 'كمية المرتجع أكبر من المباع', RETURN_EXCEEDS_PURCHASED: 'كمية المرتجع أكبر من المشتراة',
   WALKIN_MUST_BE_PAID: 'البيع بلا زبون يجب أن يُدفع كاملاً', INVALID_UNIT: 'وحدة غير صحيحة للصنف', INVALID_QTY: 'كمية غير صحيحة', INVALID_PRICE: 'سعر غير صحيح',
-  EMPTY_DOCUMENT: 'المستند فارغ', REASON_REQUIRED: 'السبب مطلوب', EDIT_CONFLICT: 'تم تعديل هذا السجل من جهاز آخر', OPENING_NOT_ALLOWED: 'الجرد الافتتاحي غير مسموح: للصنف حركات سابقة',
+  EMPTY_DOCUMENT: 'المستند فارغ', MOVED_AFTER_COUNT: 'تحركت أصناف بعد تاريخ الجرد (بيع/شراء)؛ أكّد الاعتماد صراحةً أو أعد العدّ', DRAFT_NOT_EDITABLE: 'المسودة لم تعد قابلة للتعديل (معتمدة أو ملغاة)', DRAFT_NOT_FOUND: 'مسودة الجرد غير موجودة', INVALID_PARTS: 'أدخل كمية بوحدة واحدة على الأقل', INVALID_SCOPE: 'نطاق الجرد غير صالح', REASON_REQUIRED: 'السبب مطلوب', EDIT_CONFLICT: 'تم تعديل هذا السجل من جهاز آخر', OPENING_NOT_ALLOWED: 'الجرد الافتتاحي غير مسموح: للصنف حركات سابقة',
   COST_REQUIRED: 'تكلفة الوحدة مطلوبة', FRACTION_NOT_ALLOWED: 'هذا الصنف لا يقبل كسوراً', ALREADY_REVERSED: 'تم عكسه مسبقاً', DEVICE_NOT_REGISTERED: 'الجهاز غير مسجل', NEGATIVE_LINE: 'إجمالي البند سالب',
   INSUFFICIENT_CASH: 'رصيد الصندوق/الحساب غير كافٍ: لا يُسمح بالرصيد السالب. أضف رصيداً أو حوّل من حساب آخر ثم أعد المحاولة', REVERSE_NOT_SUPPORTED_LANDED: 'لا يمكن عكس مصروف أُضيف لتكلفة البضاعة', INVALID_CASH_ACCOUNT: 'الصندوق/الحساب غير صحيح', INVALID_CUSTOMER: 'الزبون غير صحيح', INVALID_SUPPLIER: 'المورد غير صحيح'
 };
