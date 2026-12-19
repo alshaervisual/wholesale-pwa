@@ -4,6 +4,7 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
+import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
 import { purchaseDetailView, verifiedPurchaseDetail } from './mikyal-purchase-detail.js';
 import { createPurchaseRegister } from './mikyal-purchase-register.js';
@@ -829,14 +830,31 @@ function openingForm() {
 // ---------------- التقارير ----------------
 const REPORTS = [['summary', 'الملخص وصافي الربح'], ['compare', 'مقارنة فترتين'], ['profit', 'ربح الأصناف'], ['stock', 'قيمة المخزون'], ['debts', 'الديون'], ['statement', 'كشف حساب'], ['cash', 'حركة الصناديق'], ['expenses', 'المصاريف'], ['counts', 'الجرد والتالف'], ['people', 'العمال والملاك'], ['item', 'حركة صنف'], ['integrity', 'فحص السلامة']];
 async function reports(ctx) {
-  return tabs(REPORTS, 'summary', async k => reportTab(k));
+  const [, ,view,partyId,origin]=location.hash.split('/');
+  const biz=B(),actor=getSession()?.user?.id,canReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view');
+  const backHref=accountsPath(origin==='suppliers');
+  if(view==='accounts'||view==='statement'){
+    if(!canReport())return h('div',{},top('الحسابات'),h('p',{role:'alert'},'عرض الحسابات يحتاج صلاحية التقارير.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية'));
+    if(view==='accounts'){
+      const company=ctx.businesses.find(x=>x.id===biz);if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top('الحسابات'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.'));
+      return mountPartyAccounts({ctx,biz,company,supplier:partyId==='suppliers',active:canReport,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click()});
+    }
+    const reference=h('a',{href:backHref,class:'btn sec'},'رجوع للحسابات');
+    let row;const shownAt=location.hash;
+    if(validPartyAccountId(partyId)&&navigator.onLine){
+      try{const rows=await dbSelect('parties',new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+partyId,business_id:'eq.'+biz,limit:'2'}).toString(),{signal:AbortSignal.timeout(10000)});if(Array.isArray(rows)&&rows.length===1&&rows[0].id===partyId&&rows[0].business_id===biz&&typeof rows[0].name==='string'&&rows[0].name.trim()&&['customer','supplier','both'].includes(rows[0].party_type))row=rows[0];}catch{}
+    }
+    if(!row||!canReport()||location.hash!==shownAt)return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من الجهة لكشف الحساب. تأكد من الاتصال وارجع للحسابات.'),reference);
+    return h('div',{},top('كشف حساب '+row.name,reference),reportTab('statement',row));
+  }
+  return h('div',{},top('التقارير',canReport()?h('a',{href:accountsPath(false),class:'btn sec'},iconEl('wallet'),'حسابات إلنا وعلينا'):null),tabs(REPORTS,'summary',async k=>reportTab(k)));
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
-function reportTab(k) {
+function reportTab(k, initialParty) {
   const from = h('input', { type: 'date', id: 'r-from', value: monthStart() }), to = h('input', { type: 'date', id: 'r-to', value: today() }); const out = h('div', { id: 'report-out' }); let rows = [];
   const extra = h('div'); let party, prod, f2, t2;
-  if (k === 'statement') { party = sel(partyOpts(['customer', 'supplier', 'both']), '', { id: 'r-party' }); extra.append(field('الطرف', party)); }
+  if (k === 'statement') { const opts=partyOpts(['customer', 'supplier', 'both']);if(initialParty&&!opts.some(([id])=>id===initialParty.id))opts.push([initialParty.id,initialParty.name]);party=sel(opts,initialParty?.id||'',{id:'r-party'});extra.append(field('الطرف',party)); }
   if (k === 'item') { prod = sel(cat.products.map(p => [p.id, p.name]), '', { id: 'r-prod' }); extra.append(field('الصنف', prod)); }
   if (k === 'compare') { f2 = h('input', { type: 'date', id: 'r-from2' }); t2 = h('input', { type: 'date', id: 'r-to2' }); extra.append(h('div', { class: 'row' }, field('من (الثانية)', f2), field('إلى (الثانية)', t2))); }
   const SUM = [['net_sales', 'صافي المبيعات'], ['cogs', 'تكلفة البضاعة المباعة (FIFO + تسويات المواصلات)'], ['gross_profit', 'مجمل الربح'], ['damage_and_count_loss', 'تالف وفروق جرد'], ['operating_expenses', 'مصاريف تشغيلية'], ['salaries', 'رواتب'], ['transfer_fees', 'عمولات تحويل'], ['supplier_discounts', 'خصومات موردين'], ['supplier_return_difference', 'فروق مرتجعات الموردين'], ['net_profit', 'صافي الربح'], ['purchases', 'المشتريات'], ['unitemized_pending_amount', 'مبيعات غير مفصلة معلّقة'], ['unitemized_cost_from_count', 'تكلفتها من الجرد'], ['unitemized_estimated_profit', 'ربحها التقديري (غير داخل في صافي الربح)'], ['stock_value_now', 'قيمة المخزون الآن'], ['receivables', 'ديون الزبائن'], ['payables', 'ديون الموردين'], ['cash_total', 'إجمالي الصناديق']];
@@ -859,7 +877,7 @@ function reportTab(k) {
     out.replaceChildren(el);
   });
   const ex = h('div', { class: 'row noprint' }, h('button', { class: 'btn sm sec', id: 'exp-xlsx', onclick: () => rows.length ? download(`تقرير-${k}.xlsx`, toXlsx(rows, k)) : toast('شغّل التقرير أولاً', 'error') }, 'Excel'), h('button', { class: 'btn sm sec', id: 'exp-csv', onclick: () => rows.length ? download(`تقرير-${k}.csv`, toCsv(rows)) : toast('شغّل التقرير أولاً', 'error') }, 'CSV'), h('button', { class: 'btn sm sec', id: 'exp-pdf', onclick: printPage }, 'PDF / طباعة'));
-  if (k === 'summary' || k === 'compare') setTimeout(run, 0);
+  if (k === 'summary' || k === 'compare'||initialParty) setTimeout(()=>{if(out.isConnected)run();},0);
   const hasRange = !['stock', 'debts', 'integrity'].includes(k);
   const chips = hasRange ? h('div', { class: 'chips noprint', style: 'margin-bottom:12px;flex-wrap:wrap' }, PRESETS.map(([t, fn]) => h('button', { type: 'button', class: 'chip', onclick: () => { [from.value, to.value] = fn(); if (['summary', 'compare'].includes(k)) run(); } }, t))) : null;
   return h('div', { class: 'card' }, chips, h('div', { class: 'row' }, !hasRange ? null : [field('من', from), field('إلى', to)], extra, h('button', { class: 'btn fix', id: 'run-report', onclick: run }, 'عرض'), ), ex, out);

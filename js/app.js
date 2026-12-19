@@ -128,6 +128,7 @@ async function updateBar() {
 async function route() {
   const epoch = ++navigation;
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
+  const directory=document.querySelector('.mk-party-accounts');if(directory?.accountDirectory){directory.accountDirectory.dispose();directory.accountDirectory=null;}
   const payPage=document.querySelector('.mk-supplier-pay'),supplierPayment=payPage?.supplierPaymentDraft;
   if(supplierPayment){
     const target=location.hash;

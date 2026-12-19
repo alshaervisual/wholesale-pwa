@@ -8,8 +8,8 @@ from playwright.sync_api import sync_playwright,expect
 sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikyal-sale-browser.py'));old=importlib.util.module_from_spec(sp);sp.loader.exec_module(old)
 BIZ=old.BIZ
 
-def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False):
-    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
+def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False):
+    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     if supplier_pay:perms+=['finance.manage','documents.edit']
     def route(r):
@@ -23,6 +23,16 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
         elif k=='sync_pull':
             reply=old.pull('ar',perms);reply['parties'][1].update(name='توريد الوادي',phone='05X XXX XXXX');reply['product_units'][0]['default_purchase_price']=16;reply['product_units'][-1]['default_purchase_price']=96;reply['product_units'][1]['default_purchase_price']=28
             for table,rows in harness['catalog'].items():reply.setdefault(table,[]).extend(rows.values())
+        elif k=='report_debts' and accounts:
+            assert d=={'p_business':BIZ},d
+            if harness['debts_error']:r.fulfill(status=500,json={'message':'fixture debts failed'});return
+            reply=[] if harness['debts_empty'] else [{'party_id':'750bab42-0986-40b6-b720-921127f33715','name':'متجر الساحة','type':'customer','balance':1180},{'party_id':'261bf78e-f88a-4dae-ab47-1a0c9557ef64','name':'متجر النخيل','type':'customer','balance':450},{'party_id':'c4959ea7-cc03-4919-9484-99028f08ac3b','name':'توريدات الوادي','type':'supplier','balance':-1056},{'party_id':'c1209ffb-c90a-4360-9f4a-7fe8645516d5','name':'توريدات الشمال','type':'supplier','balance':-620},{'party_id':'ffcf62c3-9b9c-470a-97ec-65bb387e2e49','name':'مؤسسة مشتركة','type':'both','balance':30}]
+        elif k=='parties' and accounts:
+            q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['select']==['id,business_id,name,party_type'],q
+            pid=q['id'][0].removeprefix('eq.');reply=[{'id':pid,'business_id':BIZ,'name':'توريدات الوادي','party_type':'supplier'}] if pid=='c4959ea7-cc03-4919-9484-99028f08ac3b' else []
+        elif k=='report_party_statement' and accounts:
+            assert d['p_business']==BIZ and d['p_party']=='c4959ea7-cc03-4919-9484-99028f08ac3b',d
+            reply={'party_id':d['p_party'],'opening_balance':-860,'closing_balance':-1056,'note':'رصيد الجهة','rows':[{'date':'2026-12-19','memo':'فاتورة شراء P-00322','debit':0,'credit':276,'balance':-1136},{'date':'2026-12-19','memo':'دفع PAY-0105','debit':80,'credit':0,'balance':-1056}]}
         elif k=='report_debts':reply=[] if harness['zero'] else [{'party_id':'supplier','name':'توريد الوادي','type':'supplier','balance':-45}]
         elif k=='sync_apply':
             sent.extend(d['p_ops']);reply=[]
