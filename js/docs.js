@@ -7,7 +7,7 @@ import { numInput, hint, lastPrice, rememberPrice } from './fields.js';
 import * as SY from './sync.js';
 import { rpc } from './api.js';
 
-export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGetter, onEditProduct, onNewProduct, onLink, onAdded, costOf, unitDetails, restyled = false }) {
+export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGetter, onEditProduct, onNewProduct, onLink, onAdded, costOf, unitDetails, restyled = false, board = false, formatLine = money }) {
   const lines = []; let manual = null; const tbody = h('tbody'); const totalEl = h('b', { id: 'doc-total', class: 'num' }, '0'); const onchange = [];
   const gross = () => lines.reduce((a, l) => a + (l.product_id ? num(l.qty) * num(l.price) - num(l.discount) : 0), 0);
   const total = () => (manual != null && manual >= 0 && manual < gross() ? manual : gross());   // سعر يدوي للفاتورة (أقل من المجموع) = خصم موزَّع على البنود
@@ -30,7 +30,18 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
     });
     return h('details', { class: 'unit-details', open: !!l.ueOpen, ontoggle: ev => { l.ueOpen = ev.target.open; } }, h('summary', {}, 'تفاصيل الوحدات (أسعار وباركود)'), ...rows,restyled?h('label',{class:'mp-default-opt'},h('input',{type:'checkbox',checked:!!l.setBuyDefaults,onchange:e=>{l.setBuyDefaults=e.target.checked;}}),'احفظ أسعار الشراء المحسوبة كافتراضي في الكتالوج'):null);
   };
+  const cardLines=h('div',{class:'mp-board-lines'});
+  function boardLine(l,i){
+    const drop=h('button',{type:'button',class:'mp-remove','aria-label':'حذف البند',onclick:()=>{lines.splice(i,1);redraw();}},iconEl('x'));
+    const x=h('article',{class:'mp-board-line',dataset:{line:i}});
+    if(!l.product_id){x.append(h('div',{class:'mp-board-line-head'},productPicker((p,u)=>{const un=u||baseUnit(p.id);if(un)fill(l,p,un);},{compact:true,use:kind,restyled,id:'line-q-'+i,onNew:onNewProduct?q=>onNewProduct(q,np=>{const u=baseUnit(np.id);if(u)return fill(l,np,u);}):null,onLink:onLink?q=>onLink(q,(np,u)=>{const un=u||baseUnit(np.id);if(un)return fill(l,np,un);}):null}),drop));return x;}
+    const unit=sel([...(cat.unitsOf[l.product_id]||[])].sort((a,b)=>b.conversion_to_base-a.conversion_to_base).map(u=>[u.id,u.unit_name]),l.unit_id,{class:'f-unit',onchange:e=>{l.unit_id=e.target.value;l.batches=null;redraw();}});
+    const value=(key,kind,label)=>numInput({kind,value:kind==='money'&&l[key]!==''?Number(num(l[key])).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6,useGrouping:false}):l[key],attrs:{class:key==='discount'?'f-disc':'f-'+key,'aria-label':label}});
+    const extra=h('div',{class:'mp-board-extra',hidden:!l.extra},field('الباركود',h('input',{class:'f-barcode',dir:'ltr',value:l.barcode||cat.barcodes.find(b=>b.product_unit_id===l.unit_id)?.barcode||'',oninput:e=>{l.barcode=e.target.value;}})),h('div',{class:'u-hint l-conv'},convText(l)),priceHint(l),unitDetails?detailsEl(l):null,h('div',{class:'row'},onEditProduct?h('button',{type:'button',class:'btn sec','aria-label':'تعديل الصنف',onclick:()=>onEditProduct(cat.byId[l.product_id])},'تعديل الصنف'):null,drop));
+    x.append(h('div',{class:'mp-board-line-head'},h('button',{type:'button',class:'mp-line-options','aria-expanded':String(!!l.extra),'aria-label':'خيارات البند: '+cat.byId[l.product_id]?.name,onclick:e=>{l.extra=!l.extra;extra.hidden=!l.extra;e.currentTarget.setAttribute('aria-expanded',String(l.extra));}},cat.byId[l.product_id]?.name),h('bdi',{dir:'ltr',class:'l-total'},formatLine(num(l.qty)*num(l.price)-num(l.discount)))),h('div',{class:'mp-board-line-grid'},field('الوحدة',unit),field('الكمية',value('qty','qty','الكمية')),field('السعر',value('price','money','السعر'))),h('div',{class:'mp-board-discount'},field('خصم السطر',value('discount','money','الخصم'))),extra);return x;
+  }
   const redraw = () => {
+    if(board){cardLines.replaceChildren(...lines.map(boardLine));upd();return;}
     tbody.replaceChildren(...lines.map((l, i) => {
       if (!l.product_id) return h('tr', { dataset: { line: i }, class: 'blank' }, h('td', { colspan: 10, class: 'blank-cell', dataset: { label: 'الصنف' } }, productPicker((p, u) => { const un = u || baseUnit(p.id); if (!un) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error'); fill(l, p, un); }, { use: kind === 'sale' ? 'sale' : kind === 'purchase' ? 'purchase' : undefined, id: 'line-q-' + i, compact: true, restyled, placeholder: 'اسم الصنف — ابحث أو امسح الباركود', onLink: onLink ? q => onLink(q, (np, u) => { const un = u || baseUnit(np.id); if (un) fill(l, np, un); }) : null, onNew: onNewProduct ? q => onNewProduct(q, (np) => { const un = baseUnit(np.id); if (un) return fill(l, np, un); }) : null }), h('button', { type: 'button', class: 'btn sm bad line-del', title: 'حذف البند', 'aria-label': 'حذف البند', onclick: () => { lines.splice(i, 1); redraw(); upd(); } }, iconEl('x'))));
       const units = cat.unitsOf[l.product_id] || []; const u = cat.unitById[l.unit_id]; const bq = num(l.qty) * (u?.conversion_to_base || 1);
@@ -50,7 +61,7 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
     }));
     upd();
   };
-  const upd = () => { totalEl.textContent = money(total()); tbody.querySelectorAll('tr').forEach((tr, i) => { const l = lines[i]; const lt = tr.querySelector('.l-total'); if (l && lt) lt.textContent = money(num(l.qty) * num(l.price) - num(l.discount)); const le = tr.querySelector('.l-est'); if (l && le) le.textContent = estText(l); if (l && unitDetails && l.product_id) tr.querySelectorAll('.ud-buyv').forEach(b => { const u = cat.unitById[b.dataset.unit]; if (u) b.textContent = unitBuy(l, u); }); }); onchange.forEach(f => f()); };
+  const upd = () => { totalEl.textContent = money(total()); (board?cardLines.querySelectorAll('.mp-board-line'):tbody.querySelectorAll('tr')).forEach((tr, i) => { const l = lines[i]; const lt = tr.querySelector('.l-total'); if (l && lt) lt.textContent = (board?formatLine:money)(num(l.qty) * num(l.price) - num(l.discount)); const le = tr.querySelector('.l-est'); if (l && le) le.textContent = estText(l); if (l && unitDetails && l.product_id) tr.querySelectorAll('.ud-buyv').forEach(b => { const u = cat.unitById[b.dataset.unit]; if (u) b.textContent = unitBuy(l, u); }); }); onchange.forEach(f => f()); };
   const add = (p, unit) => {
     const u = unit || baseUnit(p.id); if (!u) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error');
     if (unit) { const pr = kind === 'sale' ? u.default_sale_price : kind === 'purchase' ? u.default_purchase_price : null; toast(`${p.name} — ${u.unit_name}${u.is_base ? '' : ' (×' + fmt(u.conversion_to_base, 3) + ')'}${pr != null && pr !== '' ? ' — ' + (kind === 'sale' ? 'سعر البيع ' : 'سعر الشراء ') + money(pr) : ''}${kind === 'sale' ? ' — المتوفر ' + fmt(stockOf(p.id, whGetter?.()), 3) : ''}`, 'info'); }   // معلومات الصنف عند مسح الباركود
@@ -74,14 +85,14 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
         l.batches = chosen; l.reason = reason.value.trim(); m.close(); redraw();
       } }, 'اعتماد'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
   }
-  tbody.addEventListener('input', e => { const tr = e.target.closest('tr'); const l = tr && lines[Number(tr.dataset.line)]; if (!l) return; const c = e.target.classList;
+  (board?cardLines:tbody).addEventListener('input', e => { const tr = e.target.closest(board?'.mp-board-line':'tr'); const l = tr && lines[Number(tr.dataset.line)]; if (!l) return; const c = e.target.classList;
     if (c.contains('f-qty')) { l.qty = e.target.value; l.batches = null; const cv = tr.querySelector('.l-conv'); if (cv) cv.textContent = convText(l); }
     else if (c.contains('f-price')) l.price = e.target.value; else if (c.contains('f-disc')) l.discount = e.target.value; else return; upd(); });
   const addMore = h('button', { type: 'button', class: 'btn sec add-more', id: 'add-line', onclick: () => { if (!lines.some(l => !l.product_id)) lines.push({ product_id: null, qty: 1, price: '', discount: 0 }); redraw(); const k = lines.findIndex(l => !l.product_id); setTimeout(() => { const i = document.getElementById('line-q-' + k); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus(); } }, 30); } }, iconEl('plus'), restyled?'إضافة بند فارغ':'إضافة صنف');
-  const el = h('div', {}, h('div', { class: 'tw stack lines' + (restyled ? ' mp-editable-lines' : '') }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'الكمية', 'السعر', 'خصم', 'باركود', 'الإجمالي', costOf ? 'تقديري' : null, ''].filter(x => x !== null).map(t => h('th', {}, t)))), tbody)), addMore);
+  const el = board?h('div',{},cardLines):h('div', {}, h('div', { class: 'tw stack lines' + (restyled ? ' mp-editable-lines' : '') }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'الوحدة', 'الكمية', 'السعر', 'خصم', 'باركود', 'الإجمالي', costOf ? 'تقديري' : null, ''].filter(x => x !== null).map(t => h('th', {}, t)))), tbody)), addMore);
   const estCost = () => { let c = 0, unknown = 0; for (const l of lines) { if (!l.product_id) continue; const x = estCostOf(l); if (x == null) unknown++; else c += x; } return { cost: c, unknown }; };
   const unitEdits = () => { const out = []; for (const l of lines) { if (!l.product_id || !l.ue) continue; for (const [uid, e] of Object.entries(l.ue)) { const u = cat.unitById[uid]; if (!u) continue; const cur = cat.barcodes.find(b => b.product_unit_id === uid)?.barcode || ''; const saleChanged = String(e.sale ?? '') !== '' && num(e.sale) !== Number(u.default_sale_price ?? NaN); const bc = String(e.barcode || '').trim(); const lu = cat.unitById[l.unit_id]; const bv = kind === 'purchase' && lu && num(l.price) > 0 ? Math.round(num(l.price) / lu.conversion_to_base * u.conversion_to_base * 1e6) / 1e6 : null; const buyChanged = (!restyled || l.setBuyDefaults) && bv != null && bv !== Number(u.default_purchase_price ?? NaN); if (saleChanged || buyChanged || (bc && bc !== cur)) out.push({ unit: u, sale: saleChanged ? num(e.sale) : null, buy: buyChanged ? bv : null, barcode: bc && bc !== cur ? bc : null, product_id: l.product_id }); } } return out; };
-  return { el, add, lines, total, redraw, estCost, unitEdits, picker: () => productPicker(add, { restyled, use: kind === 'sale' ? 'sale' : kind === 'purchase' ? 'purchase' : undefined, onNew: onNewProduct ? q => onNewProduct(q, add) : null, onLink: onLink ? q => onLink(q, (p, u) => add(p, u)) : null }), totalEl, onchange: f => onchange.push(f),
+  return { el, addMore, add, lines, total, redraw, estCost, unitEdits, picker: () => productPicker(add, { restyled, use: kind === 'sale' ? 'sale' : kind === 'purchase' ? 'purchase' : undefined, onNew: onNewProduct ? q => onNewProduct(q, add) : null, onLink: onLink ? q => onLink(q, (p, u) => add(p, u)) : null }), totalEl, onchange: f => onchange.push(f),
     remember: () => lines.forEach(l => rememberPrice(kind, l.product_id, l.unit_id, num(l.price), partyGetter?.() || '')),
     setManual: v => { manual = v == null || v === '' ? null : num(v); upd(); }, gross, discountInfo: () => { const g = gross(); return manual != null && manual >= 0 && manual < g ? g - manual : 0; },
     payload: () => { const ls = lines.filter(l => l.product_id && num(l.qty) > 0); const g = ls.reduce((a, l) => a + num(l.qty) * num(l.price) - num(l.discount), 0); let d = manual != null && manual >= 0 && manual < g ? Math.round((g - manual) * 100) / 100 : 0, left = d;
@@ -89,28 +100,38 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
         return { product_id: l.product_id, unit_id: l.unit_id, qty: num(l.qty), price: num(l.price), discount: Math.round((num(l.discount) + sh) * 100) / 100, ...(l.batches?.length ? { batches: l.batches, override_reason: l.reason } : {}), ...(l.barcode ? { barcode: l.barcode.trim() } : {}) }; }); } };
 }
 
-export function paymentRows(totalGetter) {
+export function paymentRows(totalGetter, {board=false}={}) {
   // تحكم ثلاثي: مدفوعة كاملاً | دفع جزئي | دين. الافتراضي «دين» (لا دفعات) كالسلوك السابق.
   const rows = []; let mode = 'debt'; const box = h('div', { id: 'pay-rows' }); const tools = h('div', { class: 'row pay-tools' });
   const MODES = [['full', 'مدفوعة كاملاً'], ['partial', 'دفع جزئي'], ['debt', 'دين']];
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'طريقة الدفع', id: 'pay-mode' }, MODES.map(([k, t]) => h('button', { type: 'button', class: 'seg-b', dataset: { mode: k }, onclick: () => setMode(k) }, t)));
   const note = h('p', { class: 'u-hint pay-note' });
+  let draftCash=cat.cash[0]?.id||'';
+  const options=()=>cat.cash.map(c=>[c.id,c.name]);
+  const draftAccount=()=>sel(options(),draftCash,{class:'p-cash',onchange:e=>{draftCash=e.target.value;}});
+  const removePay=i=>h('button',{type:'button',class:'btn sm bad fix','aria-label':'حذف الدفعة',onclick:()=>{rows.splice(i,1);if(board&&!rows.length)mode='debt';draw();fire();}},iconEl('x'));
+  const controls=()=>{
+    seg.querySelectorAll('.seg-b').forEach(b=>{const on=b.dataset.mode===mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+    tools.hidden=mode!=='partial';el.classList.toggle('mode-full',mode==='full');
+    note.textContent=mode==='debt'?'لا دفعات الآن: يُسجَّل كامل المبلغ ديناً على الطرف (يتطلب جهة معروفة).':mode==='full'?'يُدفع كامل الإجمالي من القناة المختارة.':'أضف دفعة أو أكثر؛ الباقي يُسجَّل ديناً.';
+  };
   const draw = () => {
-    box.replaceChildren(...rows.map((r, i) => h('div', { class: 'row pay-row', dataset: { pay: i } }, field('الصندوق / البنك', sel(cat.cash.map(c => [c.id, c.name]), r.cash, { class: 'p-cash', onchange: e => { r.cash = e.target.value; } })),
-      field('المبلغ', numInput({ kind: 'money', value: r.amount, attrs: { class: 'p-amt', 'aria-label': 'المبلغ', disabled: mode === 'full' }, onValue: (_, inp) => { r.amount = inp.value; } })),
-      mode === 'partial' ? h('button', { type: 'button', class: 'btn sm bad fix', 'aria-label': 'حذف الدفعة', onclick: () => { rows.splice(i, 1); draw(); fire(); } }, iconEl('x')) : null)));
-    seg.querySelectorAll('.seg-b').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    tools.hidden = mode !== 'partial';
-    el.classList.toggle('mode-full', mode === 'full');
-    note.textContent = mode === 'debt' ? 'لا دفعات الآن: يُسجَّل كامل المبلغ ديناً على الطرف (يتطلب جهة معروفة).' : mode === 'full' ? 'يُدفع كامل الإجمالي من القناة المختارة.' : 'أضف دفعة أو أكثر؛ الباقي يُسجَّل ديناً.';
+    if(board){box.classList.add('mp-board-payment');box.classList.toggle('mp-split-pay',rows.length>1);}
+    if(board&&mode==='debt'){
+      const remove=removePay(0);remove.hidden=true;
+      const cash=draftAccount(),amt=numInput({kind:'money',value:'',attrs:{class:'p-amt','aria-label':'المدفوع الآن',placeholder:'0.00'},onValue:(v,inp)=>{if(mode==='debt'&&v>0){mode='partial';rows.push({cash:draftCash,amount:inp.value});remove.hidden=false;controls();}else if(mode==='partial'&&rows[0])rows[0].amount=inp.value;}});
+      cash.addEventListener('change',()=>{if(rows[0])rows[0].cash=draftCash;});
+      box.replaceChildren(h('div',{class:'pay-row mp-default-payment'},field('الصندوق',cash),field('المدفوع الآن',amt),remove));
+    }else box.replaceChildren(...rows.map((r,i)=>h('div',{class:'row pay-row',dataset:{pay:i}},field(board?'الصندوق':'الصندوق / البنك',sel(options(),r.cash,{class:'p-cash',onchange:e=>{r.cash=e.target.value;}})),field(board?'المدفوع الآن':'المبلغ',numInput({kind:'money',value:r.amount,attrs:{class:'p-amt','aria-label':board?'المدفوع الآن':'المبلغ',disabled:mode==='full'},onValue:(_,inp)=>{r.amount=inp.value;}})),mode==='partial'?removePay(i):null)));
+    controls();
   };
   const add = amt => { rows.push({ cash: cat.cash[0]?.id, amount: amt ?? '' }); draw(); };
   const fire = () => el.dispatchEvent(new Event('input', { bubbles: true }));
   function setMode(k) { mode = k; if (k === 'debt') rows.length = 0; else if (k === 'full') { const keep = rows[0]?.cash; rows.length = 0; add(Number(totalGetter().toFixed(6))); if (keep) rows[0].cash = keep; } else if (!rows.length) add(''); draw(); fire(); }
   const sync = () => { if (mode === 'full' && rows[0]) { rows[0].amount = Number(totalGetter().toFixed(6)); const a = box.querySelector('.p-amt'); if (a) a.value = String(rows[0].amount); } };
   tools.append(h('button', { type: 'button', class: 'btn sm sec', id: 'add-pay', onclick: () => add() }, iconEl('plus'), 'دفعة'), h('button', { type: 'button', class: 'btn sm sec', id: 'pay-full', onclick: () => setMode('full') }, 'دفع كامل نقداً'));
-  const el = h('div', {}, seg, note, box, tools); draw();
-  return { el, sync, setMode, mode: () => mode, hasIncomplete: () => rows.some(r => !r.cash || !(num(r.amount) > 0)), payload: () => rows.filter(r => num(r.amount) > 0).map(r => ({ cash_account_id: r.cash, amount: num(r.amount) })), total: () => rows.reduce((a, r) => a + num(r.amount), 0), reset: () => { rows.length = 0; mode = 'debt'; draw(); } };
+  const el = board?h('div',{},box,h('details',{class:'mp-pay-options'},h('summary',{},'خيارات الدفع'),seg,note,tools)):h('div', {}, seg, note, box, tools); draw();
+  return { el, optionsEl:board?el.querySelector('.mp-pay-options'):null, sync, setMode, mode: () => mode, hasIncomplete: () => rows.some(r => !r.cash || !(num(r.amount) > 0)), payload: () => rows.filter(r => num(r.amount) > 0).map(r => ({ cash_account_id: r.cash, amount: num(r.amount) })), total: () => rows.reduce((a, r) => a + num(r.amount), 0), reset: () => { rows.length = 0; mode = 'debt'; draw(); } };
 }
 
 // شريط ملخص الفاتورة: الإجمالي | المدفوع | المتبقي (دين) بألوان دلالية

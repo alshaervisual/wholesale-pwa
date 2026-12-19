@@ -14,6 +14,7 @@ export function tabs(list, start, render) {
   box.append(bar, body); draw(); return box;
 }
 export function modal(content, opts = {}) {
+  if(opts.native){const el=h('dialog',{class:opts.className,'aria-labelledby':opts.labelledBy,dir:'rtl'},h('div',{class:'modal'},content));el.addEventListener('close',()=>el.remove(),{once:true});document.body.append(el);el.showModal();return {el,close:()=>el.close()};}
   const close = () => { bg.remove(); document.removeEventListener('keydown', esc); }; const esc = e => { if (e.key === 'Escape') close(); };
   const bg = h('div', { class: 'modal-bg' + (opts.className ? ' ' + opts.className : ''), onclick: e => { if (e.target === bg) close(); } }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': opts.labelledBy }, content));
   document.addEventListener('keydown', esc); document.body.append(bg); return { close, el: bg };
@@ -23,6 +24,10 @@ export function confirmBox(msg) { return new Promise(res => { const m = modal(h(
 const RK = 'recent:prod';
 export const recentIds = (k = RK) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };
 export const bumpRecent = (id, k = RK) => { try { localStorage.setItem(k, JSON.stringify([id, ...recentIds(k).filter(x => x !== id)].slice(0, 30))); } catch { /* التخزين غير متاح */ } };
+export function barcodeSheet(video){
+  const sheet=h('dialog',{class:'mp-picker-sheet',dir:'rtl','aria-label':'مسح باركود'},h('header',{},h('h2',{},'وجّه الكاميرا نحو الباركود'),h('button',{class:'mp-outline',onclick:()=>sheet.close()},'إلغاء')),video);
+  sheet.addEventListener('close',()=>sheet.remove(),{once:true});document.body.append(sheet);sheet.showModal();return sheet;
+}
 export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, onLink, id = 'prodsearch', compact = false, use, restyled = false } = {}) {
   const STATUS_MSG = { paused: 'الصنف موقوف مؤقتاً', discontinued: 'الصنف متوقف نهائياً', no_sale: 'الصنف ممنوع البيع', no_purchase: 'الصنف ممنوع الشراء' };
   const blocked = p => { const st = p?.status || (p?.is_active === false ? 'paused' : 'active'); return st === 'paused' || st === 'discontinued' ? st : use === 'sale' && st === 'no_sale' ? st : use === 'purchase' && st === 'no_purchase' ? st : null; };
@@ -39,7 +44,7 @@ export function productPicker(onPick, { placeholder = 'ابحث بالاسم أ�
   inp.addEventListener('input', show);   // فوري: لا نافذة تُظهر اقتراحات «الأخيرة» القديمة أثناء الكتابة
   inp.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const m = byBarcode(inp.value);
     if (m) return pick(m.product, m.unit); const r = searchProducts(inp.value); if (r.length === 1) pick(r[0]); else if (inp.value.trim()) { if (onNew) onNew(inp.value.trim()); else toast('لا يوجد صنف بهذا الباركود', 'error'); } });
-  const cam = (restyled || cameraSupported()) ? h('button', { type: 'button', class: 'btn sec fix', title: 'مسح بالكاميرا', 'aria-label': 'مسح باركود بالكاميرا', onclick: () => scanWithCamera(code => { const m = byBarcode(code); if (m) pick(m.product, m.unit); else if(restyled&&onNew){inp.value=code;inp.focus();show();}else toast('باركود غير مسجّل: ' + code, 'error'); },restyled?{error:msg=>toast(msg,'error')}:undefined) }, iconEl('scan-barcode'), h('span', { class: restyled?'':'sr-or-sm' }, restyled?'مسح باركود':'مسح')) : null;
+  const cam = (restyled || cameraSupported()) ? h('button', { type: 'button', class: 'btn sec fix', title: 'مسح بالكاميرا', 'aria-label': 'مسح باركود بالكاميرا', onclick: () => scanWithCamera(code => { const m = byBarcode(code); if (m) pick(m.product, m.unit); else if(restyled&&onNew){inp.value=code;inp.focus();show();}else toast('باركود غير مسجّل: ' + code, 'error'); },restyled?{show:barcodeSheet,error:msg=>toast(msg,'error')}:undefined) }, iconEl('scan-barcode'), h('span', { class: restyled?'':'sr-or-sm' }, restyled?'مسح باركود':'مسح')) : null;
   const wrap = h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl(restyled?'search':'scan-barcode')), inp, box);
   // إغلاق قائمة الاقتراحات عند النقر خارجها أو الهروب (لا تبقى فوق الأزرار)
   const away = e => { if (!wrap.isConnected) return document.removeEventListener('click', away); if (!wrap.contains(e.target)) box.hidden = true; };

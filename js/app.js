@@ -128,6 +128,15 @@ async function updateBar() {
 async function route() {
   const epoch = ++navigation;
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
+  const currentPurchase=document.querySelector('.mk-purchase')?.purchaseDraft;
+  if(currentPurchase&&current==='purchases'){
+    if(name==='purchases')return;
+    if(currentPurchase.changed()){
+      const target=location.hash||'#/dashboard';history.replaceState(history.state,'','#/purchases');
+      currentPurchase.ask(()=>{currentPurchase.dispose();const pg=document.querySelector('.mk-purchase');if(pg)pg.purchaseDraft=null;location.hash=target;});return;
+    }
+    currentPurchase.dispose();
+  }
   if (sale?.hasUnsaved() && (name!=='sales'||(sub&&sub!=='new'))) {
     const target=location.hash||'#/dashboard';history.replaceState(history.state,'','#/sales');
     sale.askLeave(()=>{location.hash=target;});return;
