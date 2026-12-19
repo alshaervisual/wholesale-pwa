@@ -9,7 +9,7 @@ sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikya
 BIZ=old.BIZ
 
 def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False):
-    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
+    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'receipt_open_error':False,'receipt_open':260,'receipt_two':False,'reject_payment':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     if supplier_pay:perms+=['finance.manage','documents.edit']
     if accounts and supplier_pay:perms+=['sales.create']
@@ -65,7 +65,8 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
                 if result:
                     reply.append({'op_id':op['op_id'],'status':'processed','result':result});continue
                 if supplier_pay and op['type']=='payment':
-                    result={'id':x['id'],'doc_no':'PAY-0105'};known[op['op_id']]=result;reply.append({'op_id':op['op_id'],'status':'processed','result':result});continue
+                    if harness['reject_payment']:reply.append({'op_id':op['op_id'],'status':'conflict','reason':'OVER_ALLOCATION'});continue
+                    result={'id':x['id'],'doc_no':'REC-0013' if x['ledger']=='customer' else 'PAY-0105'};known[op['op_id']]=result;reply.append({'op_id':op['op_id'],'status':'processed','result':result});continue
                 assert op['type']=='purchase',op
                 was=op['op_id'] in known
                 if harness['reject']:reply.append({'op_id':op['op_id'],'status':'rejected','reason':'INSUFFICIENT_CASH'});continue
@@ -82,6 +83,10 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
         elif k=='open_invoices' and supplier_pay:
             assert d['p_business']==BIZ and d['p_ledger'] in ('supplier','customer')
             reply=[{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-00322','date':'2026-12-19','total':276,'outstanding':196},{'id':'c3206d3e-0a18-45fe-a517-a29dd8e85108','doc_no':'P-00321','date':'2026-12-18','total':50,'outstanding':50}] if d['p_party'] in ('supplier','c4959ea7-cc03-4919-9484-99028f08ac3b') else []
+            if d['p_ledger']=='customer':
+                assert d['p_party']=='750bab42-0986-40b6-b720-921127f33715',d
+                if harness['receipt_open_error']:r.fulfill(status=502,json={'message':'fixture read unavailable'});return
+                reply=([{'id':'60e785a0-d8c8-4331-a77a-94ecd7b96a1e','doc_no':'S-01041','date':'2026-12-18','total':110,'outstanding':45}] if harness['receipt_two'] else [])+([{'id':'fe92b7c6-43e2-4871-ae37-82e1c1334253','doc_no':'S-01042','date':'2026-12-19','total':360,'outstanding':harness['receipt_open']}] if harness['receipt_open'] else [])
         elif k=='get_invoice':
             assert d['p_kind']=='purchase' and d['p_business']==BIZ
             two=d['p_id']=='c3206d3e-0a18-45fe-a517-a29dd8e85108'
