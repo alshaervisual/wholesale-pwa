@@ -70,3 +70,5 @@ Stock value is a current authorized snapshot, never a period KPI. The warehouse 
 ### Correction source gaps to review before adoption
 
 The existing replacement RPC transfers posted payment allocations, but does not migrate independent supplier-discount or landed-cost links. The new purchase correction stops when those are present, or when the cost scope cannot prove they are absent. For sale edits without the separate permission on raw line records, do not infer old stock impact from today’s unit conversion. History shows verified stored before/after amounts and exact record links; the editor’s name is not exposed. No database change is included.
+
+The correction leave sheet keeps edits in the form until the person explicitly leaves without saving. The guard is separate from the send review. A draft is not stored or sent by opening either sheet.
