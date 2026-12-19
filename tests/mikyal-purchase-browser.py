@@ -9,9 +9,10 @@ sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikya
 BIZ=old.BIZ
 
 def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False):
-    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
+    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     if supplier_pay:perms+=['finance.manage','documents.edit']
+    if accounts and supplier_pay:perms+=['sales.create']
     def route(r):
         u=urlparse(r.request.url)
         if not r.request.url.startswith(origin+'/'):
@@ -22,6 +23,8 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
         if k=='my_businesses':reply=[{'id':BIZ,'name':'ساحة الاختبار','currency':'ILS'}]
         elif k=='sync_pull':
             reply=old.pull('ar',perms);reply['parties'][1].update(name='توريد الوادي',phone='05X XXX XXXX');reply['product_units'][0]['default_purchase_price']=16;reply['product_units'][-1]['default_purchase_price']=96;reply['product_units'][1]['default_purchase_price']=28
+            if accounts:
+                reply['parties'] += [{'id':'c4959ea7-cc03-4919-9484-99028f08ac3b','name':'توريدات الوادي','party_type':'supplier','business_id':BIZ},{'id':'750bab42-0986-40b6-b720-921127f33715','name':'متجر الساحة','party_type':'customer','business_id':BIZ}];reply['cash_accounts'][0]['name']='الصندوق الرئيسي'
             for table,rows in harness['catalog'].items():reply.setdefault(table,[]).extend(rows.values())
         elif k=='report_debts' and accounts:
             assert d=={'p_business':BIZ},d
@@ -29,10 +32,26 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
             reply=[] if harness['debts_empty'] else [{'party_id':'750bab42-0986-40b6-b720-921127f33715','name':'متجر الساحة','type':'customer','balance':1180},{'party_id':'261bf78e-f88a-4dae-ab47-1a0c9557ef64','name':'متجر النخيل','type':'customer','balance':450},{'party_id':'c4959ea7-cc03-4919-9484-99028f08ac3b','name':'توريدات الوادي','type':'supplier','balance':-1056},{'party_id':'c1209ffb-c90a-4360-9f4a-7fe8645516d5','name':'توريدات الشمال','type':'supplier','balance':-620},{'party_id':'ffcf62c3-9b9c-470a-97ec-65bb387e2e49','name':'مؤسسة مشتركة','type':'both','balance':30}]
         elif k=='parties' and accounts:
             q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['select']==['id,business_id,name,party_type'],q
-            pid=q['id'][0].removeprefix('eq.');reply=[{'id':pid,'business_id':BIZ,'name':'توريدات الوادي','party_type':'supplier'}] if pid=='c4959ea7-cc03-4919-9484-99028f08ac3b' else []
+            pid=q['id'][0].removeprefix('eq.');parties={'c4959ea7-cc03-4919-9484-99028f08ac3b':('توريدات الوادي','supplier'),'750bab42-0986-40b6-b720-921127f33715':('متجر الساحة','customer')};reply=[{'id':pid,'business_id':BIZ,'name':parties[pid][0],'party_type':parties[pid][1]}] if pid in parties else []
+        elif k=='report_cash_movement' and accounts:reply=[{'cash_account_id':'cash','closing':500,'account':'الصندوق الرئيسي','opening':500,'in':0,'out':0}]
         elif k=='report_party_statement' and accounts:
-            assert d['p_business']==BIZ and d['p_party']=='c4959ea7-cc03-4919-9484-99028f08ac3b',d
-            reply={'party_id':d['p_party'],'opening_balance':-860,'closing_balance':-1056,'note':'رصيد الجهة','rows':[{'date':'2026-12-19','memo':'فاتورة شراء P-00322','debit':0,'credit':276,'balance':-1136},{'date':'2026-12-19','memo':'دفع PAY-0105','debit':80,'credit':0,'balance':-1056}]}
+            assert d['p_business']==BIZ and d['p_party'] in ('c4959ea7-cc03-4919-9484-99028f08ac3b','750bab42-0986-40b6-b720-921127f33715'),d
+            if harness['statement_error']:r.fulfill(status=500,json={'message':'fixture ledger failed'});return
+            supplier=d['p_party']=='c4959ea7-cc03-4919-9484-99028f08ac3b';a=-860 if supplier else 920;b=-1056 if supplier else 1180
+            sale_id='fe92b7c6-43e2-4871-ae37-82e1c1334253';purchase_id='953ffcbe-99a2-4d14-ab1c-311bb8844042';pay_id='171af117-6372-4790-a2c7-5108521e2692' if supplier else '3748caac-411d-4524-9db2-12ed468851fe'
+            rows=[{'date':'2026-12-19','memo':'فاتورة شراء P-00322' if supplier else 'فاتورة بيع S-01042','source':'purchase_invoices' if supplier else 'sales_invoices','source_id':purchase_id if supplier else sale_id,'debit':0 if supplier else 360,'credit':276 if supplier else 0,'balance':-1136 if supplier else 1280},{'date':'2026-12-19','memo':'دفع PAY-0105' if supplier else 'قبض REC-0012','source':'payments','source_id':pay_id,'debit':80 if supplier else 0,'credit':0 if supplier else 100,'balance':b}]
+            ranged=[] if harness['statement_empty'] or not d['p_from']<='2026-12-19'<=d['p_to'] else rows
+            reply={'party_id':d['p_party'],'opening_balance':a,'closing_balance':b if ranged else a,'note':'رصيد الجهة','rows':ranged}
+        elif k in ('payments','purchase_invoices','sales_invoices') and accounts and parse_qs(u.query).get('id',[''])[0].startswith('in.(') and any(x in parse_qs(u.query) for x in ('supplier_id','customer_id','party_id')):
+            q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['limit']==['1'],q
+            if harness['statement_metadata_error']:r.fulfill(status=500,json={'message':'fixture linked metadata failed'});return
+            pid=q['id'][0][4:-1];part='c4959ea7-cc03-4919-9484-99028f08ac3b' if k=='purchase_invoices' else '750bab42-0986-40b6-b720-921127f33715';
+            if k=='payments':
+                incoming=pid=='3748caac-411d-4524-9db2-12ed468851fe';party='750bab42-0986-40b6-b720-921127f33715' if incoming else 'c4959ea7-cc03-4919-9484-99028f08ac3b';assert q['party_id']==['eq.'+party] and 'payments_cash_account_id_business_id_fkey' in q['select'][0],q
+                reply=[{'id':pid,'business_id':BIZ,'party_id':party,'doc_no':'REC-0012' if incoming else 'PAY-0105','direction':'in' if incoming else 'out','cash_accounts':{'name':'الصندوق الرئيسي'}}]
+            else:
+                col='supplier_id' if k=='purchase_invoices' else 'customer_id';assert q[col]==['eq.'+part],q
+                reply=[{'id':pid,'business_id':BIZ,col:part,'doc_no':'P-00322' if k=='purchase_invoices' else 'S-01042','status':'posted'}]
         elif k=='report_debts':reply=[] if harness['zero'] else [{'party_id':'supplier','name':'توريد الوادي','type':'supplier','balance':-45}]
         elif k=='sync_apply':
             sent.extend(d['p_ops']);reply=[]
@@ -61,8 +80,8 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
                 for x in reply:
                     if x['doc_no']=='P-00321':x.update(doc_no='P-00322~1',party='توريدات الوادي')
         elif k=='open_invoices' and supplier_pay:
-            assert d['p_business']==BIZ and d['p_ledger']=='supplier'
-            reply=[{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-00322','date':'2026-12-19','total':276,'outstanding':196},{'id':'c3206d3e-0a18-45fe-a517-a29dd8e85108','doc_no':'P-00321','date':'2026-12-18','total':50,'outstanding':50}] if d['p_party']=='supplier' else []
+            assert d['p_business']==BIZ and d['p_ledger'] in ('supplier','customer')
+            reply=[{'id':'953ffcbe-99a2-4d14-ab1c-311bb8844042','doc_no':'P-00322','date':'2026-12-19','total':276,'outstanding':196},{'id':'c3206d3e-0a18-45fe-a517-a29dd8e85108','doc_no':'P-00321','date':'2026-12-18','total':50,'outstanding':50}] if d['p_party'] in ('supplier','c4959ea7-cc03-4919-9484-99028f08ac3b') else []
         elif k=='get_invoice':
             assert d['p_kind']=='purchase' and d['p_business']==BIZ
             two=d['p_id']=='c3206d3e-0a18-45fe-a517-a29dd8e85108'

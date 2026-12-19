@@ -4,6 +4,7 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
+import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
 import { purchaseDetailView, verifiedPurchaseDetail } from './mikyal-purchase-detail.js';
@@ -729,19 +730,26 @@ function damageTab() {
 
 // ---------------- المال ----------------
 async function finance(ctx) {
-  if(location.hash.startsWith('#/finance/supplier-pay')){
+  const [, ,financeView,financeParty,financeOrigin,financeFrom,financeTo]=location.hash.split('/');
+  if(financeView==='supplier-pay'){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(b=>b.id===biz),parts=location.hash.split('/');
     const canUse=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create');
     if(!business||!canUse())return h('div',{},top('دفعة لمورد'),h('p',{role:'alert'},'دفعة المورّد تحتاج صلاحية المشتريات والحسابات.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية'));
     const valid=id=>/^[A-Za-z0-9-]{1,64}$/.test(id||'')?id:'';
     const start={party:valid(parts[3]),invoice:valid(parts[4])};
-    return mountSupplierPayment({ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties:cat.parties.filter(p=>['supplier','both'].includes(p.party_type)),cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start,backHref:start.invoice?'#/purchases/list':'#/finance/pay',backLabel:start.invoice?'سجل المشتريات':'الحسابات',applyTheme:()=>document.getElementById('themebtn')?.click()});
+    const fromStatement=parts[5]==='statement'&&validPartyAccountId(start.party)?statementPath(start.party,true,statementRange(parts[6],parts[7])):null;
+    return mountSupplierPayment({ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties:cat.parties.filter(p=>['supplier','both'].includes(p.party_type)),cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start,backHref:fromStatement||(start.invoice?'#/purchases/list':'#/finance/pay'),backLabel:fromStatement?'كشف الحساب':start.invoice?'سجل المشتريات':'الحسابات',applyTheme:()=>document.getElementById('themebtn')?.click()});
+  }
+  if(financeView==='receive'&&financeOrigin==='statement'&&validPartyAccountId(financeParty)){
+    const back=statementPath(financeParty,false,statementRange(financeFrom,financeTo));
+    if(!can(ctx.perms,'finance.manage')||!can(ctx.perms,'sales.create')||!cat.parties.some(row=>row.id===financeParty&&['customer','both'].includes(row.party_type)))return h('div',{},top('قبض من عميل'),h('p',{role:'alert'},'ما قدرنا نثبت صلاحية القبض لهالعميل.'),h('a',{href:back},'رجوع لكشف الحساب'));
+    return h('div',{},top('قبض من عميل',h('a',{href:back,class:'btn sec'},'رجوع لكشف الحساب')),await paymentForm('customer',financeParty));
   }
   return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية'], ...(can(ctx.perms, 'documents.reverse') ? [['reverse', 'عكس مستند']] : []), ...(can(ctx.perms, 'finance.manage') ? [['settle', 'تسوية غير المفصلة']] : [])], location.hash==='#/finance/pay'?'pay':'receive', async t => ({
     receive: () => paymentForm('customer'), pay: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create')?h('a',{class:'btn',href:'#/finance/supplier-pay'},iconEl('wallet'),'دفعة بتوزيع يدوي'):null,await paymentForm('supplier')), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized }[t])());
 }
-async function paymentForm(ledger) {
-  const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), '', { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'pay-amount' } }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
+async function paymentForm(ledger,initialParty='') {
+  const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), initialParty, { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'pay-amount' } }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
   const auto = h('input', { type: 'checkbox', id: 'pay-auto', checked: true });
   party.addEventListener('change', async () => { box.replaceChildren(); open = []; save.disabled = true; if (!party.value) { save.disabled = false; return; } try { open = await rpc('open_invoices', { p_business: B(), p_party: party.value, p_ledger: ledger });
     box.replaceChildren(h('h4', {}, 'الفواتير المفتوحة'), dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['المتبقي', r => money(r.outstanding), 'num']], open, { empty: 'لا توجد فواتير مفتوحة — سيُسجَّل المبلغ رصيداً غير موزع' })); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, 'الفواتير المفتوحة تحتاج اتصالاً — يمكنك تسجيل الدفعة غير موزعة')); } finally { save.disabled = false; } });
@@ -755,6 +763,7 @@ async function paymentForm(ledger) {
     const op = await submitDoc('payment', { date: date.value, party_id: party.value, cash_account_id: cash.value, amount: a, direction: ledger === 'customer' ? 'in' : 'out', ledger, allocations }, ledger === 'customer' ? 'قبض' : 'دفع', left > 0.000001 ? `تم الحفظ (غير موزع: ${money(left)} رصيد للطرف)` : 'تم الحفظ', save);
     if (op.status === 'processed') { amt.value = ''; party.dispatchEvent(new Event('change')); }
   } }, 'حفظ');
+  if(initialParty&&party.value===initialParty)party.dispatchEvent(new Event('change'));
   return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الطرف', party), h('div', {}, field('الصندوق', cash), cg), h('div', {}, field('المبلغ', amt), prev), field('التاريخ', date)), h('label', {}, auto, ' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)'), box, h('div', { style: 'margin-top:10px' }, save));
 }
 function expenseForm() {
@@ -830,29 +839,34 @@ function openingForm() {
 // ---------------- التقارير ----------------
 const REPORTS = [['summary', 'الملخص وصافي الربح'], ['compare', 'مقارنة فترتين'], ['profit', 'ربح الأصناف'], ['stock', 'قيمة المخزون'], ['debts', 'الديون'], ['statement', 'كشف حساب'], ['cash', 'حركة الصناديق'], ['expenses', 'المصاريف'], ['counts', 'الجرد والتالف'], ['people', 'العمال والملاك'], ['item', 'حركة صنف'], ['integrity', 'فحص السلامة']];
 async function reports(ctx) {
-  const [, ,view,partyId,origin]=location.hash.split('/');
+  const [, ,view,partyId,origin,from,to]=location.hash.split('/');
   const biz=B(),actor=getSession()?.user?.id,canReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view');
-  const backHref=accountsPath(origin==='suppliers');
-  if(view==='accounts'||view==='statement'){
+  if(['accounts','statement','statement-classic'].includes(view)){
     if(!canReport())return h('div',{},top('الحسابات'),h('p',{role:'alert'},'عرض الحسابات يحتاج صلاحية التقارير.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية'));
     if(view==='accounts'){
       const company=ctx.businesses.find(x=>x.id===biz);if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top('الحسابات'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.'));
       return mountPartyAccounts({ctx,biz,company,supplier:partyId==='suppliers',active:canReport,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click()});
     }
-    const reference=h('a',{href:backHref,class:'btn sec'},'رجوع للحسابات');
+    const period=statementRange(from,to);
+    if(view==='statement'){
+      const company=ctx.businesses.find(x=>x.id===biz);
+      if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.'));
+      return mountPartyStatement({ctx,biz,company,id:partyId,supplier:origin==='suppliers',initialRange:period,active:canReport,canOpen:source=>source==='sales_invoices'||can(ctx.perms,'purchases.create'),canPay:(supplier,id)=>can(ctx.perms,'finance.manage')&&can(ctx.perms,supplier?'purchases.create':'sales.create')&&can(ctx.perms,'sync.use')&&cat.parties.some(row=>row.id===id&&(row.party_type==='both'||row.party_type===(supplier?'supplier':'customer'))),read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
+    }
+    const reference=h('a',{href:statementPath(partyId,origin==='suppliers',period),class:'btn sec'},'رجوع لكشف الحساب');
     let row;const shownAt=location.hash;
     if(validPartyAccountId(partyId)&&navigator.onLine){
       try{const rows=await dbSelect('parties',new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+partyId,business_id:'eq.'+biz,limit:'2'}).toString(),{signal:AbortSignal.timeout(10000)});if(Array.isArray(rows)&&rows.length===1&&rows[0].id===partyId&&rows[0].business_id===biz&&typeof rows[0].name==='string'&&rows[0].name.trim()&&['customer','supplier','both'].includes(rows[0].party_type))row=rows[0];}catch{}
     }
     if(!row||!canReport()||location.hash!==shownAt)return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من الجهة لكشف الحساب. تأكد من الاتصال وارجع للحسابات.'),reference);
-    return h('div',{},top('كشف حساب '+row.name,reference),reportTab('statement',row));
+    return h('div',{},top('كشف حساب '+row.name,reference),reportTab('statement',row,period));
   }
   return h('div',{},top('التقارير',canReport()?h('a',{href:accountsPath(false),class:'btn sec'},iconEl('wallet'),'حسابات إلنا وعلينا'):null),tabs(REPORTS,'summary',async k=>reportTab(k)));
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
-function reportTab(k, initialParty) {
-  const from = h('input', { type: 'date', id: 'r-from', value: monthStart() }), to = h('input', { type: 'date', id: 'r-to', value: today() }); const out = h('div', { id: 'report-out' }); let rows = [];
+function reportTab(k, initialParty, initialPeriod) {
+  const from = h('input', { type: 'date', id: 'r-from', value: initialPeriod?.from||monthStart() }), to = h('input', { type: 'date', id: 'r-to', value: initialPeriod?.to||today() }); const out = h('div', { id: 'report-out' }); let rows = [];
   const extra = h('div'); let party, prod, f2, t2;
   if (k === 'statement') { const opts=partyOpts(['customer', 'supplier', 'both']);if(initialParty&&!opts.some(([id])=>id===initialParty.id))opts.push([initialParty.id,initialParty.name]);party=sel(opts,initialParty?.id||'',{id:'r-party'});extra.append(field('الطرف',party)); }
   if (k === 'item') { prod = sel(cat.products.map(p => [p.id, p.name]), '', { id: 'r-prod' }); extra.append(field('الصنف', prod)); }
