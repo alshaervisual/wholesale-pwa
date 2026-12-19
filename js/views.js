@@ -5,6 +5,7 @@ import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
+import { purchaseDetailView, verifiedPurchaseDetail } from './mikyal-purchase-detail.js';
 import { createPurchaseRegister } from './mikyal-purchase-register.js';
 import { mikyalMark, pilotNav, pilotMore } from './mikyal-pilot-ui.js';
 import { scanWithCamera, cameraSupported } from './scanner.js';
@@ -106,38 +107,41 @@ async function applyUnitEdits(edits) {
 function guardOnline(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { toast(e.offline ? 'هذه الشاشة تحتاج اتصالاً بالإنترنت' : errText(e), 'error'); } }; }
 
 const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
-  let inv;try{inv=await rpc('get_invoice',{p_business:scope?.biz||B(),p_kind:kind,p_id:id},{signal:scope?.signal});}catch(e){if(scope?.signal.aborted||scope&&!scope.active())return;throw e;}
+  let inv=scope?.invoice;try{if(!inv)inv=await rpc('get_invoice',{p_business:scope?.biz||B(),p_kind:kind,p_id:id},{signal:scope?.signal});}catch(e){if(scope?.signal.aborted||scope&&!scope.active())return;throw e;}
   const { ctx: appCtx } = await import('./app.js');
   if(scope&&(scope.signal.aborted||!scope.active()))return;
   if(scope&&(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items)))throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');
-  const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
-  const m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
-    kind==='purchase'&&typeof inv.supplier_invoice_no==='string'&&inv.supplier_invoice_no.trim()?h('dl',{class:'mp-supplier-reference'},h('dt',{},'مرجع المورد'),h('dd',{},h('bdi',{},inv.supplier_invoice_no))):null,
-    dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
-    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), scope&&kind==='purchase'?(inv.paid!=null?' · المدفوع: '+money(inv.paid):null):' · المدفوع: '+money(paidAmt),' · المتبقي: '+money(inv.outstanding)),
-    canPay && !isOld && kind==='purchase' && can(appCtx.perms,'purchases.create') ? h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),'دفعة بتوزيع يدوي') : null,
-    canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
+  const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
+  let m;
+  const payControl = canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
         h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
-          const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null,
-    h('details', { class: 'noprint' }, h('summary', { id: 'return-toggle' }, 'تسجيل مرتجع'), h('p', { class: 'muted' }, kind === 'sale' ? 'يعود الصنف لنفس الدفعات التي خرج منها وبنفس تكلفتها، ويُخفَّض رصيد الزبون.' : 'يخرج من الدفعة الأصلية فقط (إن كانت كميتها ما زالت موجودة).'),
+          const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null;
+  const returnControl = h('details', { class: 'noprint' }, h('summary', { id: 'return-toggle' }, 'تسجيل مرتجع'), h('p', { class: 'muted' }, kind === 'sale' ? 'يعود الصنف لنفس الدفعات التي خرج منها وبنفس تكلفتها، ويُخفَّض رصيد الزبون.' : 'يخرج من الدفعة الأصلية فقط (إن كانت كميتها ما زالت موجودة).'),
       dataTable([['الصنف', r => r.name], ['الكمية', r => fmt(r.qty, 3), 'num'], ['كمية المرتجع', r => h('input', { class: 'ret-qty num', type: 'number', min: '0', step: 'any', max: r.qty, dataset: { line: r.line_id } })]], inv.items),
       h('button', { class: 'btn bad', id: 'save-return', onclick: async ev => {
         const its = [...m.el.querySelectorAll('.ret-qty')].filter(i => num(i.value) > 0).map(i => ({ [kind === 'sale' ? 'sales_invoice_item_id' : 'purchase_invoice_item_id']: i.dataset.line, qty: num(i.value) }));
         if (!its.length) return toast('اكتب كمية المرتجع', 'error'); if (!(await confirmBox('تأكيد المرتجع؟ لا يمكن حذفه لاحقاً.'))) return;
-        const op = await submitDoc(kind === 'sale' ? 'sales_return' : 'purchase_return', { [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, date: today(), items: its }, 'مرتجع', 'تم تسجيل المرتجع', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'اعتماد المرتجع')),
-    kind === 'sale' && canReverse ? h('details', { class: 'noprint' }, h('summary', { id: 'reverse-toggle' }, 'عكس الفاتورة بالكامل'),
+        const op = await submitDoc(kind === 'sale' ? 'sales_return' : 'purchase_return', { [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, date: today(), items: its }, 'مرتجع', 'تم تسجيل المرتجع', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'اعتماد المرتجع'));
+  const reverseControl = kind === 'sale' && canReverse ? h('details', { class: 'noprint' }, h('summary', { id: 'reverse-toggle' }, 'عكس الفاتورة بالكامل'),
       h('p', { class: 'muted' }, 'يُسجَّل مرتجع كامل لكل ما لم يُرجَع بعد، فتعود الكميات لدفعاتها بتكلفتها الأصلية ويُخفَّض رصيد الزبون. السبب إلزامي ويُحفظ في سجل التدقيق.'),
       field('سبب العكس', h('input', { id: 'reverse-reason', placeholder: 'ثلاثة أحرف على الأقل' })),
       h('button', { class: 'btn bad', id: 'save-reverse', onclick: async ev => {
         const reason = m.el.querySelector('#reverse-reason').value.trim(); if (reason.length < 3) return toast('اكتب سبب العكس', 'error');
         if (!(await confirmBox('عكس الفاتورة ' + inv.doc_no + ' بالكامل؟ لا يمكن التراجع.'))) return;
-        const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'عكس الفاتورة')) : '',
-    isOld ? h('p', { class: 'muted', id: 'inv-old-note' }, 'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : '',
-    canEditDoc && !isOld ? h('div', { class: 'row noprint' }, h('button', { class: 'btn sec', id: 'inv-edit', onclick: () => { m.close(); editInvoice(inv, kind, onChange); } }, 'تعديل الفاتورة')) : '',
-    h('div', { id: 'rev-slot' }),
-    h('div', { class: 'row noprint' }, h('button', { class: 'btn', id: 'inv-open-doc', onclick: () => showInvoiceDoc(inv, kind, { phone: cat.parties.find(x => x.id === inv.party_id)?.phone || '' }) }, 'طباعة / مشاركة / تصدير'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إغلاق'))));
-  revisionsBox(inv, kind).then(b => { if (b) m.el.querySelector('#rev-slot')?.replaceChildren(b); });
+        const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'عكس الفاتورة')) : '';
+  const oldNote=isOld ? h('p',{class:'muted',id:'inv-old-note'},'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : null;
+  const editControl=canEditDoc&&!isOld?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{m.close();editInvoice(inv,kind,onChange);}},'تعديل الفاتورة'):null;
+  const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||''})},'طباعة / مشاركة / تصدير');
+  if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
+  m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
+    kind==='purchase'&&typeof inv.supplier_invoice_no==='string'&&inv.supplier_invoice_no.trim()?h('dl',{class:'mp-supplier-reference'},h('dt',{},'مرجع المورد'),h('dd',{},h('bdi',{},inv.supplier_invoice_no))):null,
+    dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
+    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), scope&&kind==='purchase'?(inv.paid!=null?' · المدفوع: '+money(inv.paid):null):' · المدفوع: '+money(paidAmt),' · المتبقي: '+money(inv.outstanding)),
+    canPay && !isOld && kind==='purchase' && can(appCtx.perms,'purchases.create') ? h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),'دفعة بتوزيع يدوي') : null,
+    payControl,returnControl,reverseControl,oldNote,editControl?h('div',{class:'row noprint'},editControl):null,
+    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{class:'btn sec',onclick:()=>m.close()},'إغلاق'))));
+  revisionsBox(inv,kind).then(b=>{if(b)m.el.querySelector('#rev-slot')?.replaceChildren(b);});
 });
 
 // ---------------- تعديل فاتورة (عكس + إعادة إصدار بنفس الرقم) ----------------
@@ -170,9 +174,9 @@ async function editInvoice(inv, kind, onDone) {
       const op = await submitDoc(kind === 'sale' ? 'sale_edit' : 'purchase_edit', { invoice: inv.id, reason: rs, doc }, 'تعديل فاتورة ' + src.doc_no, 'تم تعديل الفاتورة', ev.target);
       if (op.status === 'processed') { m.close(); onDone?.(); } } }, 'اعتماد التعديل'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
 }
-async function revisionsBox(inv, kind) {
+async function revisionsBox(inv, kind, scope) {
   const base = String(inv.doc_no).split('~')[0]; let rows = [];
-  try { rows = await rpc('list_invoice_revisions', { p_business: B(), p_kind: kind, p_doc_no: base }); } catch { return null; }
+  try { rows = await rpc('list_invoice_revisions', { p_business: scope?.biz||B(), p_kind: kind, p_doc_no: base },{signal:scope?.signal}); if(!Array.isArray(rows))throw Error('REVISION_READ_INVALID'); } catch (e) { if(scope)throw e;return null; }
   if (!rows.length) return null;
   return h('details', { class: 'noprint', id: 'revisions' }, h('summary', {}, `سجل التعديلات (${rows.length})`),
     dataTable([['#', r => String(r.revision_no), 'num'], ['التاريخ', r => String(r.edited_at).slice(0, 16).replace('T', ' ')], ['السبب', r => r.reason], ['القديم', r => money(r.old_total), 'num'], ['الجديد', r => money(r.new_total), 'num']], rows));
@@ -246,8 +250,8 @@ async function purchases(ctx) {
   const save=h('button',{class:'btn mp-primary',id:'save-purchase',type:'button',onclick:review},iconEl('check'),'مراجعة الفاتورة');
   const syncLink=()=>h('a',{href:'#/sync'},'افتح سجل المزامنة');
   const leave=new AbortController();let watched=null;
-  const register=createPurchaseRegister({biz,active:mayBuy,read:rpc,showMoney:shown,openInvoice:(id,onChange)=>showInvoice(id,'purchase',onChange,{biz,active:mayBuy,signal:leave.signal}),signal:leave.signal});
-  function dispose(){if(picker.open)picker.close();if(more.open)more.close();document.querySelector('.mp-product-backdrop[open]')?.close();leave.abort();partyAbort?.abort();}
+  const register=createPurchaseRegister({biz,active:mayBuy,read:rpc,readRevision:(ids,signal)=>dbSelect('purchase_invoices',new URLSearchParams({select:'id,business_id,doc_no,status,superseded_by',id:'in.('+ids.join(',')+')',business_id:'eq.'+biz,limit:String(ids.length)}).toString(),{signal}),showMoney:shown,openInvoice:id=>{location.hash='#/purchases/detail/'+encodeURIComponent(id);},signal:leave.signal});
+  function dispose(){if(picker.open)picker.close();if(more.open)more.close();document.querySelector('.mp-product-backdrop[open]')?.close();closeDetail();leave.abort();partyAbort?.abort();}
   const initialDate=date.value,initialWh=wh.value;let committedSupplier='',committedDate='',committedWh='';
   const changed=()=>!!(saving||ed.lines.length||invno.value.trim()||pay.mode()!=='debt'||date.value!==(committedDate||initialDate)||wh.value!==(committedWh||initialWh)||sup.input.value.trim()!==committedSupplier||manual.el.querySelector('input').value.trim());
   window.addEventListener('beforeunload',e=>{if(changed()){e.preventDefault();e.returnValue='';}},{signal:leave.signal});
@@ -307,12 +311,61 @@ async function purchases(ctx) {
     h('p',{class:'mp-info'},iconEl('info'),'رقم فاتورة المورد اختياري، وهو غير رقم الشراء في مكيال.'),
     h('div',{class:'mp-footer-tools'},partyMore,pay.optionsEl,discountOptions),
     h('p',{class:'mp-offline'},iconEl('file-text'),'بدون إنترنت: بتنحفظ الفاتورة عالجهاز وبتنتظر تأكيد الخادم.'),result);
-  const archive=register.el;
+  const archive=register.el,detail=h('div',{class:'mp-detail-frame',hidden:true});
+  const backDetail=h('a',{class:'mp-text-btn mp-sp-back',href:'#/purchases/list'},iconEl('left'),'رجوع ',h('span',{},' · سجل المشتريات'));
+  const detailHead=h('header',{class:'mp-head'},backDetail,h('h1',{tabindex:'-1'},'تفاصيل فاتورة شراء'),h('p',{class:'muted'},'فاتورة مسجّلة في مكيال'));
+  let detailRequest, actionModal, detailId='';
+  function closeDetail(){detailRequest?.abort();detailRequest=null;actionModal?.close();actionModal=null;detailId='';}
+  async function loadDetail(id){
+    closeDetail();detailId=id;detail.replaceChildren(detailHead,h('p',{class:'mp-detail-status',role:'status'},'جارٍ التحقق من الفاتورة…'));
+    const ctrl=new AbortController();detailRequest=ctrl;
+    const current=()=>mayBuy()&&!leave.signal.aborted&&!ctrl.signal.aborted&&detailId===id;
+    const fail=()=>{if(current())detail.replaceChildren(detailHead,h('p',{class:'mp-detail-status',role:'alert'},navigator.onLine?'ما قدرنا نتحقق من تفاصيل الفاتورة المسجّلة.':'تفاصيل الفاتورة المسجّلة تحتاج إنترنت.'),h('button',{class:'mp-outline',type:'button',onclick:()=>loadDetail(id)},'أعد التحميل'));};
+    if(!/^[A-Za-z0-9-]{1,64}$/.test(id)||!navigator.onLine){fail();return;}
+    const signal=AbortSignal.any([ctrl.signal,leave.signal,AbortSignal.timeout(12000)]);
+    try{
+      const q=new URLSearchParams({select:'id,business_id,doc_no,status,currency_code,superseded_by',id:'eq.'+id,business_id:'eq.'+biz,limit:'2'});
+      const [rpcInvoice,rows]=await Promise.all([rpc('get_invoice',{p_business:biz,p_kind:'purchase',p_id:id},{signal}),dbSelect('purchase_invoices',q.toString(),{signal})]);
+      const invoice=verifiedPurchaseDetail(id,biz,rpcInvoice,rows);
+      if(!current())return;
+      await showInvoice(id,'purchase',()=>register.refresh(),{biz,invoice,signal:ctrl.signal,active:current,present:({inv,payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,history})=>{
+        function leaveToRegister(){closeDetail();location.hash='#/purchases/list';}
+        const pay=canPay&&!isOld?h('a',{class:'btn mp-primary',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id)},iconEl('wallet'),'تسجيل دفعة'):null;
+        const control=h('button',{class:'mp-outline',type:'button','aria-haspopup':'dialog'},iconEl('chevron-down'),'إجراءات');
+        const action=(label,glyph,run)=>h('button',{class:'mp-outline',type:'button',onclick:run},iconEl(glyph),label);
+        let panel;
+        control.addEventListener('click',()=>{
+          if(!current()||actionModal)return;
+          const way=h('div',{class:'mp-detail-action-list'}),expanded=h('div',{class:'mp-detail-action-work'});
+          function closeMenu(){actionModal?.close();}
+          function showPart(part){expanded.replaceChildren(part);part.open=true;part.querySelector('summary')?.focus();}
+          const historyBtn=action('تاريخ النسخ','clipboard-list',async()=>{
+            const wait=h('p',{role:'status'},'جارٍ تحميل تاريخ النسخ…');expanded.replaceChildren(wait);
+            try{const item=await history();if(!current()||!wait.isConnected)return;if(item)showPart(item);else wait.textContent='ما في تعديلات محفوظة لهالفاتورة.';}
+            catch{if(wait.isConnected)wait.textContent='ما قدرنا نتحقق من تاريخ النسخ. جرّب مرة ثانية.';}
+          });
+          way.append(action('معاينة الطباعة','file-text',()=>{closeMenu();printControl.click();}),action('المرتجع','undo-2',()=>showPart(returnControl)),historyBtn);
+          if(editControl)way.append(action('تعديل مع سبب','pencil',()=>editControl.click()));
+          if(payControl)way.append(action('دفعة لهذه الفاتورة فقط','wallet',()=>showPart(payControl)));
+          panel=modal(h('div',{class:'mp-detail-action-content'},h('header',{},h('h2',{id:'mp-detail-action-title'},'إجراءات الفاتورة'),action('إغلاق','x',closeMenu)),way,expanded,h('p',{class:'muted'},'تظهر الإجراءات بحسب الصلاحية وحالة النسخة.')),{className:'mp-detail-backdrop',labelledBy:'mp-detail-action-title'});
+          const original=panel.close;actionModal=panel;panel.close=()=>{original();actionModal=null;if(control.isConnected)control.focus({preventScroll:true});};
+          panel.el.addEventListener('click',e=>{if(e.target===panel.el)closeMenu();});
+          panel.el.querySelector('button')?.focus({preventScroll:true});
+          // A native key handler keeps the legacy overlay's closure and our pointer in step.
+          window.addEventListener('keydown',e=>{if(e.key==='Escape'&&actionModal===panel)closeMenu();},{signal:ctrl.signal});
+        });
+        detail.replaceChildren(detailHead,purchaseDetailView(inv,{pay,actions:control,oldNote}));
+        detailHead.querySelector('h1')?.focus({preventScroll:true});
+        return {get el(){return panel?.el;},close:leaveToRegister};
+      }});
+      if(current()&&!detail.querySelector('#invoice'))fail();
+    }catch{fail();}
+  }
   const dock=h('div',{class:'mp-dock'},h('div',{class:'mp-dock-action'},save,dockNum,note),nav);
   let purchaseTab='new';
-  const pageHash=t=>t==='list'?'#/purchases/list':'#/purchases';
+  const pageHash=t=>t==='detail'?'#/purchases/detail/'+encodeURIComponent(detailId):t==='list'?'#/purchases/list':'#/purchases';
   const toggleTab=(t,changeURL=true)=>{
-    const newer=t==='new';purchaseTab=t;draft.hidden=!newer;register.setVisible(!newer);dock.querySelector('.mp-dock-action').hidden=!newer;
+    const newer=t==='new',listing=t==='list';if(t!=='detail')closeDetail();purchaseTab=t;draft.hidden=!newer;register.setVisible(listing);detail.hidden=t!=='detail';mast.hidden=t==='detail';tabsBar.hidden=t==='detail';dock.querySelector('.mp-dock-action').hidden=!newer;
     title.textContent=newer?'فاتورة شراء جديدة':'سجل المشتريات';
     lead.replaceChildren(...(newer?['أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.']:['الفواتير المسجّلة فقط. اللي لسه ما انرسل بتلاقيه في ',h('a',{href:'#/sync'},'سجل هذا الجهاز'),'.']));
     for(const [button,on] of [[btNew,newer],[btList,!newer]]){button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;}
@@ -323,10 +376,11 @@ async function purchases(ctx) {
   for(const [panel,tab,id] of [[draft,btNew,'mp-panel-new'],[archive,btList,'mp-panel-list']]){panel.id=id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);tab.setAttribute('aria-controls',id);}
   const tabsBar=h('div',{class:'mp-tabs',role:'tablist','aria-label':'المشتريات'},btNew,btList);
   tabsBar.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const target=e.key==='Home'?btNew:e.key==='End'?btList:e.target===btNew?btList:btNew;target.focus();target.click();});
-  const purchasePage=h('div',{class:'mk-purchase',dir:'rtl'},topbar,h('div',{class:'mp-body'},mast,tabsBar,draft,archive),dock,picker,more);
+  const purchasePage=h('div',{class:'mk-purchase',dir:'rtl'},topbar,h('div',{class:'mp-body'},mast,tabsBar,draft,archive,detail),dock,picker,more);
   const online=()=>{purchasePage.dataset.online=navigator.onLine?'yes':'no';};['online','offline','syncstate'].forEach(ev=>window.addEventListener(ev,online,{signal:leave.signal}));online();
-  toggleTab(location.hash==='#/purchases/list'?'list':'new',false);
-  purchasePage.purchaseDraft={changed,dispose,show:sub=>toggleTab(sub==='list'?'list':'new',false),currentHash:()=>pageHash(purchaseTab),ask:done=>{const d=h('dialog',{class:'mp-picker-sheet','aria-label':'التغييرات غير محفوظة'},h('header',{},h('h2',{},'التغييرات غير محفوظة')),h('p',{},'إذا طلعت هلق، بتنحذف مسوّدة فاتورة الشراء.'),h('div',{class:'row'},h('button',{class:'mp-outline',type:'button',autofocus:true,onclick:()=>d.close()},'أكمل التعديل'),h('button',{class:'mp-outline',type:'button',onclick:()=>{d.close();done();}},'اترك المسودة')));more.close();d.addEventListener('close',()=>d.remove(),{once:true});purchasePage.append(d);d.showModal();}};
+  function showPurchase(sub,id){if(sub==='detail'){if(purchaseTab==='detail'&&detailId===id)return;toggleTab('detail',false);window.scrollTo(0,0);loadDetail(id||'');}else toggleTab(sub==='list'?'list':'new',false);}
+  const [,,initialPage,initialId]=location.hash.split('/');showPurchase(initialPage,initialId);
+  purchasePage.purchaseDraft={changed,dispose,show:showPurchase,currentHash:()=>pageHash(purchaseTab),ask:done=>{const d=h('dialog',{class:'mp-picker-sheet','aria-label':'التغييرات غير محفوظة'},h('header',{},h('h2',{},'التغييرات غير محفوظة')),h('p',{},'إذا طلعت هلق، بتنحذف مسوّدة فاتورة الشراء.'),h('div',{class:'row'},h('button',{class:'mp-outline',type:'button',autofocus:true,onclick:()=>d.close()},'أكمل التعديل'),h('button',{class:'mp-outline',type:'button',onclick:()=>{d.close();done();}},'اترك المسودة')));more.close();d.addEventListener('close',()=>d.remove(),{once:true});purchasePage.append(d);d.showModal();}};
   return purchasePage;
 }
 

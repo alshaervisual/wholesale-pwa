@@ -137,7 +137,7 @@ async function route() {
   }
   const currentPurchase=document.querySelector('.mk-purchase')?.purchaseDraft;
   if(currentPurchase&&current==='purchases'){
-    if(name==='purchases'){currentPurchase.show(sub);return;}
+    if(name==='purchases'){currentPurchase.show(sub, docId);return;}
     if(currentPurchase.changed()){
       const target=location.hash||'#/dashboard';history.replaceState(history.state,'',currentPurchase.currentHash());
       currentPurchase.ask(()=>{currentPurchase.dispose();const pg=document.querySelector('.mk-purchase');if(pg)pg.purchaseDraft=null;location.hash=target;});return;

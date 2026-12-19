@@ -26,8 +26,18 @@ export function purchaseRegisterRows(docs,{from,to}) {
     ids.add(r.id);return true;
   }).slice(0,LIMIT).map(r=>({...r,total:amount(r.total),outstanding:amount(r.outstanding)}));
 }
-export function createPurchaseRegister({biz,active,read,showMoney,openInvoice,signal}) {
-  let range={from:monthStart(),to:today()}, data=[], pending=null, shown=false, status='idle', missed=false;
+const validId = value => typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+export function purchaseRevisionRows(docs,meta,biz){
+  if(!Array.isArray(meta))throw new TypeError('Invalid revision metadata');
+  const known=new Map(),wanted=new Set(docs.map(r=>r.id));
+  for(const r of meta){
+    if(!r||!wanted.has(r.id)||known.has(r.id)||r.business_id!==biz||r.status!=='posted'||typeof r.doc_no!=='string'||!(r.superseded_by===null||validId(r.superseded_by)&&r.superseded_by!==r.id))throw new TypeError('Invalid revision metadata');
+    known.set(r.id,r);
+  }
+  return docs.map(r=>{const facts=known.get(r.id);return {...r,revision:facts?.doc_no===r.doc_no?(facts.superseded_by===null?'current':'old'):'unknown'};});
+}
+export function createPurchaseRegister({biz,active,read,readRevision,showMoney,openInvoice,signal}) {
+  let range={from:monthStart(),to:today()}, data=[], pending=null, shown=false, status='idle', missed=false,revisionIssue=false;
   const input=h('input',{id:'purchase-register-search',type:'search',placeholder:'رقم الفاتورة أو اسم الجهة',autocomplete:'off',enterkeyhint:'search'});
   const filter=h('button',{id:'purchase-register-filter',type:'button',class:'mp-theme','aria-label':'عوامل التصفية','aria-haspopup':'dialog',onclick:openFilters},icon('funnel'));
   const meta=h('p',{class:'mp-register-range',id:'purchase-register-range',role:'status'});
@@ -50,23 +60,26 @@ export function createPurchaseRegister({biz,active,read,showMoney,openInvoice,si
       const out=r.outstanding;
       const statusPill=out===null?h('small',{class:'mp-bill-state neutral'},'المتبقي غير ظاهر'):out===0?h('small',{class:'mp-bill-state ok'},icon('check'),'لا متبقي'):h('small',{class:'mp-bill-state '+(out>0?'warn':'neutral')},icon(out>0?'triangle-alert':'info'),'متبقي ',showMoney(out,false));
       return h('button',{class:'mp-archive-row',type:'button','aria-label':'عرض/طباعة '+r.doc_no+(r.party?' '+r.party:''),dataset:{purchaseId:r.id},onclick:()=>{if(active())openInvoice(r.id,load);}},
-        h('span',{class:'mp-bill-mark'},icon('receipt')),h('span',{class:'mp-bill-who'},h('strong',{},r.party||'المورّد غير ظاهر'),h('small',{},h('bdi',{dir:'ltr'},r.doc_no),' · ',dayText.format(parseDate(r.date)))),
+        h('span',{class:'mp-bill-mark'},icon('receipt')),h('span',{class:'mp-bill-who'},h('strong',{},r.party||'المورّد غير ظاهر'),h('small',{},h('bdi',{dir:'ltr'},r.doc_no),' · ',dayText.format(parseDate(r.date))),r.revision==='old'?h('small',{class:'mp-old-badge'},icon('clipboard-list'),'نسخة قديمة'):r.revision==='unknown'?h('small',{class:'mp-old-badge mp-revision-unknown'},icon('info'),'حالة النسخة غير مؤكَّدة'):null),
         h('span',{class:'mp-archive-amount'},h('strong',{},r.total===null?'المجموع غير ظاهر':showMoney(r.total)),statusPill));
     };
     list.replaceChildren(...(rows.length?rows.map(itemRow):[h('p',{class:'mp-register-blank',role:'status'},q?'لا نتائج مطابقة ضمن الفواتير المحمّلة.':'ما في فواتير شراء مسجّلة في هالفترة.')]));
+    if(revisionIssue)list.append(h('div',{class:'mp-register-blank'},h('p',{role:'status'},'ما قدرنا نتحقق أي الفواتير نسخ قديمة. الأرقام ما تغيّرت.'),h('button',{class:'mp-outline',type:'button',onclick:load},'أعد التحقق')));
     if(missed)list.append(h('p',{class:'mp-register-blank',role:'status'},'تعذّر عرض بعض الفواتير من ردّ الخادم.'));
   }
   async function load(){
     if(!shown||!active()||signal.aborted)return;
     pending?.abort();pending=new AbortController();const req=pending;
-    const wanted={...range};data=[];missed=false;
+    const wanted={...range};data=[];missed=false;revisionIssue=false;
     if(!navigator.onLine){status='offline';draw();return;}
     status='loading';draw();
     try{
       const response=await read('list_documents',{p_business:biz,p_kind:'purchase',p_from:wanted.from,p_to:wanted.to,p_limit:LIMIT},{signal:AbortSignal.any([signal,req.signal,AbortSignal.timeout(12000)])});
       const rows=purchaseRegisterRows(response,wanted);
+      let marked=rows;
+      if(rows.length){try{if(!rows.every(r=>validId(r.id)))throw Error('REGISTER_IDS_INVALID');marked=purchaseRevisionRows(rows,await readRevision(rows.map(r=>r.id),AbortSignal.any([signal,req.signal,AbortSignal.timeout(12000)])),biz);}catch{marked=rows.map(r=>({...r,revision:'unknown'}));}}
       if(req.signal.aborted||signal.aborted||!active()||pending!==req)return;
-      data=rows;missed=rows.length!==response.length;status='ready';draw();
+      data=marked;missed=rows.length!==response.length;revisionIssue=marked.some(r=>r.revision==='unknown');status='ready';draw();
     }catch(e){if(req.signal.aborted||signal.aborted||!active()||pending!==req)return;status=e?.offline||!navigator.onLine?'offline':'error';draw();}
   }
   let filters=null;
