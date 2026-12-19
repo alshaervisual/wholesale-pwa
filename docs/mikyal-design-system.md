@@ -48,6 +48,8 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 | Customer receipt and review, v15 candidate | `js/mikyal-supplier-payment.js` shared allocation form; `.mp-receipt-options`, `.mp-receipt-review`. Board is manual first and oldest-first remains optional. Review adds exact payer, cashbox, date and explicit final confirmation. Unavailable invoices are explicit; no allocation is assumed. |
 | Inventory list, quick look and filters, v16 candidate | `js/mikyal-stock.js`, `.mk-stock-board`, `.mp-stock-row`, `.mp-stock-window`, `.mp-stock-filter`, `.mp-stock-quick`. Confirmed business/warehouse quantity, base unit and reorder status; cost totals and unit average only with `reports.view_cost`. The quick-card links to full product; preserve classic stock table, inventory count drafts and damage. |
 
+| Product profile, movement, units, suppliers, invoice refs, period and wide board, v17 candidate | `js/mikyal-product-profile.js`, `.mp-profile-*`. Sticky wide columns use a global rail and product tab card; mobile uses a four-tab underline. Product performance is the exact period report and is not business net profit. Cost-valued sections require permission; a verified movement source plus a matching posted document gates invoice links. Show unavailable, confirmed empty and incomplete references separately. |
+
 ## How to update this reference with each section
 
 1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.

@@ -6,6 +6,7 @@ import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fi
 import { iconEl } from './icons.js';
 import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
+import { mountProductProfile } from './mikyal-product-profile.js';
 import { mountMikyalStock } from './mikyal-stock.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
 import { purchaseDetailView, verifiedPurchaseDetail } from './mikyal-purchase-detail.js';
@@ -390,8 +391,13 @@ async function purchases(ctx) {
 // ---------------- الأصناف والجهات ----------------
 async function items(ctx) {
   const canEdit = can(ctx.perms, 'catalog.manage');
-  const [, ,mode,id]=location.hash.split('/');
-  if(mode==='file'&&id){const exists=cat.allProducts.some(row=>row.id===id);return h('div',{},top('ملف الصنف'),h('a',{href:'#/inventory'},'المخزون'),exists?h('button',{class:'btn',onclick:()=>product360(id,{canEdit})},'افتح ملف الصنف'):h('p',{role:'alert'},'ما لقينا هالصنف.'));}
+  const [p,q]=location.hash.split('?'),[, ,mode,id,tab]=p.split('/');
+  if(mode==='file'&&id){
+    const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(x=>x.id===biz),params=new URLSearchParams(q);
+    const active=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&['sales.create','reports.view','reports.view_cost','inventory.adjust'].some(x=>can(ctx.perms,x));
+    if(!business||!active())return h('div',{},top('ملف الصنف'),h('p',{role:'alert'},'ما عندك صلاحية لقراءة ملف المخزون.'),h('a',{href:'#/items'},'إدارة الأصناف'));
+    return mountProductProfile({ctx,business,id,active,view:['overview','moves','units','suppliers','refs'].includes(tab)?tab:'overview',initial:statementRange(params.get('from'),params.get('to')),canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canOpen:source=>active()&&(source==='sales_invoices'||can(ctx.perms,'purchases.create')),read:rpc,select:dbSelect,classic:()=>product360(id,{canEdit}),backHref:'#/inventory',applyTheme:()=>document.getElementById('themebtn')?.click()});
+  }
   return tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ['conflicts', 'تعارض الباركودات' + (cat.conflicts?.length ? ` (${cat.conflicts.length})` : '')], ...(canEdit && can(ctx.perms, 'finance.manage') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {
     if (t === 'products') return productsTab(canEdit);
     if (t === 'import') return sheetImport();

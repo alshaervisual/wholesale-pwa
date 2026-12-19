@@ -8,7 +8,8 @@ from playwright.sync_api import sync_playwright,expect
 sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikyal-sale-browser.py'));old=importlib.util.module_from_spec(sp);sp.loader.exec_module(old)
 BIZ=old.BIZ
 
-def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False,inventory=False):
+def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False,inventory=False,profile=False):
+    inventory=inventory or profile
     c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'inventory_error':False,'inventory_cost_error':False,'inventory_quantity_changed':False,'receipt_open_error':False,'receipt_open':260,'receipt_two':False,'reject_payment':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     if inventory and role!='denied':perms+=['inventory.adjust']+(['reports.view_cost'] if role=='manager' else [])
@@ -40,6 +41,11 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
                 reply['stock']=[dict(product_id=i,warehouse_id=w,qty_base=q) for i,w,q in [('rice','warehouse',48),('oil','warehouse',12),('lentils','warehouse',24),('rice','secondary',7)]]
                 reply['product_barcodes']=[dict(id='barcode-1',business_id=BIZ,product_id='rice',product_unit_id='rice-base',barcode='629000000123')]
                 reply['product_categories']=[dict(id='food',business_id=BIZ,name='مواد غذائية')];reply['warehouses'].append(dict(id='secondary',business_id=BIZ,name='المستودع الثاني',is_default=False))
+            if profile:
+                reply['warehouses']=reply['warehouses'][:1];reply['stock']=[v for v in reply['stock'] if v['warehouse_id']=='warehouse'];reply['product_barcodes'].append(dict(id='barcode-2',business_id=BIZ,product_id='rice',product_unit_id='rice-case',barcode='629000000130',barcode_kind='supplier'));reply['product_barcodes'][0]['barcode_kind']='standard'
+                for u in reply['product_units']:
+                    if u['id']=='rice-case':u['conversion_to_base']=12
+                    if u['id']=='rice-base':u['default_sale_price']=10
             for table,rows in harness['catalog'].items():reply.setdefault(table,[]).extend(rows.values())
         elif k=='report_debts' and accounts:
             assert d=={'p_business':BIZ},d
@@ -48,10 +54,22 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
         elif k=='parties' and accounts:
             q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['select']==['id,business_id,name,party_type'],q
             pid=q['id'][0].removeprefix('eq.');parties={'c4959ea7-cc03-4919-9484-99028f08ac3b':('توريدات الوادي','supplier'),'750bab42-0986-40b6-b720-921127f33715':('متجر الساحة','customer')};reply=[{'id':pid,'business_id':BIZ,'name':parties[pid][0],'party_type':parties[pid][1]}] if pid in parties else []
+        elif k=='report_profit_by_product' and profile:
+            assert 'reports.view_cost' in perms and d['p_business']==BIZ
+            reply=[dict(product_id='rice',qty_base=38,sales=380,cogs=286,profit=94)] if d['p_to']=='2026-12-19' else []
+        elif k=='report_item_movement' and profile:
+            assert 'reports.view_cost' in perms and d['p_business']==BIZ and d['p_product']=='rice',d
+            reply=dict(opening_qty=40,rows=[dict(date='2026-12-19',type='purchase_receipt',qty=24,source='purchase_invoices',source_id='953ffcbe-99a2-4d14-ab1c-311bb8844042'),dict(date='2026-12-19',type='sale_issue',qty=-24,source='sales_invoices',source_id='fe92b7c6-43e2-4871-ae37-82e1c1334253'),dict(date='2026-12-19',type='customer_return',qty=10,source='sales_returns'),dict(date='2026-12-19',type='damage',qty=-2,source='inventory_damages')] if d['p_from']<='2026-12-19'<=d['p_to'] else [])
+        elif k=='product_supplier_summary' and profile:
+            assert d=={'p_business':BIZ,'p_product':'rice'},d
+            reply=[dict(supplier='توريدات الوادي',last_supply_date='2026-12-19',last_unit_price=96,last_unit_id='rice-case',last_price_per_base=8,total_qty_base=72,invoice_count=2)]
+        elif k in ('sales_invoices','purchase_invoices') and profile and parse_qs(u.query).get('select')==['id,business_id,status,doc_no,document_date']:
+            q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['limit']==['1'];sale=k=='sales_invoices';ident='fe92b7c6-43e2-4871-ae37-82e1c1334253' if sale else '953ffcbe-99a2-4d14-ab1c-311bb8844042';assert q['id']==['in.('+ident+')'],q
+            reply=[dict(id=ident,business_id=BIZ,status='posted',doc_no='S-01042' if sale else 'P-00322',document_date='2026-12-19')]
         elif k=='report_stock' and inventory:
             assert 'reports.view_cost' in perms and d['p_business']==BIZ and d['p_warehouse'] in ('warehouse','secondary',None),d
             if harness['inventory_cost_error']:r.fulfill(status=502,json={'message':'cost unavailable'});return
-            scope=d['p_warehouse'];rows=([('rice',48,888,18.5),('oil',12,28000,2333.333333),('lentils',24,2352,98)] if scope=='warehouse' else [('rice',7,140,20),('oil',0,0,None),('lentils',0,0,None)] if scope=='secondary' else [('rice',55,1028,18.690909),('oil',12,28000,2333.333333),('lentils',24,2352,98)])
+            scope=d['p_warehouse'] or ('warehouse' if profile else None);rows=([('rice',48,888,18.5),('oil',12,28000,2333.333333),('lentils',24,2352,98)] if scope=='warehouse' else [('rice',7,140,20),('oil',0,0,None),('lentils',0,0,None)] if scope=='secondary' else [('rice',55,1028,18.690909),('oil',12,28000,2333.333333),('lentils',24,2352,98)])
             reply=[dict(product_id=i,qty_base=q+(1 if harness['inventory_quantity_changed'] else 0),value=v,avg_unit_cost=a) for i,q,v,a in rows]
         elif k=='report_cash_movement' and accounts:reply=[{'cash_account_id':'cash','closing':500,'account':'الصندوق الرئيسي','opening':500,'in':0,'out':0}]
         elif k=='report_party_statement' and accounts:
