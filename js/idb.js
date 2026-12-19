@@ -20,6 +20,11 @@ export function db() {
 const wrap = req => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
 export async function get(store, key) { return wrap((await db()).transaction(store).objectStore(store).get(key)); }
 export async function all(store) { return wrap((await db()).transaction(store).objectStore(store).getAll()); }
+// Read only active statuses using the existing index, in one consistent snapshot.
+export async function outboxByStatus(statuses) {
+  const index = (await db()).transaction('outbox').objectStore('outbox').index('status');
+  return (await Promise.all(statuses.map(status => wrap(index.getAll(status))))).flat();
+}
 export async function put(store, val) { const t = (await db()).transaction(store, 'readwrite'); t.objectStore(store).put(val); return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); }); }
 export async function putMany(store, vals) { const t = (await db()).transaction(store, 'readwrite'); const s = t.objectStore(store); vals.forEach(v => s.put(v)); return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); }); }
 export async function del(store, key) { const t = (await db()).transaction(store, 'readwrite'); t.objectStore(store).delete(key); return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); }); }

@@ -1,9 +1,8 @@
-import { h, $, toast, errText, today, monthStart, money } from './util.js';
+import { h, $, toast, errText } from './util.js';
 import * as D from './idb.js';
 import * as API from './api.js';
 import * as SY from './sync.js';
 import { loadCatalog, can } from './data.js';
-import { views } from './views.js';
 
 export const ctx = { business: null, businesses: [], perms: [], user: null };
 import { iconEl as icon } from './icons.js';
@@ -40,7 +39,8 @@ async function startApp(bid, online) {
   await SY.init(bid, dev);
   if (online && navigator.onLine) { try { await SY.flush(); await SY.pull(); } catch {} }
   ctx.perms = (await D.kvGet('permissions')) || [];
-  await loadCatalog(); renderShell();
+  routed = true;
+  route();
 }
 async function fingerprint() { let f = await D.kvGet('fingerprint'); if (!f) { f = crypto.randomUUID(); await D.kvSet('fingerprint', f); } return f; }
 
@@ -72,16 +72,21 @@ function renderSetup() {
 }
 
 let current = 'dashboard';
+let navigation = 0, initialRoute = true, legacyListeners = null, home = null, routed = false;
+addEventListener('hashchange', () => { if (routed) route(); });
 function renderShell() {
+  legacyListeners?.abort();
+  legacyListeners = new AbortController();
+  const { signal } = legacyListeners;
   const items = NAV.filter(n => !n[3] || can(ctx.perms, n[3]) || (n[0] === 'reports' && can(ctx.perms, 'reports.view_cost')));
   const SHORT = { items: 'الأصناف', inventory: 'المخزون', finance: 'المال', invoices: 'الفواتير' };
   const link = (n, cls = '') => h('a', { href: '#/' + n[0], dataset: { nav: n[0] }, class: cls, 'aria-label': n[1] }, icon(NAVICON[n[2]]), h('span', { class: 'nl-full' }, n[1]), h('span', { class: 'nl-short' }, SHORT[n[0]] || n[1]));
   const bar = h('div', { class: 'bar', id: 'statusbar' });
   const main = h('main', { class: 'main', id: 'main' });
-  $('#app').replaceChildren(h('div', {}, bar, h('div', { class: 'shell' }, h('nav', { class: 'side' }, h('h1', {}, h('i'), ctx.businesses[0]?.name || 'محل الجملة'), items.map(n => link(n))), main), bottomNav(items, link)));
-  addEventListener('hashchange', route); window.addEventListener('syncstate', updateBar); updateBar(); route();
+  $('#app').replaceChildren(h('div', {}, bar, h('div', { class: 'shell' }, h('nav', { class: 'side' }, h('h1', {}, h('i'), ctx.businesses[0]?.name || 'محل الجملة'), items.map(n => link(n))), main), bottomNav(items, link, signal)));
+  addEventListener('syncstate', updateBar, { signal }); updateBar();
 }
-function bottomNav(items, link) {
+function bottomNav(items, link, signal) {
   const main = items.slice(0, 4), more = items.slice(4);
   const nav = h('nav', { class: 'bottom' }, main.map(n => link(n)));
   if (!more.length) return nav;
@@ -90,9 +95,9 @@ function bottomNav(items, link) {
   const btn = h('button', { class: 'morebtn', id: 'morebtn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); setMore(sheet.hidden); } }, icon('ellipsis'), h('span', {}, 'المزيد'));
   function setMore(open) { sheet.hidden = !open; btn.setAttribute('aria-expanded', String(open)); }
   sheet.addEventListener('click', () => setMore(false));
-  document.addEventListener('click', e => { if (!sheet.hidden && !sheet.contains(e.target)) setMore(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') setMore(false); });
-  window.addEventListener('hashchange', () => setMore(false));
+  document.addEventListener('click', e => { if (!sheet.hidden && !sheet.contains(e.target)) setMore(false); }, { signal });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setMore(false); }, { signal });
+  window.addEventListener('hashchange', () => setMore(false), { signal });
   nav.append(btn, sheet); return nav;
 }
 async function updateBar() {
@@ -104,11 +109,40 @@ async function updateBar() {
       h('button', { class: 'iconbtn', id: 'themebtn', title: 'الوضع الداكن/الفاتح', 'aria-label': 'تبديل الوضع الداكن', onclick: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyTheme(t); try { localStorage.setItem('theme', t); } catch {} } }, icon('moon'))));
 }
 async function route() {
-  const name = (location.hash.replace('#/', '') || 'dashboard').split('/')[0]; current = views[name] ? name : 'dashboard';
-  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === current));
+  const epoch = ++navigation;
+  const name = (location.hash.replace('#/', '') || 'dashboard').split('/')[0];
+  current = NAV.some(([route]) => route === name) ? name : 'dashboard';
+  if (current === 'dashboard') {
+    if (home) return;
+    legacyListeners?.abort(); legacyListeners = null;
+    try {
+      // Load only the home module on this route, without loading catalog rows for a summary.
+      const { mountHome } = await import('./mikyal-home.js');
+      if (epoch !== navigation) return;
+      home = mountHome($('#app'), ctx, { applyTheme, focus: !initialRoute });
+    } catch {
+      if (epoch === navigation) $('#app').replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح الرئيسية. حدّث الصفحة وحاول مجددًا.'));
+    } finally { if (epoch === navigation) initialRoute = false; }
+    return;
+  }
+  home?.dispose(); home = null; initialRoute = false;
+  if (!$('#main')) renderShell();
+  document.querySelectorAll('[data-nav]').forEach(a => {
+    const active = a.dataset.nav === current;
+    a.classList.toggle('on', active);
+    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   $('#morebtn')?.classList.toggle('on', !!$('#moresheet [data-nav].on'));
-  const main = $('#main'); main.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
-  try { await loadCatalog(); main.replaceChildren(await views[current](ctx)); } catch (e) { main.replaceChildren(h('div', { class: 'card bad' }, 'تعذّر التحميل: ' + errText(e))); }
+  const main = $('#main'); const routeName = current;
+  main.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
+  try {
+    const [{ views }] = await Promise.all([import('./views.js'), loadCatalog()]);
+    if (epoch !== navigation) return;
+    const content = await views[routeName](ctx);
+    if (epoch === navigation) main.replaceChildren(content);
+  } catch (e) {
+    if (epoch === navigation) main.replaceChildren(h('div', { class: 'card bad' }, 'تعذّر التحميل: ' + errText(e)));
+  }
 }
 export const refresh = route;
 export async function switchBusiness(id) { await D.kvSet('business_id', id); location.reload(); }

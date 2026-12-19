@@ -19,7 +19,7 @@ async function raw(path, opts = {}) {
   const c = await config();
   let r;
   try { r = await fetch(c.supabaseUrl.replace(/\/$/, '') + path, { ...opts, headers: { 'Content-Type': 'application/json', apikey: c.supabaseAnonKey, ...(opts.headers || {}) } }); }
-  catch (e) { throw new ApiError('لا يوجد اتصال بالخادم', 0, 'OFFLINE', true); }
+  catch (e) { if (opts.signal?.aborted) throw opts.signal.reason; throw new ApiError('لا يوجد اتصال بالخادم', 0, 'OFFLINE', true); }
   let body = null; try { body = await r.json(); } catch {}
   if (!r.ok) throw new ApiError((body && (body.message || body.error_description || body.msg)) || ('HTTP ' + r.status), r.status, body && (body.code || body.error), false);
   return body;
@@ -43,10 +43,10 @@ async function authed(path, opts = {}) {
 }
 // قراءة مباشرة لجدول تحت سياسات RLS (للقراءة فقط؛ مثل audit_logs). query بصيغة PostgREST.
 export const select = (table, query = '') => authed('/rest/v1/' + table + (query ? '?' + query : ''), { method: 'GET' });
-export async function rpc(fn, args = {}) {
+export async function rpc(fn, args = {}, { signal } = {}) {
   if (!session) throw new ApiError('غير مسجّل الدخول', 401, 'NO_SESSION');
   if (Date.now() > session.expires_at) { try { await refresh(); } catch (e) { if (!e.offline) throw e; } }
-  const call = () => raw('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args), headers: { Authorization: 'Bearer ' + session.access_token } });
+  const call = () => raw('/rest/v1/rpc/' + fn, { signal, method: 'POST', body: JSON.stringify(args), headers: { Authorization: 'Bearer ' + session.access_token } });
   try { return await call(); }
   catch (e) { if (e.status === 401) { await refresh(); return call(); } throw e; }
 }

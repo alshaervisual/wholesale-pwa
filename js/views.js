@@ -686,14 +686,6 @@ function reportTab(k) {
 }
 
 // ---------------- لوحة التحكم / المزامنة / الإعدادات ----------------
-async function dashboard(ctx) {
-  const box = h('div', { id: 'kpis' });
-  if (can(ctx.perms, 'reports.view_cost') && navigator.onLine) { try { const r = await rpc('report_summary', { p_business: B(), p_from: monthStart(), p_to: today() });
-    box.append(kpis([['مبيعات الشهر', money(r.net_sales), 'k-pos', 'shopping-cart'], ['مجمل الربح', money(r.gross_profit), 'k-pos', 'trending-up'], ['ربح الشهر', money(r.net_profit), r.net_profit >= 0 ? 'k-pos' : 'k-neg', 'trending-up'], ['مصاريف تشغيلية', money(r.operating_expenses), 'k-warn', 'receipt'], ['قيمة المخزون', money(r.stock_value_now), 'k-info', 'package'], ['ديون الزبائن', money(r.receivables), 'k-warn', 'receipt'], ['ديون الموردين', money(r.payables), 'k-warn', 'receipt'], ['الصناديق', money(r.cash_total), 'k-pos', 'wallet']])); } catch (e) { box.append(h('p', { class: 'muted' }, errText(e))); } }
-  else box.append(h('p', { class: 'muted' }, 'اختر من القائمة. (المؤشرات المالية تتطلب صلاحية واتصالاً)'));
-  const low = cat.products.filter(p => cat.warehouses.reduce((a, w) => a + stockOf(p.id, w.id), 0) <= (p.reorder_level_base || 0) && p.reorder_level_base > 0);
-  return h('div', {}, top('لوحة التحكم'), h('div', { class: 'card' }, h('h3', {}, 'ملخص هذا الشهر'), box), low.length ? h('div', { class: 'card' }, h('h3', {}, 'أصناف تحت حد إعادة الطلب'), dataTable([['الصنف', r => r.name]], low)) : null);
-}
 async function syncView() {
   const box = h('div'); const draw = async () => { const ops = await SY.list(); const c = await SY.counts();
     box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'kpi' }, h('b', {}, c.pending), h('span', {}, 'معلّقة')), h('div', { class: 'kpi' }, h('b', {}, c.failed), h('span', {}, 'فاشلة')), h('div', { class: 'kpi' }, h('b', {}, c.processed), h('span', {}, 'تمت')), h('button', { class: 'btn fix', id: 'sync-now', onclick: async () => { await SY.flush(); draw(); } }, 'مزامنة الآن')),
@@ -759,4 +751,4 @@ async function invoices(ctx) {
   const cam = cameraSupported() ? h('button', { type: 'button', class: 'btn sec fix', id: 'fnd-cam', 'aria-label': 'مسح باركود الفاتورة بالكاميرا', onclick: () => scanWithCamera(go) }, iconEl('scan-barcode')) : null;
   return h('div', {}, top('كاشف الفواتير'), kinds, h('div', { class: 'card' }, h('div', { class: 'picker-row' }, h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl('search')), q), cam), h('div', { class: 'row' }, field('من', from), field('إلى', to), field('الحالة', status)), sum, box));
 }
-export const views = { dashboard, sales, purchases, invoices, items, inventory, finance, reports, sync: syncView, settings };
+export const views = { sales, purchases, invoices, items, inventory, finance, reports, sync: syncView, settings };

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="../css/app.css"><link rel="stylesheet" href="../css/design2.css"><link rel="stylesheet" href="../css/mikyal-home.css">
+<title>Mikyal home · synthetic fixture</title>
+</head><body><div id="app" aria-live="polite"></div>
+<script type="module">
+import { mountHome } from '../js/mikyal-home.js';
+import { state } from '../js/sync.js';
+import * as D from '../js/idb.js';
+const mode = new URL(location).searchParams.get('story') || 'normal';
+const permissions = mode === 'restricted' ? [] : ['reports.view', 'reports.view_cost', 'sales.create', 'purchases.create', 'finance.manage'];
+const biz = { id: 'synthetic-a', name: 'تجارة السهل للجملة', currency: 'ILS' };
+const ctx = { business: biz.id, businesses: [biz], perms: permissions };
+state.pullAccess = mode === 'unknown' ? null : { business: biz.id, permissions };
+let readCalls = [];
+let rejectOnce = mode === 'error';
+const records = [
+  { op_id: 'local-wait', status: 'pending', business_id: biz.id }, { op_id: 'local-send', status: 'sending', business_id: biz.id },
+  { op_id: 'local-fail', status: 'conflict', business_id: biz.id }, { op_id: 'other-business', status: 'pending', business_id: 'synthetic-b' },
+  { op_id: 'local-posted', status: 'processed', business_id: biz.id },
+];
+if (mode === 'bench') {
+  for (let n=0; n<2000; n++) records.push({ op_id: `historical-${n}`, status: 'processed', business_id: biz.id, payload: { memo: 'Synthetic operation '.repeat(8) } });
+  for (let n=0; n<100; n++) records.push({ op_id: `open-other-${n}`, status: 'pending', business_id: 'synthetic-b' });
+}
+const read = async (name, params, { signal }) => {
+  readCalls.push({ name, params });
+  if (mode === 'bench') await new Promise(resolve => setTimeout(resolve, 20));
+  if (signal.aborted) throw signal.reason;
+  if (rejectOnce) { rejectOnce = false; throw new Error('Synthetic read error'); }
+  if (mode === 'denied') throw Object.assign(new Error('Synthetic denial'), { status: 403, code: '42501' });
+  if (mode === 'missing') return { from: params.p_from, to: params.p_to, net_sales: null };
+  return { from: params.p_from, to: params.p_to, net_sales: mode === 'empty' ? 0 : 128460.50, gross_profit: mode === 'empty' ? 0 : 24980.25, net_profit: mode === 'empty' ? 0 : mode === 'negative' ? '-0.000001' : 18640, unitemized_pending_amount: 999999 };
+};
+const applyTheme = theme => document.documentElement.dataset.theme = theme;
+applyTheme(localStorage.getItem('theme') || 'light');
+await D.putMany('outbox', mode === 'empty' ? [] : records);
+function mount(sample = mode !== 'bench') { return mountHome(document.querySelector('#app'), ctx, { applyTheme, read, sample,
+  readQueue: mode === 'queue-error' ? () => Promise.reject(new Error('Synthetic queue failure')) : undefined }); }
+let home = mount();
+window.fixture = { readCalls, state, biz, animate() { window.dispatchEvent(new Event('syncstate')); }, remount() { home.dispose(); home = mount(false); } };
+</script></body></html>

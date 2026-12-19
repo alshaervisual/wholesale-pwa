@@ -5,11 +5,11 @@ import * as D from './idb.js';
 import { rpc, ApiError } from './api.js';
 import { uuid } from './util.js';
 
-const S = { business: null, device: null, flushing: false, again: false, timer: null, backoff: 0, online: navigator.onLine, lastError: null, lastSync: null };
+const S = { business: null, device: null, flushing: false, again: false, timer: null, backoff: 0, online: navigator.onLine, lastError: null, lastSync: null, pullAccess: null };
 export const state = S;
 const emit = () => window.dispatchEvent(new CustomEvent('syncstate'));
 
-export async function init(business, device) { S.business = business; S.device = device;
+export async function init(business, device) { S.business = business; S.device = device; S.pullAccess = null;
   // استرجاع بعد انهيار: العمليات العالقة في "sending" ترجع للانتظار (آمن بسبب idempotency)
   for (const o of await D.all('outbox')) if (o.status === 'sending') { o.status = 'pending'; await D.put('outbox', o); }
   addEventListener('online', () => { S.online = true; emit(); flush(); }); addEventListener('offline', () => { S.online = false; emit(); });
@@ -89,7 +89,8 @@ async function purge() { const o = (await D.all('outbox')).filter(x => x.status 
 // تنزيل الكتالوج والمخزون (لا نكتب فوق بيانات تنتظر عمليات محلية معلّقة بنفس المعرّف)
 export async function pull() {
   if (!S.business || !navigator.onLine) return;
-  const p = await rpc('sync_pull', { p_business: S.business });
+  const business = S.business;
+  const p = await rpc('sync_pull', { p_business: business });
   const unsent = (await D.all('outbox')).filter(o => o.status === 'pending' || o.status === 'sending');
   const pendingIds = new Set(unsent.filter(o => o.type === 'upsert').map(o => o.payload.row?.id));
   for (const t of ['products', 'product_units', 'product_barcodes', 'product_categories', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'product_suppliers', 'barcode_conflicts']) {
@@ -98,6 +99,10 @@ export async function pull() {
   }
   await D.replaceAll('stock', p.stock.map(s => ({ k: s.product_id + '|' + s.warehouse_id, ...s })));
   await D.kvSet('permissions', p.permissions); await D.kvSet('last_pull', p.server_time);
+  // Keep the in-memory authorization identity stable when a periodic pull changes nothing.
+  const nextAccess = Array.isArray(p.permissions) ? [...new Set(p.permissions)].sort() : null;
+  if (!nextAccess) S.pullAccess = null;
+  else if (S.pullAccess?.business !== business || S.pullAccess.permissions.join('|') !== nextAccess.join('|')) S.pullAccess = { business, permissions: nextAccess };
   emit();
 }
 

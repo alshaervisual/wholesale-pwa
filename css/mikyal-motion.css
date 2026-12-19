@@ -1,0 +1,25 @@
+/* Mikyal motion tokens, wired into the Mikyal home route only. */
+.mk-home {
+  --motion-duration-instant: 0ms;
+  --motion-duration-press: 80ms;
+  --motion-duration-quick: 120ms;
+  --motion-duration-standard: 180ms;
+  --motion-duration-overlay: 240ms;
+  --motion-duration-large: 300ms;
+  --motion-ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --motion-ease-enter: cubic-bezier(.16, 1, .3, 1);
+  --motion-ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --motion-ease-linear: linear;
+  --motion-route-inline-end: 16px;
+}
+.mk-home[dir="rtl"] { --motion-route-inline-end: -16px; }
+@media (prefers-reduced-motion: reduce) {
+  .mk-home {
+    --motion-duration-press: 0ms;
+    --motion-duration-quick: 0ms;
+    --motion-duration-standard: 0ms;
+    --motion-duration-overlay: 0ms;
+    --motion-duration-large: 0ms;
+    --motion-route-inline-end: 0px;
+  }
+}
