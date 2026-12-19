@@ -237,7 +237,18 @@ export function mountSale(container, ctx, {
     if (check.error) { node.error.dataset.validation=check.error; error(check.error); if(check.focus){check.focus.setAttribute('aria-invalid','true');check.focus.focus();} return; }
     node.error.dataset.validation=''; error('');
     const okLabel=lang==='ar'?'تأكيد وحفظ':'Confirm and save';
-    const confirmation=showDialog(lang==='ar'?'راجع الفاتورة قبل الحفظ':'Review invoice before saving',h('p',{},lang==='ar'?'المجموع: ':'Total: ',amount(check.total,currency)),h('p',{},lang==='ar'?'الحفظ على الجهاز أولًا. ما بنقول إنها تسجّلت إلا بعد تأكيد مكيال.':'Saved on this device first. Only the server can confirm posting.'));
+    const details=(label,value)=>h('div',{},h('dt',{},label),h('dd',{},value));
+    // Show the validated draft, including any invoice discount distributed across the lines.
+    const rows=check.payload.items.map(item=>h('li',{class:'ms-review-item'},
+      h('strong',{},productMap[item.product_id].name),
+      h('dl',{},details(t.unit,unitMap[item.unit_id].unit_name),
+        details(t.qty,h('bdi',{dir:'ltr'},fmtQty(item.qty))),
+        details(t.lineTotal,amount(item.qty*item.price-item.discount,currency)))));
+    const confirmation=showDialog(lang==='ar'?'راجع الفاتورة قبل الحفظ':'Review invoice before saving',
+      h('section',{class:'ms-review-items','aria-labelledby':'ms-review-items-title'},
+        h('h3',{id:'ms-review-items-title'},t.items),h('ul',{class:'ms-review-list',role:'list'},rows)),
+      h('div',{class:'ms-review-total'},t.total,amount(check.total,currency)),
+      h('p',{},lang==='ar'?'الحفظ على الجهاز أولًا. ما بنقول إنها تسجّلت إلا بعد تأكيد مكيال.':'Saved on this device first. Only the server can confirm posting.'));
     if(!confirmation)return;
     const cancel=confirmation.querySelector('[data-sheet-close]');cancel.replaceChildren(lang==='ar'?'إلغاء':'Cancel');cancel.className='mk-secondary';cancel.setAttribute('aria-label',lang==='ar'?'إلغاء':'Cancel');
     confirmation.append(h('div',{class:'ms-pilot-dialog-actions'},button(okLabel,()=>{confirmation.close();commit(check);},'mk-primary',{id:'ms-confirm'})));

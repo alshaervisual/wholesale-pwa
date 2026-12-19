@@ -121,6 +121,15 @@
 .ms-result-actions .mk-secondary{font-size:13px}
 .ms-dialog{position:fixed;inset:auto 0 0;margin:0;inline-size:100%;max-inline-size:none;max-block-size:88dvh;overflow:auto;background:var(--mk-canvas);color:var(--mk-ink);border:1px solid var(--mk-control);border-radius:var(--mk-radius-panel) var(--mk-radius-panel) 0 0;padding:14px;padding-block-end:max(14px,env(safe-area-inset-bottom));animation:ms-sheet var(--motion-duration-overlay) var(--motion-ease-enter);font:inherit;}
 .ms-dialog::backdrop{background:#091413a5}
+.ms-review-items h3{font:inherit;font-weight:700;margin:0 0 6px}
+.ms-review-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ms-review-item{padding:8px 10px;border:1px solid var(--mk-divider);border-radius:var(--mk-radius-control);background:var(--mk-ground);overflow-wrap:anywhere}
+.ms-review-item dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.75fr) minmax(0,1.5fr);gap:7px;margin:4px 0 0}
+.ms-review-item dt{font-size:.8rem;color:var(--mk-muted)}
+.ms-review-item dd{margin:0;font-weight:650}
+.ms-review-item dl>div:last-child{text-align:end}
+.ms-review-item .ms-amount,.ms-review-total .ms-amount{white-space:normal}
+.ms-review-total{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-weight:750;border-block-start:1px solid var(--mk-divider);margin-block-start:12px;padding-block-start:10px;overflow-wrap:anywhere}
 .ms-dialog-title{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .ms-dialog h2{font-size:18px;margin:0}
 .ms-dialog p,.ms-dialog label,.ms-dialog-actions{margin-block:7px!important}

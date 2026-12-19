@@ -70,12 +70,28 @@ def gallery(browser,origin,out,axe_path):
         p.locator('.mk-reg-back').click();expect(p.locator('.mk-reg-search input')).to_have_value('S-01042');expect(p.locator('.mk-reg-row')).to_have_count(1)
         p.get_by_role('button',name='الفترة',exact=True).click();expect(p.get_by_role('dialog')).to_be_visible();p.screenshot(path=out/f'period-{tag}.png',animations='disabled');p.keyboard.press('Escape');expect(p.get_by_role('button',name='الفترة',exact=True)).to_be_focused()
         state['deny_read']=True;p.reload();expect(p.locator('main .mk-reg-note')).to_contain_text('ما عندك صلاحية');assert not p.locator('.mk-reg-row').count();state['deny_read']=False
-        p.locator('.mk-reg-actions .mk-reg-primary').click();expect(p.locator('#ms-search')).to_be_visible();p.locator('#ms-search').fill('MK-101');p.locator('#ms-search').press('Enter');p.locator('#ms-account-0').select_option('cash');expect(p.locator('.ms-totals')).to_contain_text('24.50');p.screenshot(path=out/f'new-{tag}.png',animations='disabled')
-        p.locator('.mk-reg-back').click();expect(p.get_by_role('dialog')).to_contain_text('تغييرات ما انحفظت');p.screenshot(path=out/f'unsaved-{tag}.png',animations='disabled');p.get_by_role('button',name='كمّل التعديل').click();expect(p.locator('.ms-line')).to_have_count(1)
+        p.locator('.mk-reg-actions .mk-reg-primary').click();expect(p.locator('#ms-search')).to_be_visible()
+        for code in ['MK-101','MK-102']:
+            p.locator('#ms-search').fill(code);p.locator('#ms-search').press('Enter')
+        p.get_by_role('textbox',name='الكمية: أرز بسمتي · 1',exact=True).fill('2')
+        p.get_by_role('textbox',name='الخصم: أرز بسمتي · 1',exact=True).fill('1')
+        p.get_by_role('textbox',name='الكمية: زيت زيتون بكر · 2',exact=True).fill('3')
+        p.locator('button[aria-controls="ms-adjustment"]').click();p.locator('#ms-adjustment input').fill('140');p.locator('#ms-account-0').select_option('cash');expect(p.locator('.ms-totals')).to_contain_text('140.00');p.screenshot(path=out/f'new-{tag}.png',animations='disabled')
+        p.locator('.mk-reg-back').click();expect(p.get_by_role('dialog')).to_contain_text('تغييرات ما انحفظت');p.screenshot(path=out/f'unsaved-{tag}.png',animations='disabled');p.get_by_role('button',name='كمّل التعديل').click();expect(p.locator('.ms-line')).to_have_count(2)
+        p.locator('#ms-save').click();expect(p.get_by_role('button',name='إلغاء',exact=True)).to_be_focused();p.keyboard.press('Escape');expect(p.locator('#ms-save')).to_be_focused();assert not sent
         p.evaluate('navigator.serviceWorker.ready');p.wait_for_function('navigator.serviceWorker.controller !== null');c.set_offline(True)
-        p.locator('#ms-save').click();expect(p.get_by_role('dialog')).to_be_visible();p.screenshot(path=out/f'review-{tag}.png',animations='disabled');p.locator('#ms-confirm').click();expect(p.locator('.ms-result')).to_have_attribute('data-state','queued');assert not sent;assert 'null' not in p.locator('.ms-result').inner_text()
+        p.locator('#ms-save').click();sheet=p.get_by_role('dialog');expect(sheet).to_be_visible()
+        items=sheet.locator('.ms-review-item');expect(items).to_have_count(2)
+        for item,name,fields in [(items.nth(0),'أرز بسمتي',['كيس','2','46.67 ILS']),(items.nth(1),'زيت زيتون بكر',['زجاجة','3','93.33 ILS'])]:
+            expect(item.locator('strong')).to_have_text(name);expect(item.locator('dd')).to_have_text(fields)
+        expect(sheet.locator('.ms-review-total .ms-amount')).to_have_text('140.00 ILS')
+        assert sheet.evaluate('(el) => el.scrollWidth <= el.clientWidth'),tag
+        if axe_path:
+            p.add_script_tag(path=axe_path);v=p.evaluate("async()=>(await axe.run('dialog[open]',{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.map(x=>[x.id,x.nodes.map(n=>n.target)])");assert not v,(tag,'review',v)
+        p.screenshot(path=out/f'review-{tag}.png',animations='disabled');p.locator('#ms-confirm').click();expect(p.locator('.ms-result')).to_have_attribute('data-state','queued');assert not sent;assert 'null' not in p.locator('.ms-result').inner_text()
         p.screenshot(path=out/f'queued-{tag}.png',animations='disabled');state['lose_first_ack']=True;c.set_offline(False);expect(p.locator('.ms-result')).to_have_attribute('data-state','posted',timeout=13000);assert len(sent)>=2 and len(saved)==1;assert 'null' not in p.locator('.ms-result').inner_text()
         assert len({x['op_id'] for x in sent})==len({x['payload']['id'] for x in sent})==1
+        assert [(i['unit_id'],i['qty'],i['discount']) for i in sent[0]['payload']['items']]==[('rice-base',2,2.33),('oil-base',3,2.67)]
         p.screenshot(path=out/f'posted-{tag}.png',animations='disabled');assert not failures,(tag,failures);assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),tag;c.close()
 
 def compare(browser,origins,runs):
