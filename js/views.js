@@ -6,6 +6,7 @@ import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fi
 import { iconEl } from './icons.js';
 import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
+import { mountInventoryReport } from './mikyal-inventory-reports.js';
 import { mountProductProfile } from './mikyal-product-profile.js';
 import { mountMikyalStock } from './mikyal-stock.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
@@ -859,6 +860,13 @@ const REPORTS = [['summary', 'الملخص وصافي الربح'], ['compare', 
 async function reports(ctx) {
   const [, ,view,partyId,origin,from,to]=location.hash.split('/');
   const biz=B(),actor=getSession()?.user?.id,canReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view');
+  const canInventoryReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view_cost');
+  if(view==='stock-report'||view==='counts'){
+    const business=ctx.businesses.find(x=>x.id===biz);
+    if(!business||!canInventoryReport())return h('div',{},top('تقارير المخزون'),h('p',{role:'alert'},'عرض تقارير المخزون يحتاج صلاحية تكلفة التقارير.'),h('a',{href:'#/reports'},'رجوع للتقارير'));
+    if(view==='stock-report'&&!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('قيمة المخزون'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة التقرير.'),h('a',{href:'#/reports'},'رجوع للتقارير'));
+    return mountInventoryReport({ctx,business,active:canInventoryReport,kind:view,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
+  }
   if(['accounts','statement','statement-classic'].includes(view)){
     if(!canReport())return h('div',{},top('الحسابات'),h('p',{role:'alert'},'عرض الحسابات يحتاج صلاحية التقارير.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية'));
     if(view==='accounts'){
@@ -879,7 +887,7 @@ async function reports(ctx) {
     if(!row||!canReport()||location.hash!==shownAt)return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من الجهة لكشف الحساب. تأكد من الاتصال وارجع للحسابات.'),reference);
     return h('div',{},top('كشف حساب '+row.name,reference),reportTab('statement',row,period));
   }
-  return h('div',{},top('التقارير',canReport()?h('a',{href:accountsPath(false),class:'btn sec'},iconEl('wallet'),'حسابات إلنا وعلينا'):null),tabs(REPORTS,'summary',async k=>reportTab(k)));
+  return h('div',{},top('التقارير',canReport()?h('a',{href:accountsPath(false),class:'btn sec'},iconEl('wallet'),'حسابات إلنا وعلينا'):null,canInventoryReport()?h('a',{href:'#/reports/stock-report',class:'btn sec'},'قيمة المخزون'):null,canInventoryReport()?h('a',{href:'#/reports/counts',class:'btn sec'},'الجرد والتالف'):null),tabs(REPORTS,view==='classic'&&canInventoryReport()&&['stock','counts'].includes(partyId)?partyId:'summary',async k=>reportTab(k)));
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);

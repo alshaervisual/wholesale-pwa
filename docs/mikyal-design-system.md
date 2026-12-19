@@ -56,3 +56,7 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 2. Add the route, component and schema/permission source to the section row. Record unknown/empty and offline behavior, with links back to any old functions still required.
 3. Save light/dark board-versus-running-app comparisons, visually inspect each at the same viewport, and test narrow/mobile/desktop, keyboard/focus and role gating. Record the local checkpoint as a candidate until explicitly approved.
 4. Before release: keep synthetic proof separate from live testing. Plan hands-on sessions for entry and correction workflows, inventory/counts, money/reports, offline/reconnect/permissions and real printing/device behavior. No release before visual approval, feature parity and agreed test exit criteria.
+
+### Inventory reports (v18 review candidate)
+
+Stock value is a current authorized snapshot, never a period KPI. The warehouse control uses confirmed choices. Value and reorder KPIs cover the whole selected warehouse scope, including any rows beyond the visible viewport. Count rows and damage events have separate groups and empty states. Counts use the selected inclusive period; damage links come from the exact scoped event table with verified matching report coverage, never a guess from product name alone. Existing exports and operational forms remain reachable separately. Source disagreements, missing permission and offline data are never shown as zeros.

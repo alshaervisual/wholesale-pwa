@@ -8,9 +8,9 @@ from playwright.sync_api import sync_playwright,expect
 sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikyal-sale-browser.py'));old=importlib.util.module_from_spec(sp);sp.loader.exec_module(old)
 BIZ=old.BIZ
 
-def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False,inventory=False,profile=False):
+def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_pay=False,accounts=False,inventory=False,profile=False,height=920):
     inventory=inventory or profile
-    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'inventory_error':False,'inventory_cost_error':False,'inventory_quantity_changed':False,'receipt_open_error':False,'receipt_open':260,'receipt_two':False,'reject_payment':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
+    c=b.new_context(viewport={'width':width,'height':height},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'list_error':False,'detail_currency':'ILS','detail_status':'posted','revision_error':False,'debts_error':False,'debts_empty':False,'statement_error':False,'statement_empty':False,'statement_metadata_error':False,'inventory_error':False,'inventory_cost_error':False,'inventory_quantity_changed':False,'inventory_report_error':False,'inventory_report_link_error':False,'receipt_open_error':False,'receipt_open':260,'receipt_two':False,'reject_payment':False,'mark_revisions':False,'meta_error':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     if inventory and role!='denied':perms+=['inventory.adjust']+(['reports.view_cost'] if role=='manager' else [])
     if supplier_pay:perms+=['finance.manage','documents.edit']
@@ -66,10 +66,18 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
         elif k in ('sales_invoices','purchase_invoices') and profile and parse_qs(u.query).get('select')==['id,business_id,status,doc_no,document_date']:
             q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['limit']==['1'];sale=k=='sales_invoices';ident='fe92b7c6-43e2-4871-ae37-82e1c1334253' if sale else '953ffcbe-99a2-4d14-ab1c-311bb8844042';assert q['id']==['in.('+ident+')'],q
             reply=[dict(id=ident,business_id=BIZ,status='posted',doc_no='S-01042' if sale else 'P-00322',document_date='2026-12-19')]
+        elif k=='report_counts_damage' and inventory:
+            assert 'reports.view_cost' in perms and d['p_business']==BIZ,d
+            if harness['inventory_report_error']:r.fulfill(status=503,json={'message':'counts failed'});return
+            reply=dict(counts=[dict(count_no='CNT-018',date='2026-12-16',type='periodic',product='طحين أبيض',system=25,counted=24,diff=-1)] if d['p_from']<='2026-12-16'<=d['p_to'] else [],damage=[dict(date='2026-12-19',product='أرز بسمتي',qty=2,type='damage',reason='تلف عبوة داخل المخزن')] if d['p_from']<='2026-12-19'<=d['p_to'] else [])
+        elif k=='damage_events' and inventory:
+            q=parse_qs(u.query);assert 'reports.view_cost' in perms and q['business_id']==['eq.'+BIZ] and q['and']==['(event_date.gte.2026-12-01,event_date.lte.2026-12-19)'],q
+            if harness['inventory_report_link_error']:r.fulfill(status=503,json={'message':'damage links failed'});return
+            pr='b4ab0d9a-71e2-4e72-bba7-9b9322c95c82';reply=[dict(id='47f4496f-7002-467f-bf6c-438ba18a270d',business_id=BIZ,product_id=pr,event_date='2026-12-19',quantity_base=2,event_type='damage',reason='تلف عبوة داخل المخزن',products=dict(id=pr,business_id=BIZ,name='أرز بسمتي',is_active=True))]
         elif k=='report_stock' and inventory:
             assert 'reports.view_cost' in perms and d['p_business']==BIZ and d['p_warehouse'] in ('warehouse','secondary',None),d
             if harness['inventory_cost_error']:r.fulfill(status=502,json={'message':'cost unavailable'});return
-            scope=d['p_warehouse'] or ('warehouse' if profile else None);rows=([('rice',48,888,18.5),('oil',12,28000,2333.333333),('lentils',24,2352,98)] if scope=='warehouse' else [('rice',7,140,20),('oil',0,0,None),('lentils',0,0,None)] if scope=='secondary' else [('rice',55,1028,18.690909),('oil',12,28000,2333.333333),('lentils',24,2352,98)])
+            scope=d['p_warehouse'] or ('warehouse' if profile else None);rows=([('rice',48,888,18.5),('oil',12,288,24),('lentils',24,2352,98)] if scope=='warehouse' else [('rice',7,140,20),('oil',0,0,None),('lentils',0,0,None)] if scope=='secondary' else [('rice',55,1028,18.690909),('oil',12,288,24),('lentils',24,2352,98)])
             reply=[dict(product_id=i,qty_base=q+(1 if harness['inventory_quantity_changed'] else 0),value=v,avg_unit_cost=a) for i,q,v,a in rows]
         elif k=='report_cash_movement' and accounts:reply=[{'cash_account_id':'cash','closing':500,'account':'الصندوق الرئيسي','opening':500,'in':0,'out':0}]
         elif k=='report_party_statement' and accounts:

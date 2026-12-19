@@ -128,7 +128,7 @@ async function updateBar() {
 async function route() {
   const epoch = ++navigation;
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
-  const stock=document.querySelector('.mk-stock-board,.mk-product-profile');if(stock?.stockBoard){stock.stockBoard.dispose();stock.stockBoard=null;}
+  const stock=document.querySelector('.mk-stock-board,.mk-product-profile,.mk-inventory-report');if(stock?.stockBoard){stock.stockBoard.dispose();stock.stockBoard=null;}
   const statement=document.querySelector('.mk-party-statement');if(statement?.partyStatement){statement.partyStatement.dispose();statement.partyStatement=null;}
   const directory=document.querySelector('.mk-party-accounts');if(directory?.accountDirectory){directory.accountDirectory.dispose();directory.accountDirectory=null;}
   const payPage=document.querySelector('.mk-supplier-pay'),supplierPayment=payPage?.supplierPaymentDraft;
