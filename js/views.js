@@ -6,6 +6,7 @@ import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fi
 import { iconEl } from './icons.js';
 import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
+import { mountMikyalStock } from './mikyal-stock.js';
 import { mountSupplierPayment } from './mikyal-supplier-payment.js';
 import { purchaseDetailView, verifiedPurchaseDetail } from './mikyal-purchase-detail.js';
 import { createPurchaseRegister } from './mikyal-purchase-register.js';
@@ -389,6 +390,8 @@ async function purchases(ctx) {
 // ---------------- الأصناف والجهات ----------------
 async function items(ctx) {
   const canEdit = can(ctx.perms, 'catalog.manage');
+  const [, ,mode,id]=location.hash.split('/');
+  if(mode==='file'&&id){const exists=cat.allProducts.some(row=>row.id===id);return h('div',{},top('ملف الصنف'),h('a',{href:'#/inventory'},'المخزون'),exists?h('button',{class:'btn',onclick:()=>product360(id,{canEdit})},'افتح ملف الصنف'):h('p',{role:'alert'},'ما لقينا هالصنف.'));}
   return tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ['conflicts', 'تعارض الباركودات' + (cat.conflicts?.length ? ` (${cat.conflicts.length})` : '')], ...(canEdit && can(ctx.perms, 'finance.manage') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {
     if (t === 'products') return productsTab(canEdit);
     if (t === 'import') return sheetImport();
@@ -625,7 +628,14 @@ function product360(pid, { canEdit = false, canCost = false } = {}) {
 // ---------------- المخزون والجرد ----------------
 async function inventory(ctx) {
   const canAdj = can(ctx.perms, 'inventory.adjust'); const canCost = can(ctx.perms, 'reports.view_cost');
-  return tabs([['stock', 'الأرصدة'], ['count', 'جرد'], ['damage', 'تالف/فاقد']], 'stock', async t => {
+  const [path,q]=location.hash.split('?'),[, ,mode,pid]=path.split('/');
+  if(!mode||mode==='list'||mode==='quick'){
+    const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(r=>r.id===biz);
+    const active=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&['sales.create','reports.view','reports.view_cost','inventory.adjust'].some(perm=>can(ctx.perms,perm));
+    if(!business||!active())return h('div',{},top('المخزون'),h('p',{role:'alert'},'ما عندك صلاحية لقراءة أرصدة المخزون.'),h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
+    return mountMikyalStock({ctx,business,active,canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canAdjust:canAdj,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click(),product:mode==='quick'?(pid||'invalid'):'',params:new URLSearchParams(q)});
+  }
+  return tabs([['stock', 'الأرصدة'], ['count', 'جرد'], ['damage', 'تالف/فاقد']], ['count','damage'].includes(mode)?mode:'stock', async t => {
     if (t === 'stock') return stockTab(canCost, can(ctx.perms, 'catalog.manage'));
     if (!canAdj) return h('p', { class: 'muted' }, 'ليست لديك صلاحية الجرد والتالف');
     return t === 'count' ? countTab(can(ctx.perms, 'catalog.manage')) : damageTab();

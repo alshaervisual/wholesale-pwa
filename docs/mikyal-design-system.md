@@ -1,0 +1,56 @@
+# مكيال | Design implementation reference
+
+This file tracks the design actually built in the local pilot. The approved Apple design books are the visual authority. A local review candidate is not user approval or a release. This file does not update Figma. It links each implemented pattern to its code so the file cannot silently become a second visual spec.
+
+## Foundations
+
+- Product name: `مكيال` in Arabic, `Mikyal` in English. Use the approved stacked layer icon, in its original geometry and order (`mikyalMark` in `js/mikyal-pilot-ui.js`); no alternate mark. The business name is secondary and comes from the selected business, not demo wording.
+- Direction and language: Arabic layout is RTL; document IDs, barcodes, money and numerical quantities use isolated LTR spans. Keep values in their source currency and amounts at their supported precision. Arabic titles stay conversational; accounting states distinguish `إلنا` and `علينا`, local queue, server confirmed, conflict, unavailable and empty. Never substitute zero or a plausible label for unavailable data.
+- Type: `Mikyal Arabic` is Noto Sans Arabic, `Mikyal Inter` is Inter. Both are bundled in `fonts/mikyal/` and declared in `css/mikyal-home.css`; RTL cascade falls back to Tajawal and system fonts. Approved content uses 14px base with 1.65 line height, page title 24–30px responsive, subsection title 18px, field/secondary 13px, small identity 11–12px. Metrics use tabular numbers, 19.2–24.8px size, bold; currency markers stay secondary but readable. See each component selector for exact weights.
+- Spacing: `--s1` through `--s8`: 4 / 8 / 12 / 16 / 20 / 24 / 28 / 32px. Common body: 16px top, 20px horizontal, 18px bottom, and 20px section gap. Reduce horizontal body and header to 14px at 350px and below. Field columns use 8px gaps and 4px label gap; two columns stay minmax-safe. List rows are 61–62px minimum, with 8–9px inner padding and 1px separators. Controls have 10px radius (44px min height, 50px for primary field grids), cards 16px, bottom sheets 24px top corners. The solid brand button is for the consequential next action; do not make the selected tab compete with it.
+- Responsive: common stock/purchase/account shell is bounded to 500px below 1000px and uses a safe-area dock. From 1000px, use a 1240px container with 11.75rem navigation rail, 1.375rem gap and flexible content; active nav changes its indicator from bottom to inline edge. Some dedicated Home/Sales surfaces retain their own exact limits; their source selectors are listed below. Use the native sheet close/cancel path and a visible 2px focus ring. Keep touch targets at least 44px wherever the component owns the control; small informational labels are not controls.
+
+### Semantic colors
+
+Values below resolve from `css/mikyal-approved.css`. Keep the separate older screen tokens in `css/tokens.css`; never reuse them as substitutes for the approved colors.
+
+| Usage | Token | Light | Dark |
+|---|---|---|---|
+| Canvas | `--ground` | `#f6f6f3` | `#1c1f20` |
+| Card, inputs, dock | `--paper` | `#fff` | `#232627` |
+| Quiet icon tile | `--tint` | `#edeeeb` | `#303536` |
+| Main text | `--ink` | `#171b1a` | `#f1f4f2` |
+| Secondary text | `--dim` | `#515956` | `#b8c1bd` |
+| Divider / input outline | `--rule` / `--field` | `#d9ddd9` / `#767e79` | `#3e4543` / `#858e8b` |
+| Primary / primary text | `--brand` / `--on-brand` | `#006452` / `#fff` | `#96e6c6` / `#12251f` |
+| Selected nav / accent | `--brand-quiet` / `--accent` | `#ddf2e9` / `#8ce7b0` | `#294839` / `#a2f0bc` |
+| Confirmed text / fill | `--ok` / `--ok-bg` | `#08613a` / `#e3f4e9` | `#a5e6b1` / `#253d2d` |
+| Warning text / fill | `--warn` / `--warn-bg` | `#795000` / `#fff1d6` | `#ffdda0` / `#433923` |
+| Error text / fill | `--err` / `--err-bg` | `#a62835` / `#fcecef` | `#ffc1c8` / `#432c31` |
+| Information text / fill | `--info` / `--info-bg` | `#244d84` / `#e7effd` | `#bad4ff` / `#293848` |
+| Hero gradient | `--hero` / `--hero-deep` | `#0c352e` / `#102822` | `#19473b` / `#142f28` |
+| Hero text / muted / rule | `--hero-ink` / `--hero-dim` / `--hero-rule` | `#fcfefa` / `#c7e6d9` / `#437263` | `#fcfefa` / `#d1e8dc` / `#528476` |
+| Chart series 1–4 | `--chart-1`…`--chart-4` | `#086d55`, `#315185`, `#885905`, `#994354` | `#8ee0bd`, `#a7c9ff`, `#efc275`, `#f3a9b6` |
+
+## Components and sections
+
+| Component or pattern | Active code and specification |
+|---|---|
+| Shell, brand identity, mode switch, More, dock / rail | `js/mikyal-pilot-ui.js`; `css/mikyal-approved.css` and `.mp-brandbar`, `.mp-theme`, `.mp-dock` in `css/mikyal-purchase.css`. Four labeled nav destinations and selected fill; no alternate product mark. |
+| Breadcrumb / page heading / section heading | `.mp-head`, `.mp-sp-back`, `.mp-section-name`; eyebrow link is quiet brand, title is dark ink. No underline on default card rows; visible focus and hover instead. |
+| Card, metric grid, typographic rows, status chip, search bar | `.mp-metrics`, `.mp-archive-list`, `.mp-archive-row`, `.mp-bill-mark`, `.mp-bill-state`, `.mp-register-search`, `.mp-detail-rows`. Use separators within a shared card. Display direction/status as text and icon, not color alone. |
+| Form field/row, optional sections, validations | `.mp-fields`, `.mp-board-line-grid`, `.mp-extra-options`, `.mp-pay-options`, `.mp-validation`; label every field. Use collapsed extras rather than removing legacy features. Never prefill a consequential amount merely to match demo art. |
+| Sheets and review states | `.mp-picker-sheet`, `.mp-register-period`, `.mp-review`, `.mp-review-actions`; use modal focus, close/cancel and button for a new step. Review makes no finance mutation; only explicit confirmation can enqueue. Color and copy distinguish loading, empty, unavailable, pending and posted. |
+| Home and Sales pilot, earlier visual proof | `css/mikyal-home.css`, `css/mikyal-sale.css`, `css/mikyal-register.css`; `js/mikyal-home.js`, `js/mikyal-sale.js`, `js/mikyal-register.js`. KPI tiles, hero, fast item selection, invoice lines, payment drawer, invoice register and official copy actions. See `docs/mikyal-home.md` and `docs/mikyal-sales-invoice.md` for those pilot limits; final board-by-board closeout is separate. |
+| Printed sales copy (separate workstream) | `css/mikyal-copy.css`, `js/mikyal-copy*.js`; pure paper white/ink output, A4 and thermal layouts, business mark, signed/unsigned approval stamp, verified status. A local queued document is not an official copy. |
+| Purchases, approved local v12 | `docs/mikyal-purchase-pilot.md` and `css/mikyal-purchase.css`; entry with optional payment split, purchase register and genuine superseded badge, purchase detail rows, action sheet; supplier payment with manual allocation and unallocated amount. No expiry or invoice notes. |
+| Accounts directory and statements, approved local v13/v14 | `js/mikyal-party-accounts.js`, `js/mikyal-party-statement.js`; tabs, status/filter sheet, paired signed metrics, movements, verified cashbox/display number, date sheet, existing detail/export route. A dual-role party has one net balance; filtered debit/credit status is not invoice outstanding. |
+| Customer receipt and review, v15 candidate | `js/mikyal-supplier-payment.js` shared allocation form; `.mp-receipt-options`, `.mp-receipt-review`. Board is manual first and oldest-first remains optional. Review adds exact payer, cashbox, date and explicit final confirmation. Unavailable invoices are explicit; no allocation is assumed. |
+| Inventory list, quick look and filters, v16 candidate | `js/mikyal-stock.js`, `.mk-stock-board`, `.mp-stock-row`, `.mp-stock-window`, `.mp-stock-filter`, `.mp-stock-quick`. Confirmed business/warehouse quantity, base unit and reorder status; cost totals and unit average only with `reports.view_cost`. The quick-card links to full product; preserve classic stock table, inventory count drafts and damage. |
+
+## How to update this reference with each section
+
+1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.
+2. Add the route, component and schema/permission source to the section row. Record unknown/empty and offline behavior, with links back to any old functions still required.
+3. Save light/dark board-versus-running-app comparisons, visually inspect each at the same viewport, and test narrow/mobile/desktop, keyboard/focus and role gating. Record the local checkpoint as a candidate until explicitly approved.
+4. Before release: keep synthetic proof separate from live testing. Plan hands-on sessions for entry and correction workflows, inventory/counts, money/reports, offline/reconnect/permissions and real printing/device behavior. No release before visual approval, feature parity and agreed test exit criteria.
