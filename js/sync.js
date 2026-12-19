@@ -19,7 +19,7 @@ export async function init(business, device) { S.business = business; S.device =
 let seqc = 0;
 export async function enqueue(type, payload, label = '') {
   const op = { op_id: uuid(), seq: Date.now() * 1000 + (seqc++ % 1000), type, payload: { ...payload, id: payload.id || uuid() }, status: 'pending', created_at: new Date().toISOString(),
-    business_id: S.business, label, attempts: 0, error: null, result: null };
+    business_id: S.business, actor_id: getSession()?.user?.id||null, device_id: S.device, label, attempts: 0, error: null, result: null };
   await D.put('outbox', op); emit();
   return op;
 }

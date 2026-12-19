@@ -54,6 +54,8 @@ Values below resolve from `css/mikyal-approved.css`. Keep the separate older scr
 
 | Reports hub and reports, v20 candidate | `js/mikyal-reports-board.js`. Access checks match the exact RPC or table policy before reads. Period reports have date ranges; current balances and integrity do not. Current posted purchase invoices exclude superseded originals and are not net of independent returns. Cash totals never mix currencies. Confirmed empty, forbidden, offline and unavailable are separate from zero. Prior exports remain available. |
 
+| Operation records and invoice revisions, v21 candidate | `js/mikyal-operation-logs.js`. Local records belong to the authenticated actor and its verified device ID; older rows without attribution are not assumed to belong to the active user. Server received/accepted is distinct from posted. Audit uses metadata and reason only, and correction event links require an exact invoice and a separate invoice-read permission. Revision comparisons do not change any transaction. Old synchronization actions remain separately accessible. |
+
 ## How to update this reference with each section
 
 1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.

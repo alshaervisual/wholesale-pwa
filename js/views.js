@@ -8,6 +8,7 @@ import { mountPartyStatement, statementPath, statementRange } from './mikyal-par
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
 import { mountInvoiceFinder, kinds as correctionKinds, findPath } from './mikyal-invoice-finder.js';
+import { mountOperationLogs } from './mikyal-operation-logs.js';
 import { mountReportsBoard, reportPages } from './mikyal-reports-board.js';
 import { mountInventoryReport } from './mikyal-inventory-reports.js';
 import { mountProductProfile } from './mikyal-product-profile.js';
@@ -936,13 +937,25 @@ function reportTab(k, initialParty, initialPeriod) {
 }
 
 // ---------------- لوحة التحكم / المزامنة / الإعدادات ----------------
-async function syncView() {
+async function syncView(ctx) {
+  const [, ,path,kind,id]=location.hash.split('?')[0].split('/');
+  if(path==='classic')return syncClassicView();
+  const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(x=>x.id===biz);
+  const active=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz;
+  const perms=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms;
+  const mayServer=()=>active()&&can(perms(),'users.manage');
+  const mayAudit=()=>active()&&(can(perms(),'reports.view_cost')||mayServer());
+  const mayInvoice=kind=>active()&&['sale','purchase'].includes(kind)&&(can(perms(),kind==='sale'?'sales.create':'purchases.create')||can(perms(),'reports.view')||can(perms(),'reports.view_cost'));
+  if(!business||!active())return h('div',{},top('المزامنة'),h('p',{role:'alert'},'ما قدرنا نتحقق من المنشأة والسجل.'));
+  return mountOperationLogs({ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,applyTheme:()=>document.getElementById('themebtn')?.click()});
+}
+async function syncClassicView() {
   const box = h('div'); const draw = async () => { const ops = await SY.list(); const c = await SY.counts();
     box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'kpi' }, h('b', {}, c.pending), h('span', {}, 'معلّقة')), h('div', { class: 'kpi' }, h('b', {}, c.failed), h('span', {}, 'فاشلة')), h('div', { class: 'kpi' }, h('b', {}, c.processed), h('span', {}, 'تمت')), h('button', { class: 'btn fix', id: 'sync-now', onclick: async () => { await SY.flush(); draw(); } }, 'مزامنة الآن')),
       SY.state.lastError ? h('p', { class: 'warn' }, 'آخر خطأ: ' + SY.state.lastError) : null,
       dataTable([['الوقت', o => new Date(o.created_at).toLocaleString('ar')], ['العملية', o => o.label || o.type], ['الحالة', o => h('span', { class: 'badge ' + o.status, dataset: { status: o.status } }, { pending: 'معلّقة', sending: 'قيد الإرسال', processed: 'تمت', conflict: 'تعارض', rejected: 'مرفوضة', discarded: 'ملغاة' }[o.status] || o.status)], ['التفاصيل', o => o.status === 'processed' ? (o.result?.doc_no || '') : errText({ message: o.error || '' })],
         ['', o => (o.status === 'conflict' || o.status === 'rejected') ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { await SY.retry(o); draw(); } }, 'إعادة المحاولة'), h('button', { class: 'btn sm bad', onclick: async () => { if (await confirmBox('تجاهل هذه العملية نهائياً؟ لن تُسجَّل في النظام.')) { await SY.discard(o); draw(); } } }, 'تجاهل')) : null]], ops, { empty: 'لا توجد عمليات' })); };
-  window.addEventListener('syncstate', draw, { once: true }); await draw(); return h('div', {}, top('المزامنة وسجل العمليات'), h('div', { class: 'card' }, box));
+  window.addEventListener('syncstate', draw, { once: true }); await draw(); return h('div', {}, top('المزامنة وسجل العمليات',h('a',{href:'#/sync/local',class:'btn sec'},'إرسال هذا الجهاز')), h('div', { class: 'card' }, box));
 }
 const ACTION_AR = { sale_signature_activate:'تفعيل توقيع المحل', sale_signature_disable:'إيقاف توقيع المحل', import_opening_data: 'استيراد بيانات', deactivate_member: 'إيقاف مستخدم', add_member: 'إضافة مستخدم', reverse_sale: 'عكس فاتورة بيع', reverse_document: 'عكس مستند', settle_unitemized_sale: 'تسوية غير مفصلة', override_batch: 'اختيار دفعة يدوياً' };
 function lazyCard(id, title, note, loader) {
@@ -994,7 +1007,7 @@ async function invoices(ctx){
     const canCost=()=>scope()&&can(permissions(),'reports.view_cost');
     const canFinance=()=>scope()&&can(permissions(),'finance.manage')&&can(permissions(),'documents.reverse');
     const canAllocation=()=>scope()&&['finance.manage','reports.view','reports.view_cost'].some(x=>can(permissions(),x));
-    const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
+    const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.actor_id===actor&&o.device_id===SY.state.device&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
     return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   return mountInvoiceFinder({ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
