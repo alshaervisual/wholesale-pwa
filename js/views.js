@@ -184,7 +184,7 @@ async function purchases(ctx) {
   const currency=/^[A-Z]{3}$/.test(currencyValue||'')?currencyValue:'';
   const mf=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:6});
   const shown=n=>h('bdi',{dir:'ltr'},`${mf.format(n)}${currency?' '+currency:''}`);
-  const mast=h('header',{class:'mp-head'},h('p',{},'مكيال / المشتريات'),h('h1',{},'فاتورة شراء جديدة'),h('p',{class:'muted'},'سجّل البضاعة الواردة، وحدّد المورّد والمبلغ اللي بدك تدفعه.'));
+  const mast=h('header',{class:'mp-head'},h('div',{class:'mp-crumb'},h('span',{class:'mp-dot','aria-hidden':'true'}),'مكيال / المشتريات'),h('h1',{},'فاتورة شراء جديدة'),h('p',{class:'muted'},'سجّل البضاعة الواردة وحدّد المورّد وما دفعته.'));
   if(!mayBuy())return h('div',{class:'mk-purchase',dir:'rtl'},mast,h('p',{role:'alert'},'ما قدرنا نثبت صلاحية الشراء لهالحساب. اتصل وحدّث الصفحة أو راجع صاحب المحل.'));
   const wh=h('select',{id:'wh'},whOpts().map(([v,t])=>h('option',{value:v},t)));wh.value=defaultWh();
   const date=dateInput(),canCat=can(perms(),'catalog.manage'),supHint=h('p',{id:'purchase-party-balance',class:'mp-assist',role:'status'});
@@ -203,7 +203,14 @@ async function purchases(ctx) {
       supHint.replaceChildren(...(balance===0?['صافي رصيد الجهة: صفر حسب التقرير.']:[balance<0?'صافي رصيد الجهة، علينا: ':'صافي رصيد الجهة، إلنا: ',shown(Math.abs(balance))]));
     }catch{if(ticket===partyRequest&&party===sup.value()&&active())supHint.textContent='ما قدرنا نتحقق من الرصيد. فيك تكمل المسودة.';}
   }});
-  const ed=lineEditor({kind:'purchase',whGetter:()=>wh.value,dateGetter:()=>date.value,partyGetter:()=>sup.value(),onEditProduct:canCat?p=>productForm(p,()=>ed.redraw()):null,onLink:canCat?linkBarcodeModal:null,onNewProduct:canCat?(q,add)=>productForm(null,(np,extra)=>{const ln=add(np);if(ln&&extra){if(extra.price>0)ln.price=String(extra.price);if(extra.qty>0)ln.qty=extra.qty;ed.redraw();}},q,{purchase:true}):null,onAdded:canCat?ensureBarcode:null,unitDetails:canCat});
+  const canWrite=()=>mayBuy()&&can(perms(),'catalog.manage');
+  const productOpts=()=>({inPurchase:true,canWrite,supplierId:sup.value()});
+  function newPurchaseProduct(query,add){
+    if(!canWrite())return toast('إضافة صنف بتحتاج صلاحية إدارة الأصناف.','error');
+    const q=String(query||'').trim(),code=/^[0-9]{5,}$/.test(q)?q:'';
+    productForm(null,(np,extra)=>{if(!np||!active())return;const input=document.getElementById('prodsearch');if(input)input.value='';const ln=add(np);if(ln&&extra){if(extra.price>0)ln.price=String(extra.price);if(extra.qty>0)ln.qty=extra.qty;ed.redraw();}},code?'':q,{...productOpts(),purchase:true,presetBarcode:code});
+  }
+  const ed=lineEditor({kind:'purchase',restyled:true,whGetter:()=>wh.value,dateGetter:()=>date.value,partyGetter:()=>sup.value(),onEditProduct:canCat?p=>{if(canWrite())productForm(p,()=>ed.redraw(),'',productOpts());}:null,onLink:canCat?linkBarcodeModal:null,onNewProduct:canCat?newPurchaseProduct:null,onAdded:canCat?ensureBarcode:null,unitDetails:canCat});
   const totals=()=>purchaseTotals(ed.payload(),[]).total;
   const pay=paymentRows(totals),manual=manualPrice(ed,'إجمالي يدوي بعد خصم المورّد (اختياري)');
   const values=[h('dd',{id:'mp-total'}),h('dd',{id:'mp-paid'}),h('dd',{id:'mp-due'})];
@@ -266,9 +273,9 @@ async function purchases(ctx) {
   const section=(title,...elements)=>h('section',{class:'mp-section'},h('h2',{},title),elements);
   return h('div',{class:'mk-purchase',dir:'rtl'},mast,h('div',{class:'mp-layout'},h('div',{class:'mp-main'},
     section('بيانات الشراء',h('div',{class:'mp-fields'},h('div',{class:'mp-supplier'},h('label',{for:'supplier-q'},'المورّد'),sup.el,supHint),field('المستودع',wh),field('التاريخ',date),field('رقم فاتورة المورّد (اختياري)',invno))),
-    section('بنود الفاتورة',h('p',{class:'muted'},'ابحث عن صنف بالاسم أو اقرأ الباركود.'),h('div',{class:'mp-picker'},ed.picker()),ed.el,manual.el),section('الدفع للمورّد',pay.el)),
+    section('بنود الفاتورة',h('p',{class:'muted'},canCat?'ابحث عن صنف أو أضف صنفاً جديداً من هون.':'ابحث عن صنف بالاسم أو اقرأ الباركود.'),h('div',{class:'mp-picker'},ed.picker()),ed.el,manual.el),section('الدفع للمورّد',pay.el)),
     h('aside',{class:'mp-summary','aria-label':'ملخص المسودة'},h('h2',{},'ملخص المسودة'),h('dl',{},...['إجمالي الفاتورة','الدفعات عند التسجيل','المتبقي علينا'].map((t,i)=>h('div',{},h('dt',{},t),values[i]))),save,note,h('p',{class:'mp-assist'},'رقم فاتورة المورّد منفصل عن رقم النظام.'),currency?null:h('p',{class:'mp-assist'},'رمز عملة المنشأة مش متاح بهالقراءة.'),
-    h('p',{class:'mp-offline'},'بدون إنترنت: بتنحفظ الفاتورة عالجهاز وبتنتظر تأكيد الخادم.'),result)),
+    h('p',{class:'mp-offline'},iconEl('file-text'),'بدون إنترنت: بتنحفظ الفاتورة عالجهاز وبتنتظر تأكيد الخادم.'),result)),
     section('آخر فواتير الشراء',h('p',{class:'muted'},'آخر 15 نتيجة من الخادم، مش كل الأرشيف.'),recent));
 }
 
@@ -295,21 +302,21 @@ function productsTab(canEdit) {
 function productForm(p, onSaved, presetName = '', opts = {}) {
   const isNew = !p; p = p || { id: uuid(), name: presetName, sku: '', reorder_level_base: 0, allow_fractional: true };
   const units = (cat.unitsOf[p.id] || []).map(u => ({ ...u, barcodes: cat.barcodes.filter(b => b.product_unit_id === u.id).map(b => b.barcode) }));
-  if (!units.length) units.push({ id: uuid(), unit_name: '', conversion_to_base: 1, is_base: true, default_sale_price: '', level_no: 1, barcodes: [] , _new: true});
+  if (!units.length) units.push({ id: uuid(), unit_name: '', conversion_to_base: 1, is_base: true, default_sale_price: '', level_no: 1, barcodes: opts.presetBarcode ? [opts.presetBarcode] : [], _new: true});
   const name = h('input', { id: 'p-name', value: p.name, required: true, autocomplete: 'off' }), sku = h('input', { id: 'p-sku', value: p.sku || '', autocomplete: 'off' }), rl = numInput({ kind: 'qty', value: p.reorder_level_base || 0, attrs: { id: 'p-reorder' } });
   const offUnits = [];   // وحدات موجودة أُزيلت من النموذج → تُوقف عند الحفظ (تبقى في سجل الفواتير)
   const frac = toggle('يقبل كسوراً في الوحدة الأساسية (مثل 0.5 كيلو)', { id: 'p-frac', checked: p.allow_fractional !== false }); const catSel = sel([['', '— بلا تصنيف —'], ...cat.categories.map(c => [c.id, c.name])], p.category_id || '', { id: 'p-cat' }); const brand = h('input', { id: 'p-brand', value: p.brand || '', autocomplete: 'off', placeholder: 'اختياري' }); const pnotes = notesField('p-notes', 'ملاحظات عن الصنف (اختياري)'); pnotes.value = p.notes || ''; const statusSel = sel(PSTATUS, p.status || (p.is_active === false ? 'paused' : 'active'), { id: 'p-status' }); const statusHint = h('div', { class: 'u-hint', id: 'p-status-hint' }, PSTATUS_HINT[statusSel.value]); statusSel.addEventListener('change', () => { statusHint.textContent = PSTATUS_HINT[statusSel.value]; }); const nameHint = hint();
   name.addEventListener('input', () => { const n = norm(name.value); const x = n.length >= 2 && cat.allProducts.find(y => y.id !== p.id && norm(y.name) === n); nameHint.set(x ? 'يوجد صنف بنفس الاسم' + (x.is_active === false ? ' (موقوف: فعّله بدل إنشاء جديد)' : '') : '', x ? 'warn' : ''); });
   const links = (cat.psOf[p.id] || []).map(x => ({ ...x, _bc: '' })); const supBox = h('div', { class: 'supbox' });
   const drawSup = () => supBox.replaceChildren(...(links.length ? links : [null]).map((l, i) => { if (!l) return h('p', { class: 'muted' }, 'لا موردين مرتبطون بعد. اربط المورد لحفظ رمزه وباركوده وسعره الخاص (يظل لكل فاتورة سعرها المستقل).');
-    const unitOpts = [['', '— الوحدة الأساسية —'], ...units.filter(u => !u._new).map(u => [u.id, u.unit_name])];
+    const unitOpts = [['', '— الوحدة الأساسية —'], ...units.filter(u => opts.inPurchase ? !!u.unit_name.trim() : !u._new).map(u => [u.id, u.unit_name])];
     const sup = l._isNew ? sel([['', '— اختر المورد —'], ...cat.parties.filter(x => x.party_type !== 'customer').map(x => [x.id, x.name])], l.supplier_id || '', { class: 'ps-sup', onchange: e => { l.supplier_id = e.target.value; } }) : h('b', {}, cat.allParties.find(x => x.id === l.supplier_id)?.name || 'مورد');
     const price = numInput({ kind: 'money', value: l.contract_price ?? '', attrs: { class: 'ps-price' }, onValue: (v, inp) => { l.contract_price = inp.value.trim() === '' ? null : v; } });
     const def = toggle('المورد الافتراضي', { checked: !!l.is_default, onchange: on => { if (on) links.forEach(x => { x.is_default = x === l; }); else l.is_default = false; drawSup(); } });
     const info = h('div', { class: 'u-hint ps-info' }, l._isNew ? '' : 'يُحمَّل آخر سعر وتاريخ توريد…'); if (!l._isNew && navigator.onLine) rpc('product_supplier_summary', { p_business: B(), p_product: p.id }).then(r => { const x = (r || []).find(y => y.supplier_id === l.supplier_id); const lu = cat.unitById[x?.last_unit_id]; info.textContent = x?.last_supply_date ? `آخر سعر شراء: ${money(x.last_unit_price)} / ${lu?.unit_name || 'وحدة'} بتاريخ ${x.last_supply_date} — إجمالي المشترى ${fmt(x.total_qty_base, 3)} (أساسي) في ${x.invoice_count} فاتورة` : 'لا توريد مسجَّل من هذا المورد بعد'; }).catch(() => { info.textContent = ''; }); else if (!l._isNew) info.textContent = '';
     return h('div', { class: 'card ps-row', dataset: { ps: l.id } }, h('div', { class: 'row' }, sup), h('div', { class: 'row' },
       field('رمز المنتج لدى المورد', h('input', { class: 'ps-sku', value: l.supplier_sku || '', autocomplete: 'off', oninput: e => { l.supplier_sku = e.target.value; } })),
-      field('سعر المورد الخاص (للوحدة المختارة)', price), field('وحدة التسعير', sel(unitOpts, l.preferred_unit_id || '', { class: 'ps-unit', onchange: e => { l.preferred_unit_id = e.target.value || null; } }))),
+      field(opts.inPurchase?'سعر شراء المورّد لهذه الوحدة':'سعر المورد الخاص (للوحدة المختارة)', price), field('وحدة التسعير', sel(unitOpts, l.preferred_unit_id || '', { class: 'ps-unit', onchange: e => { l.preferred_unit_id = e.target.value || null; } }))),
       field('باركود المورد (اختياري)', h('input', { class: 'ps-bc', dir: 'ltr', placeholder: 'يُضاف لنفس الصنف دون أي رصيد جديد', value: l._bc, oninput: e => { l._bc = e.target.value; } })), info, def,
       h('button', { type: 'button', class: 'btn sm bad ps-del', onclick: () => { if (l._isNew) links.splice(i, 1); else { l.is_active = false; l._gone = true; links.splice(i, 1); (gone ||= []).push(l); } drawSup(); } }, l._isNew ? 'إزالة' : 'إيقاف الربط')); }));
   let gone = []; drawSup();
@@ -347,20 +354,24 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
     const saleI = numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, inp) => { u._m.sale = inp.value.trim() !== ''; u.default_sale_price = inp.value; recalc(); } });
     u._r.buy = buyI; u._r.sale = saleI;
     return h('div', { class: 'row card', dataset: { unit: i }, style: 'order:' + (-Math.round(num(u.conversion_to_base || 0) * 1000) || 0) },
-      h('div', { class: 'u-head' }, h('b', {}, u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر'), u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', 'aria-label': 'حذف الوحدة', onclick: () => { const [gone1] = units.splice(i, 1); if (cat.units.some(x => x.id === gone1.id)) offUnits.push(gone1); draw(); recalc(); } }, '✕')),
-      field('اسم الوحدة', h('input', { class: 'u-name', placeholder: u.is_base ? 'مثال: حبة' : 'مثال: كرتونة', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; recalc(); } })),
+      h('div', { class: 'u-head' }, h('b', {}, u.is_base ? 'الوحدة الأساسية (الأصغر)' : 'وحدة أكبر'), u.is_base ? null : h('button', { type: 'button', class: 'btn sm bad fix', 'aria-label': 'حذف الوحدة', onclick: () => { const [gone1] = units.splice(i, 1); if (cat.units.some(x => x.id === gone1.id)) offUnits.push(gone1); draw(); recalc(); if(opts.inPurchase){for(const l of links)if(l.preferred_unit_id===gone1.id)l.preferred_unit_id=null;drawSup();} } }, '✕')),
+      field('اسم الوحدة', h('input', { class: 'u-name', placeholder: u.is_base ? 'مثال: حبة' : 'مثال: كرتونة', value: u.unit_name, oninput: e => { u.unit_name = e.target.value; recalc(); }, onchange: () => {if(opts.inPurchase)drawSup();} })),
       u.is_base ? null : field('عدد الوحدات الأساسية داخلها', numInput({ kind: 'qty', value: u.conversion_to_base, attrs: { class: 'u-conv', placeholder: 'مثال: 12' }, onValue: (_, inp) => { u.conversion_to_base = inp.value; const cd = inp.closest('.card'); if (cd) cd.style.order = String(-Math.round(num(inp.value) * 1000) || 0); recalc(); } })), u.is_base ? null : u._r.eq,
       field('سعر الشراء لهذه الوحدة', buyI), field('سعر البيع لهذه الوحدة', saleI), u._r.profit,
       field('باركود هذه الوحدة', h('div', { class: 'bc-row' }, bcIn, h('button', { type: 'button', class: 'btn sm sec u-scan', 'aria-label': 'مسح الباركود بالكاميرا', onclick: () => scanWithCamera(setCode) }, iconEl('scan-barcode')), h('button', { type: 'button', class: 'btn sm sec u-gen', 'aria-label': 'توليد باركود', onclick: () => { const used = [...cat.barcodes.map(b => b.barcode), ...units.flatMap(x => x.barcodes)]; setCode(genBarcode(used)); } }, 'توليد'))));
   }));
   draw(); recalc();
   const pPrice = numInput({ kind: 'money', value: '', attrs: { id: 'p-buyprice' } }), pQty = numInput({ kind: 'qty', value: '', attrs: { id: 'p-buyqty' } });
-  const m = modal(h('div', {}, h('h3', {}, isNew ? 'صنف جديد' : 'تعديل صنف'), field('اسم الصنف', name), nameHint, h('div', { class: 'row' }, field('الرمز (SKU)', sku), field('العلامة التجارية', brand)), field('التصنيف', catSel), h('div', { class: 'row' }, field('حد إعادة الطلب (وحدة أساسية)', rl)), field('ملاحظات', pnotes), frac, field('حالة الصنف', statusSel), statusHint,
-    opts.purchase ? h('div', { class: 'card' }, h('h4', { style: 'margin-top:0' }, 'بيانات الشراء لهذه الفاتورة'), h('div', { class: 'row' }, field('سعر الشراء (لهذه الفاتورة)', pPrice), field('الكمية المشتراة الآن (بالوحدة الأساسية)', pQty))) : null,
+  const optional=[h('div',{class:'row'},field('الرمز (SKU)',sku),field('العلامة التجارية',brand)),field('التصنيف',catSel),field('حد إعادة الطلب (وحدة أساسية)',rl),frac,field('حالة الصنف',statusSel),statusHint];
+  const identity=[field('اسم الصنف',name),nameHint,opts.inPurchase?field('المواصفات والملاحظات (اختياري)',pnotes):null,opts.inPurchase?h('details',{class:'mp-product-more'},h('summary',{},'تفاصيل إضافية للصنف'),optional):[optional,field('ملاحظات',pnotes)]];
+  const draftFields=opts.purchase?h('div',{class:'card mp-product-invoice'},h('h4',{},'لهذه الفاتورة فقط'),h('div',{class:'row'},field('سعر الشراء (لهذه الفاتورة)',pPrice),field('الكمية المشتراة الآن (بالوحدة الأساسية)',pQty))):null;
+  const m = modal(h('div', {class:opts.inPurchase?'mp-product-panel':''}, opts.inPurchase?h('header',{class:'mp-product-head'},h('p',{},'مكيال / المشتريات / الأصناف'),h('h3',{id:'mp-product-title'},isNew?'صنف جديد':'تعديل صنف'),h('p',{class:'muted'},'احفظ تفاصيل الصنف بالكتالوج وبعدين كمّل فاتورة الشراء.')):h('h3',{},isNew?'صنف جديد':'تعديل صنف'),identity,
     h('h4', {}, 'الوحدات'), ubox, ph, h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', default_purchase_price: '', level_no: units.length + 1, barcodes: [], _new: true, _m: { buy: false, sale: false } }); draw(); recalc(); ubox.querySelector('.card:last-child .u-name')?.focus(); } }, '+ إضافة وحدة أكبر (كرتونة، علبة…)'),
-    h('h4', {}, 'الموردون وباركوداتهم'), supBox, h('button', { type: 'button', class: 'btn sm sec', id: 'add-supplier', onclick: () => { links.push({ id: uuid(), supplier_id: '', supplier_sku: '', contract_price: null, preferred_unit_id: null, is_default: false, is_active: true, _isNew: true, _bc: '' }); drawSup(); } }, '+ ربط مورد'),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'save-product', onclick: async ev => {
+    h('h4', {}, 'الموردون وباركوداتهم'), supBox, h('button', { type: 'button', class: 'btn sm sec', id: 'add-supplier', onclick: () => { links.push({ id: uuid(), supplier_id: opts.inPurchase&&opts.supplierId&&!links.some(x=>x.supplier_id===opts.supplierId)?opts.supplierId:'', supplier_sku: '', contract_price: null, preferred_unit_id: null, is_default: false, is_active: true, _isNew: true, _bc: '' }); drawSup(); } }, '+ ربط مورد'),
+    draftFields,h('div', { class: 'row mp-product-actions', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'save-product', onclick: async ev => {
+      if(opts.inPurchase&&!opts.canWrite())return toast('تغيّر الحساب أو صلاحية إدارة الأصناف. ما حفظنا الصنف.','error');
       if (!name.value.trim()) return toast('اكتب اسم الصنف', 'error');
+      if(opts.purchase&&['paused','discontinued','no_purchase'].includes(statusSel.value))return toast('اختَر حالة بتسمح بالشراء عشان تضيف الصنف للفاتورة.','error');
       for (const u of units.filter(x => x._new && !x.is_base && !x.unit_name.trim() && !String(x.conversion_to_base).trim() && !x.barcodes.length)) units.splice(units.indexOf(u), 1);
       for (const u of units) { if (!u.unit_name.trim()) return toast('اسم الوحدة مطلوب', 'error'); if (!u.is_base && !(num(u.conversion_to_base) > 1)) return toast('الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية', 'error'); }
       { const used = []; for (const u of units) { u.barcodes = u.barcodes.map(x => String(x).trim()).filter(Boolean); used.push(...u.barcodes); } for (const u of units) if (!u.barcodes.length && !cat.barcodes.some(b => b.product_unit_id === u.id)) { const c = genBarcode(used); u.barcodes = [c]; used.push(c); } }   // باركود تلقائي لكل وحدة بلا باركود
@@ -369,7 +380,10 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
       const allBc = units.flatMap(u => u.barcodes.map(x => String(x).trim())); if (new Set(allBc).size !== allBc.length) return toast('باركود مكرر داخل نفس الصنف', 'error');
       for (const l of links) if (l._isNew && !l.supplier_id) return toast('اختر المورد أو أزل السطر', 'error');
       { const ids = links.map(l => l.supplier_id); if (new Set(ids).size !== ids.length) return toast('مورد مكرر في قائمة الموردين', 'error'); }
-      ev.target.disabled = true; const base = (cat.byId?.[p.id]?.updated_at) || null;
+      const save=ev.currentTarget; save.disabled = true;
+      try {
+      if(opts.inPurchase&&!opts.canWrite())throw Error('تغيّر الحساب أو صلاحية إدارة الأصناف.');
+      const base = (cat.byId?.[p.id]?.updated_at) || null;
       await SY.enqueue('upsert', { table: 'products', row: { id: p.id, name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, status: statusSel.value, is_active: PSTATUS_VISIBLE.includes(statusSel.value), ...(base ? { base_updated_at: base } : {}) } }, 'صنف ' + name.value);
       for (const u of offUnits) await SY.enqueue('upsert', { table: 'product_units', row: { id: u.id, product_id: p.id, is_active: false } }, 'إيقاف وحدة ' + (u.unit_name || ''));
       for (const [i, u] of units.entries()) {
@@ -380,17 +394,19 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
       for (const l of [...gone, ...links.slice().sort((a, b) => (a.is_default ? 1 : 0) - (b.is_default ? 1 : 0))]) {   // الافتراضي أخيراً حتى لا يتعارض مع فهرس «افتراضي واحد»
         const row = { id: l.id, product_id: p.id, supplier_id: l.supplier_id, supplier_sku: (l.supplier_sku || '').trim() || null, preferred_unit_id: l.preferred_unit_id || null, contract_price: l.contract_price == null || l.contract_price === '' ? null : num(l.contract_price), is_default: !!l.is_default && l.is_active !== false, is_active: l.is_active !== false };
         await SY.enqueue('upsert', { table: 'product_suppliers', row }, 'مورد الصنف'); await D.put('product_suppliers', { ...row, business_id: B() });
-        if ((l._bc || '').trim() && l.is_active !== false) { const un = cat.unitById[l.preferred_unit_id] || units.find(x => x.is_base) || units[0]; const r = await addBarcode({ id: un.id, product_id: p.id }, l._bc, { kind: 'supplier', supplier: l.supplier_id, source: 'manual' }); if (r.status === 'conflict') toast(`باركود المورد ${l._bc} مستعمل لصنف «${r.owner}» — سُجّل للمراجعة`, 'warn'); }
+        if ((l._bc || '').trim() && l.is_active !== false) { const un = units.find(x=>x.id===l.preferred_unit_id) || units.find(x => x.is_base) || units[0]; const r = await addBarcode({ id: un.id, product_id: p.id }, l._bc, { kind: 'supplier', supplier: l.supplier_id, source: 'manual' }); if (r.status === 'conflict') toast(`باركود المورد ${l._bc} مستعمل لصنف «${r.owner}» — سُجّل للمراجعة`, 'warn'); }
       }
       if (onSaved) {   // من داخل فاتورة: نحدّث الكتالوج المحلي فوراً دون إعادة رسم الصفحة (حتى دون اتصال)
         await D.put('products', { ...(cat.byId?.[p.id] || {}), id: p.id, business_id: B(), name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, status: statusSel.value, is_active: PSTATUS_VISIBLE.includes(statusSel.value) });
         for (const u of offUnits) await D.put('product_units', { ...(cat.units.find(x => x.id === u.id) || {}), is_active: false });
         for (const [i, u] of units.entries()) { await D.put('product_units', { id: u.id, business_id: B(), product_id: p.id, unit_name: u.unit_name.trim(), level_no: i + 1, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), default_purchase_price: u.default_purchase_price === '' || u.default_purchase_price == null ? null : num(u.default_purchase_price), is_active: true });
-          for (const bc of u.barcodes) if (!cat.barcodes.some(b => b.barcode === String(bc).trim())) await D.put('product_barcodes', { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() }); }
-        await loadCatalog(); m.close(); toast('حُفظ الصنف', 'ok'); onSaved(cat.byId[p.id], opts.purchase ? { price: num(pPrice.value), qty: num(pQty.value) } : null); SY.flush(); return;
+          for (const bc of u.barcodes) if (!opts.inPurchase&&!cat.barcodes.some(b => b.barcode === String(bc).trim())) await D.put('product_barcodes', { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() }); }
+        await loadCatalog(); m.close(); toast(opts.inPurchase?'انحفظ الصنف عالجهاز. التأكيد بالخادم من سجلّ المزامنة.':'حُفظ الصنف',opts.inPurchase?'info':'ok'); onSaved(cat.byId[p.id], opts.purchase ? { price: num(pPrice.value), qty: num(pQty.value) } : null); SY.flush(); return;
       }
       m.close(); toast('حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)', 'ok'); await flushThenRerender();
-    } }, 'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
+    }catch(e){toast(errText(e),'error');}finally{save.disabled=false;}
+    } }, opts.purchase?'احفظ وأضف للفاتورة':'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))),opts.inPurchase?{className:'mp-product-backdrop',labelledBy:'mp-product-title'}:{});
+  if(opts.inPurchase)name.focus({preventScroll:true});
 }
 async function conflictsTab(isOwner) {
   const box = h('div', {}); const st = sel([['open', 'المفتوحة'], ['all', 'الكل']], 'open', { id: 'cf-status', onchange: () => load() });

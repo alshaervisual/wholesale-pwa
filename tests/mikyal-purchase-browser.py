@@ -8,7 +8,7 @@ sp=importlib.util.spec_from_file_location('sale',Path(__file__).with_name('mikya
 BIZ=old.BIZ
 
 def setup(b,origin,width=390,mode='light',role='buyer'):
-    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False}
+    c=b.new_context(viewport={'width':width,'height':920},is_mobile=width<500,service_workers='allow',reduced_motion='reduce',timezone_id='Asia/Hebron');calls=[];errors=[];sent=[];known={};harness={'reject':False,'drop':False,'zero':False,'catalog':{k:{} for k in ('products','product_units','product_barcodes','product_suppliers')}}
     perms=['purchases.create','sync.use','reports.view'] if role=='buyer' else (['purchases.create','sync.use','reports.view','catalog.manage'] if role=='manager' else ['sync.use'])
     def route(r):
         u=urlparse(r.request.url)
@@ -20,12 +20,21 @@ def setup(b,origin,width=390,mode='light',role='buyer'):
         if k=='my_businesses':reply=[{'id':BIZ,'name':'ساحة الاختبار','currency':'ILS'}]
         elif k=='sync_pull':
             reply=old.pull('ar',perms);reply['parties'][1].update(name='توريد الوادي',phone='05X XXX XXXX');reply['product_units'][0]['default_purchase_price']=16;reply['product_units'][-1]['default_purchase_price']=96;reply['product_units'][1]['default_purchase_price']=28
+            for table,rows in harness['catalog'].items():reply.setdefault(table,[]).extend(rows.values())
         elif k=='report_debts':reply=[] if harness['zero'] else [{'party_id':'supplier','name':'توريد الوادي','type':'supplier','balance':-45}]
         elif k=='sync_apply':
             sent.extend(d['p_ops']);reply=[]
             for op in d['p_ops']:
-                assert op['type']=='purchase' and d['p_business']==BIZ
-                x=op['payload'];was=op['op_id'] in known
+                assert d['p_business']==BIZ
+                x=op['payload'];cat=harness['catalog'];result=None
+                if op['type']=='upsert':
+                    row={**x['row'],'business_id':BIZ};cat[x['table']][row['id']]=row;result={'id':row['id']}
+                elif op['type']=='barcode_add':
+                    u=cat['product_units'][x['unit']];row={'id':x['id'],'business_id':BIZ,'product_unit_id':u['id'],'product_id':u['product_id'],'barcode':x['barcode']};cat['product_barcodes'][row['id']]=row;result={'id':row['id'],'status':'ok'}
+                if result:
+                    reply.append({'op_id':op['op_id'],'status':'processed','result':result});continue
+                assert op['type']=='purchase',op
+                was=op['op_id'] in known
                 if harness['reject']:reply.append({'op_id':op['op_id'],'status':'rejected','reason':'INSUFFICIENT_CASH'});continue
                 known[op['op_id']]={'id':x['id'],'doc_no':'P-0091','total':sum(i['qty']*i['price']-i['discount'] for i in x['items'])}
                 if harness['drop'] and not was:r.abort();return
@@ -47,6 +56,23 @@ def fill(p):
     expect(p.locator('#mp-total')).to_have_text('276.00 ILS')
     p.locator('#pay-mode').get_by_role('button',name='دفع جزئي').click();p.locator('.p-cash').first.select_option('cash');p.locator('.p-amt').first.fill('30');p.locator('#add-pay').click();p.locator('.p-cash').last.select_option('bank');p.locator('.p-amt').last.fill('50');expect(p.locator('#mp-paid')).to_have_text('80.00 ILS');expect(p.locator('#mp-due')).to_have_text('196.00 ILS')
 
+def product(b,origin,out,mode):
+    c,p,calls,err,sent,known,check=setup(b,origin,mode=mode,role='manager');fill(p)
+    p.evaluate("import('/js/sync.js').then(s=>s.flush())");expect(p.locator('#toasts .toast')).to_have_count(0,timeout=5500);p.locator('#pick-new').scroll_into_view_if_needed();p.evaluate('document.activeElement.blur()');p.screenshot(path=out/f'add-cta-{mode}.png',animations='disabled')
+    p.locator('#prodsearch').fill('0629000000130');p.locator('#prodsearch').press('Enter');dlg=p.get_by_role('dialog',name='صنف جديد');expect(dlg).to_be_visible();expect(dlg.locator('.u-bc')).to_have_value('0629000000130');expect(dlg.locator('#p-name')).to_have_value('')
+    dlg.locator('#p-name').fill('عدس بلدي');dlg.locator('.mp-product-more summary').click();dlg.locator('#p-brand').fill('الوادي');dlg.locator('.mp-product-more summary').click();dlg.locator('#p-notes').fill('حبة صغيرة، عبوة 1 كغ');dlg.locator('#p-buyprice').fill('8');dlg.locator('#p-buyqty').fill('3');dlg.locator('.u-name').first.fill('كيس');dlg.locator('.u-price').first.fill('12');dlg.locator('.u-buy').first.fill('9');dlg.locator('#add-unit').click()
+    dlg.locator('.u-name').nth(1).fill('كرتونة');dlg.locator('.u-conv').fill('12');dlg.locator('.u-price').nth(1).fill('132');dlg.locator('.u-bc').nth(1).fill('0629000000131');dlg.locator('#add-supplier').click();expect(dlg.locator('.ps-sup')).to_have_value('supplier');dlg.locator('.ps-unit').select_option(label='كرتونة');dlg.locator('.ps-price').fill('96');dlg.locator('.ps-sku').fill('VAL-101')
+    p.evaluate('document.activeElement.blur()');dlg.evaluate('(d) => { d.scrollTop=0 }');p.screenshot(path=out/f'product-identity-{mode}.png',animations='disabled');dlg.evaluate("d=>{const a=d.querySelector('.u-bc');d.scrollTop+=a.getBoundingClientRect().top-d.getBoundingClientRect().top-415}");p.screenshot(path=out/f'product-units-{mode}.png',animations='disabled');dlg.locator('.ps-price').scroll_into_view_if_needed();p.screenshot(path=out/f'product-supplier-{mode}.png',animations='disabled')
+    selected_unit=dlg.locator('.ps-unit').input_value();dlg.locator('#save-product').click();expect(dlg).to_be_hidden(timeout=12000);expect(p.locator('#invno')).to_have_value('SUP-214');expect(p.locator('.mp-editable-lines tbody tr').last).to_contain_text('عدس بلدي');expect(p.locator('.f-price').last).to_have_value('8');expect(p.locator('.f-qty').last).to_have_value('3');expect(p.locator('#mp-total')).to_have_text('300.00 ILS');expect(p.locator('#mp-paid')).to_have_text('80.00 ILS')
+    p.wait_for_function("import('/js/sync.js').then(async s => !s.state.flushing && !(await s.list()).some(o=>o.status==='pending' || o.status==='sending'))")
+    stored=check['catalog'];pr=next(iter(stored['products'].values()));assert pr['notes']=='حبة صغيرة، عبوة 1 كغ' and pr['brand']=='الوادي',pr
+    u=stored['product_units'][selected_unit];assert u['default_sale_price']==132 and u['conversion_to_base']==12,u
+    assert next(v for v in stored['product_units'].values() if v['is_base'])['default_purchase_price']==9,stored['product_units']
+    supplier=next(iter(stored['product_suppliers'].values()));assert supplier['contract_price']==96 and supplier['preferred_unit_id']==selected_unit,supplier
+    assert {v['barcode'] for v in stored['product_barcodes'].values() if v['product_id']==pr['id']}=={'0629000000130','0629000000131'},stored['product_barcodes']
+    assert not known and not err,err
+    expect(p.locator('#toasts .toast')).to_have_count(0,timeout=5500);p.locator('.mp-editable-lines tbody tr').last.scroll_into_view_if_needed();p.screenshot(path=out/f'product-added-{mode}.png',animations='disabled');c.close()
+
 def main(b,origin,out):
     for width,mode in [(320,'light'),(390,'light'),(390,'dark'),(1400,'dark')]:
         c,p,calls,err,sent,known,check=setup(b,origin,width,mode);fill(p);tag=f'{width}-{mode}';expect(p.locator('#toasts .toast')).to_have_count(0,timeout=5500);p.evaluate('document.activeElement.blur()');p.locator('.mk-purchase h1').scroll_into_view_if_needed();p.screenshot(path=out/f'draft-{tag}.png',animations='disabled');p.locator('.mp-summary').scroll_into_view_if_needed();p.screenshot(path=out/f'summary-{tag}.png',animations='disabled');assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),tag
@@ -60,7 +86,8 @@ def main(b,origin,out):
     c,p,calls,err,sent,known,check=setup(b,origin);fill(p);check['reject']=True;p.locator('#save-purchase').click();p.locator('#mp-confirm').click();expect(p.locator('#mp-result')).to_have_attribute('data-state','rejected');expect(p.locator('#invno')).to_have_value('SUP-214');assert not err;c.close()
     c,p,calls,err,sent,known,check=setup(b,origin,role='denied');expect(p.locator('.mk-purchase')).to_contain_text('ما قدرنا نثبت صلاحية الشراء');expect(p.locator('#save-purchase')).to_have_count(0);assert not sent and not err;c.close()
     c,p,calls,err,sent,known,check=setup(b,origin,role='manager');check['zero']=True;p.locator('#supplier-q').fill('05X');p.get_by_role('option',name='توريد الوادي',exact=False).click();expect(p.locator('#purchase-party-balance')).to_have_text('صافي رصيد الجهة: صفر حسب التقرير.');p.locator('#prodsearch').fill('000123450001');p.locator('#prodsearch').press('Enter');details=p.locator('.unit-details summary');expect(details).to_be_visible();details.click();expect(p.locator('.unit-details .ud-buyv').first).to_be_visible();assert not sent and not err;c.close()
-    c,p,calls,err,sent,known,check=setup(b,origin);fill(p);p.locator('#add-pay').click();p.locator('#save-purchase').click();expect(p.locator('#mp-validation')).to_contain_text('مبلغاً موجباً');assert not sent and not err;c.close()
+    c,p,calls,err,sent,known,check=setup(b,origin);fill(p);p.locator('#add-pay').click();p.locator('#save-purchase').click();expect(p.locator('#mp-validation')).to_contain_text('مبلغاً موجباً');assert not sent and not err;expect(p.locator('#pick-new')).to_have_count(0);c.close()
+    for mode in ('light','dark'):product(b,origin,out,mode)
     print('Purchase browser passed: mobile/desktop light/dark, review, supplier and barcode/unit, split payments, separate supplier reference, queued/posted/rejected, idempotent reconnect, permission gate and legacy actions.')
 
 if __name__=='__main__':
