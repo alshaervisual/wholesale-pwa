@@ -12,6 +12,8 @@ def setup(b,origin,lang,theme,denied=False):
     state={'status':'ready'}
     def summary(f,to):return {**{k:2+i for i,k in enumerate(SUMMARY_KEYS)},'from':f,'to':to}
     def hook(route,method,args,url,perms,ops,tstate):
+        if method in ('stock_count_items','damage_events'):
+            route.fulfill(status=403,json={'message':'No fixture for optional unit details'});return True
         if method not in PERMS:return False
         assert PERMS[method] in perms and args['p_business']==t.BIZ,args
         if state['status']=='failed':route.fulfill(status=503,json={'message':'fixture unavailable'});return True

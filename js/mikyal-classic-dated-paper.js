@@ -22,9 +22,16 @@ export function datedActions({N,bind,from,to,quickDates,onPeriodChange,run,expor
   from.type=to.type='hidden';refresh();bind(refresh);
   return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},from,to,controls,filter.sheet,h('div',{class:'rdp-toolbar'},action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),exports)),out);
 }
-export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[]}){
+export function datedLineDetails({base,parts,unitCost,T}){
+  const format=n=>h('bdi',{dir:'ltr'},fmt(n,6));
+  return h('div',{class:'rdp-line-details'},
+    h('span',{class:'rdp-base-unit'},T('وحدة الأساس','Base unit'),base?[': ',h('bdi',{dir:'auto'},base)]:null),
+    unitCost!==null?h('span',{class:'rdp-unit-price'},T('متوسط تكلفة وحدة الأساس وقت العملية','Posted average cost per base unit'),': ',unitCost>0&&unitCost<0.000001?h('bdi',{dir:'ltr'},'<0.000001'):format(unitCost)):null,
+    parts?.length&&parts.every(p=>p.name)?h('span',{class:'rdp-entered-units'},T('العدّ المسجّل','Recorded count'),': ',parts.map((p,i)=>[i?' · ':null,h('span',{class:'rdp-part-quantity'},format(p.qty),' ',h('bdi',{dir:'auto'},p.name))])):null);
+}
+export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[],details=null}){
   const format=(value,i)=>typeof value==='number'?h('bdi',{dir:'ltr'},fmt(value,3)):value==null||value===''?'':h('bdi',{dir:i===primary?'auto':null},String(value));
-  const line=(cols)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)),format(value,i))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
+  const line=(cols,rowIndex)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)),h('div',{class:'rdp-name-copy'},format(value,i),details?.[rowIndex]||null))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
   const table=h('div',{class:'rdp-table-shell'},h('table',{role:'table','aria-labelledby':titleId},h('thead',{role:'rowgroup'},h('tr',{role:'row'},labels.map(label=>h('th',{scope:'col',role:'columnheader'},label)))),h('tbody',{role:'rowgroup'},rows.map(line))));
   return h('section',{class:'rdp-table-part'},h('h2',{id:titleId},title),rows.length?table:datedNotice(empty,'empty'));
 }

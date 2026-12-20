@@ -1,4 +1,5 @@
-import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable} from './mikyal-classic-dated-paper.js';
+import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
+import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
@@ -2040,7 +2041,7 @@ const CLASSIC_LEDGER_CHECKS=Object.freeze({trial_balance_diff:['فرق ميزا�
 function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
   const {node:N,text:T,bind}=copy;
   const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()}),out=h('div',{id:'report-out','aria-live':'polite'});
-  let rows=[],phase='idle',result=null,serial=0,request=null;
+  let rows=[],phase='idle',result=null,unitDetails=null,serial=0,request=null;
   const extra=h('div');let prod,f2,t2;
   if (k === 'item') { prod = sel(cat.products.map(p => [p.id, p.name]), '', { id: 'r-prod' }); extra.append(field(N('الصنف',"Product"), prod)); }
   if (k === 'compare') { f2 = h('input', { type: 'date', id: 'r-from2', value:initialPeriod?.second?.from }); t2 = h('input', { type: 'date', id: 'r-to2', value:initialPeriod?.second?.to }); extra.append(h('div', { class: 'row' }, field(N('من (الثانية)',"Second period from"), f2), field(N('إلى (الثانية)',"Second period to"), t2))); }
@@ -2071,9 +2072,10 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     else if (k === 'expenses') { const d = result; el = h('div', {}, kpis([[T('إجمالي المصاريف',"Total expenses"), money(sumBy(d, r => r.total)), 'k-warn', 'receipt'], [T('عدد التصنيفات',"Category count"), String(d.length), 'k-info', 'receipt']]), tbl([[T('التصنيف',"Category"), r => r.category], [T('الإجمالي',"Total"), r => Number(r.total)], [T('يضاف للتكلفة',"Added to stock cost"), r => r.landed ? T('نعم',"Yes") : '']], d)); }
     else if (k === 'counts') {
       const r=result,countsTitle=T('الجرد','Stock counts'),damageTitle=T('التالف','Damage');
-      const counts=tbl([[T('الرقم','Number'),x=>x.count_no],[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('النظام','System quantity'),x=>Number(x.system)],[T('المعدود','Counted quantity'),x=>Number(x.counted)],[T('الفرق','Difference'),x=>Number(x.diff)],[T('التصنيف','Category'),x=>enumName(CLASSIC_COUNT_DISPOSITION,x.disposition)],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.counts,{title:countsTitle,titleId:'rdp-counts',primary:2,kind:'clipboard-list',badges:[6],nowrap:[0,1]});
+      const details=(entries,units,kind)=>paper?entries.map((row,i)=>{const u=units?.[i];return datedLineDetails({base:u?.base,parts:u?.parts,unitCost:postedAverageBaseCost(row,kind,u?.zeroVerified),T});}):null;
+      const counts=tbl([[T('الرقم','Number'),x=>x.count_no],[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('النظام','System quantity'),x=>Number(x.system)],[T('المعدود','Counted quantity'),x=>Number(x.counted)],[T('الفرق','Difference'),x=>Number(x.diff)],[T('التصنيف','Category'),x=>enumName(CLASSIC_COUNT_DISPOSITION,x.disposition)],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.counts,{title:countsTitle,titleId:'rdp-counts',primary:2,kind:'clipboard-list',badges:[6],nowrap:[0,1],details:details(r.counts,unitDetails?.counts,'count')});
       // Preserve Classic export parity: the shared writer still receives the final table (Damage).
-      const damage=tbl([[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('الكمية','Quantity'),x=>Number(x.qty)],[T('السبب','Reason'),x=>x.reason],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.damage,{title:damageTitle,titleId:'rdp-damage',primary:1,wide:[3],nowrap:[0]});
+      const damage=tbl([[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('الكمية','Quantity'),x=>Number(x.qty)],[T('السبب','Reason'),x=>x.reason],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.damage,{title:damageTitle,titleId:'rdp-damage',primary:1,wide:[3],nowrap:[0],details:details(r.damage,unitDetails?.damage,'damage')});
       el=paper?h('div',{class:'rdp-results'},counts,damage):h('div',{},h('h4',{},countsTitle),counts,h('h4',{},damageTitle),damage);
     }
     else if (k === 'people') { const r = result; el = h('div', {}, h('h4', {}, T('العمال',"Employees")), tbl([[T('العامل',"Employee"), x => x.name], [T('مستحق له',"Amount owed"), x => Number(x.due_to_employee)], [T('استحقاق الفترة',"Accrued in period"), x => Number(x.period_accrued)], [T('مدفوع الفترة',"Paid in period"), x => Number(x.period_paid)]], r.employees), h('h4', {}, T('الملاك',"Owners")), tbl([[T('المالك',"Owner"), x => x.name], [T('إيداعات',"Contributions"), x => Number(x.contributions)], [T('سحوبات',"Withdrawals"), x => Number(x.withdrawals)]], r.owners)); }
@@ -2081,7 +2083,7 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     else if (k === 'integrity') { const r = result; rows = [[T('الفحص',"Check"), T('القيمة',"Value")], ...Object.entries(r).map(([a,b])=>[enumName(CLASSIC_LEDGER_CHECKS,a),checkValue(b)])]; el = h('div', {}, h('p', { class: r.ok ? 'ok' : 'bad', id: 'integrity-result' }, iconEl(r.ok?'circle-check':'triangle-alert'), r.ok ? T(' سليم: ميزان المراجعة متوازن والمخزون في الدفتر يساوي المخزون في الحركات ولا دفعة سالبة'," No differences beyond the check limits. The ledger and inventory movements agree, and no batch is negative.") : T(' يوجد خلل — راجع القيم'," A check failed. Review the values.")), dataTable([[T('الفحص',"Check"), x => enumName(CLASSIC_LEDGER_CHECKS,x[0])], [T('القيمة',"Value"), x => checkValue(x[1]), 'num']], Object.entries(r))); }
     out.replaceChildren(el);
   }
-  function clear(next='idle'){serial++;request?.abort();request=null;result=null;phase=next;paint();}
+  function clear(next='idle'){serial++;request?.abort();request=null;result=null;unitDetails=null;phase=next;paint();}
   async function run(){
     if(!active()){clear('denied');return;}
     if(!navigator.onLine){clear('offline');return;}
@@ -2091,9 +2093,13 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     const [method,args]=({summary:['report_summary',period],compare:['report_period_comparison',second&&{...base,p_f1:range?.from,p_t1:range?.to,p_f2:second.from,p_t2:second.to}],profit:['report_profit_by_product',period],stock:['report_stock',{...base,p_warehouse:null}],debts:['report_debts',base],cash:['report_cash_movement',period],expenses:['report_expenses',period],counts:['report_counts_damage',period],people:['report_workers_owners',period],item:['report_item_movement',{...period,p_product:prod?.value}],integrity:['report_integrity_check',base]})[k];
     clear('loading');const seq=serial,controller=request=new AbortController();
     const current=()=>out.isConnected&&seq===serial&&active();
-    try{const raw=await rpc(method,args,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});if(!current())return;
+    try{const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]),raw=await rpc(method,args,{signal});if(!current())return;
       if(!validClassicReport(k,raw,range,second,summaryLabels))throw Error('CLASSIC_REPORT_INVALID');
       result=raw;phase='ready';paint();
+      if(paper&&k==='counts'){
+        const details=await readCountDamageUnits(raw,{biz,range,select:dbSelect,signal,active:current}).catch(()=>null);
+        if(current()&&details){unitDetails=details;paint();}
+      }
     }catch{if(current())clear(navigator.onLine?'failed':'offline');}
   }
   const exportRows=(type)=>{
