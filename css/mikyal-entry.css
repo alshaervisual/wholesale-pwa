@@ -469,3 +469,6 @@ dialog select:not([multiple]):not([size]):not(.mk-catalog-select select){
   .mk-count-line .cnt-part>:is(.c-bc,.u-hint){grid-row:2;align-self:center}
   .mk-count-line .cnt-part>.c-qty{grid-row:3}
 }
+
+.mk-catalog-admin-list .btn:has(>svg){display:inline-flex;justify-content:center;align-items:center;gap:6px}
+.mk-catalog-admin-list .btn>svg{width:16px;height:16px;flex:none}

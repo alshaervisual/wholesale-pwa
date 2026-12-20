@@ -700,7 +700,7 @@ async function conflictsTab(isOwner) {
 }
 
 function simpleList(title, rows, cols, addLabel, form, canEdit, idp) {
-  return h('div',{class:'mk-catalog-admin-list'},canEdit?workActions(h('button',{class:'btn sec',id:idp+'-new',onclick:()=>form()},addLabel)):null,dataTable(cols,rows));
+  return h('div',{class:'mk-catalog-admin-list'},canEdit?workActions(h('button',{class:'btn sec',id:idp+'-new',onclick:()=>form()},iconEl('plus'),addLabel.replace(/^\+\s*/,''))):null,dataTable(cols,rows));
 }
 function entityForm(table,title,fields,base={},after,{existing,scope,detail}={}) {
   const row = { id: uuid(), ...base };
@@ -722,7 +722,7 @@ function entityForm(table,title,fields,base={},after,{existing,scope,detail}={})
   const fieldNodes=inputs.map(([f,i])=>{
     const tip=f.hint?h('p',{class:'u-hint'},f.hint):null;
     if(f.type==='toggle')return h('div',{class:'mk-admin-span mk-admin-choice'},i,tip);
-    const wrap=field(f.label,i);wrap.classList.add('mk-admin-field');if(f.type==='textarea'||f.type==='readonly'||f.type==='bool-choice')wrap.classList.add('mk-admin-span');
+    const wrap=field(f.label,i);wrap.classList.add('mk-admin-field');if(fields.length===2&&fields[1]?.type==='bool-choice'||f.type==='textarea'||f.type==='readonly'||f.type==='bool-choice')wrap.classList.add('mk-admin-span');
     if(f.k==='name')wrap.append(dup);if(tip)wrap.append(tip);return wrap;
   });
   const issues=h('p',{class:'mk-catalog-error',role:'alert'});
@@ -760,7 +760,7 @@ function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, on
   const draw = () => { const n = norm(q.value); const list = rows().filter(r => (showOff.input.checked || r.is_active !== false) && (!flt || !flt.value || filter.test(r, flt.value)) && (!n || searchKeys.some(k => norm(r[k] || '').includes(n))));
     box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج', stack: true })); box.dataset.count = list.length; };
   [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); draw();
-  const add=canEdit?h('button',{class:'btn',id:idp==='plist'?'new-product':idp+'-new',onclick:onAdd},addLabel):null;
+  const add=canEdit?h('button',{class:'btn',id:idp==='plist'?'new-product':idp+'-new',onclick:onAdd},iconEl('plus'),addLabel.replace(/^\+\s*/,'')):null;
   if(panel)return workPanel(...panel,h('div',{class:'mk-catalog-admin-list'},controls(field('بحث بالاسم',q),flt?field('النوع',flt):null),h('div',{class:'mk-admin-list-tools'},showOff,add),box));
   return h('div',{},h('div',{class:'row toolbar'},h('div',{},q),flt,showOff,add),box);
 }
