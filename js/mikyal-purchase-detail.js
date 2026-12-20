@@ -1,4 +1,5 @@
 import {h} from './util.js';
+import {mkText} from './mikyal-more.js';
 import {iconEl as icon} from './icons.js';
 
 const amount = v => (typeof v==='number'||typeof v==='string'&&v.trim())&&Number.isFinite(Number(v));
@@ -18,17 +19,19 @@ export function verifiedPurchaseDetail(id,biz,inv,rows){
   return {...inv,currency:row.currency_code,superseded_by:row.superseded_by};
 }
 export const detailMoney=(n,currency)=>h('bdi',{dir:'ltr'},moneyFormat.format(Number(n)),' ',h('small',{class:'mp-currency'},currency));
-export const detailDate=d=>dateFormat.format(new Date(d+'T12:00:00Z'));
+const enDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+export const detailDate=(d,lang='ar')=>(lang==='en'?enDateFormat:dateFormat).format(new Date(d+'T12:00:00Z'));
 
-export function purchaseDetailView(inv,{pay,actions,oldNote}){
+export function purchaseDetailView(inv,{pay,actions,oldNote,lang='ar'}){
+  const T=(ar,en)=>mkText(ar,en,lang);
   const money=n=>detailMoney(n,inv.currency);
   const pair=(label,value)=>h('div',{},h('dt',{},label),h('dd',{},value));
   const section=(label,body)=>h('section',{},h('div',{class:'mp-section-name'},h('h2',{},label)),body);
   const ref=inv.supplier_invoice_no?.trim();
   return h('div',{id:'invoice',class:'mp-detail'},
-    h('dl',{class:'mp-metrics'},pair('إجمالي الفاتورة',money(inv.total)),pair('المتبقي على الفاتورة',money(inv.outstanding))),
-    section('بيانات المستند',h('dl',{class:'mp-detail-rows'},pair('الجهة',inv.party),pair('رقم الفاتورة',h('bdi',{dir:'ltr'},inv.doc_no)),pair('تاريخ الفاتورة',detailDate(inv.date)),pair('مرجع المورد',ref?h('bdi',{dir:'ltr'},ref):h('span',{class:'muted'},'ما في مرجع مضاف')))),
-    section('بنود الفاتورة',h('div',{class:'mp-detail-rows'},inv.items.map(row=>h('article',{class:'mp-detail-line'},h('div',{class:'mp-board-line-head'},h('strong',{},row.name),money(row.total)),h('p',{},qtyFormat.format(row.qty)+' '+row.unit,' · ',money(row.price),' للوحدة',Number(row.discount)>0?[' · خصم ',money(row.discount)]:null))))),
-    h('p',{class:'mp-info'},icon('info'),'الباقي ممكن يقل بسبب مرتجع أو تعديل بالحساب، مش بس بسبب دفعة.'),oldNote,
+    h('dl',{class:'mp-metrics'},pair(T("إجمالي الفاتورة","Invoice total"),money(inv.total)),pair(T("المتبقي على الفاتورة","Invoice balance due"),money(inv.outstanding))),
+    section(T("بيانات المستند","Document details"),h('dl',{class:'mp-detail-rows'},pair(T("الجهة","Supplier"),inv.party),pair(T("رقم الفاتورة","Invoice number"),h('bdi',{dir:'ltr'},inv.doc_no)),pair(T("تاريخ الفاتورة","Invoice date"),detailDate(inv.date,lang)),pair(T("مرجع المورد","Supplier reference"),ref?h('bdi',{dir:'ltr'},ref):h('span',{class:'muted'},T("ما في مرجع مضاف","No reference added"))))),
+    section(T("بنود الفاتورة","Invoice items"),h('div',{class:'mp-detail-rows'},inv.items.map(row=>h('article',{class:'mp-detail-line'},h('div',{class:'mp-board-line-head'},h('strong',{},row.name),money(row.total)),h('p',{},qtyFormat.format(row.qty)+' '+row.unit,' · ',money(row.price),T(" للوحدة"," per unit"),Number(row.discount)>0?[T(" · خصم "," \u00b7 Discount "),money(row.discount)]:null))))),
+    h('p',{class:'mp-info'},icon('info'),T("الباقي ممكن يقل بسبب مرتجع أو تعديل بالحساب، مش بس بسبب دفعة.","A return or account adjustment can reduce the balance as well as a payment.")),oldNote,
     h('div',{class:'mp-detail-actions'},pay,actions));
 }
