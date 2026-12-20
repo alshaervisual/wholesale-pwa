@@ -158,7 +158,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
   window.addEventListener('online',load,{signal});window.addEventListener('offline',load,{signal});
   const mode=h('button',{class:'mp-theme','aria-label':'تبديل الوضع الداكن',type:'button',onclick:()=>{applyTheme();mode.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),mode);
-  const more=pilotMore('ar',ctx), nav=pilotNav('more','ar',()=>more.showModal());nav.querySelector('button').setAttribute('aria-current','page');nav.querySelector('a[href="#/sales/list"]').href='#/purchases/list';
+  const more=pilotMore('ar',ctx), nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');nav.querySelector('a[href="#/sales/list"]').href='#/purchases/list';
   const review=h('button',{id:'mp-sp-review',type:'button',class:'btn mp-primary',onclick:openReview},icon('check'),exactPreview?'معاينة الدفعة':'مراجعة الحركة');
   const title=h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:backHref},icon('left'),'رجوع ',h('span',{},' · '+backLabel)),h('h1',{},titleText),h('p',{class:'muted'},exactPreview?'المبلغ يتراجع على نفس الفاتورة فقط. الحفظ من هالمسار مش مفعّل.':'الدفعة منفصلة. فيك تحسب جزء منها على فاتورة محددة.'));
   const section=(title,...content)=>h('section',{},h('div',{class:'mp-section-name'},h('h2',{},title)),content);

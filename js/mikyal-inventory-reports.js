@@ -35,7 +35,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   const code=/^[A-Z]{3}$/.test(business.currency||'')?business.currency:'';
   const money=n=>h('bdi',{dir:'ltr'},moneyFormat.format(n),code?[' ',h('small',{class:'mp-currency'},code)]:null);
   const q=n=>bdi((n>0?'+':'')+qtyFormat.format(n));
-  const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',()=>more.showModal());nav.querySelector('button').setAttribute('aria-current','page');
+  const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
   const theme=h('button',{type:'button',class:'mp-theme','aria-label':'تبديل الوضع الداكن',onclick:()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
   const body=h('div',{class:'mp-inv-report-content'}),scopeLabel=h('span',{class:'muted'}),status=h('p',{role:'alert',class:'mp-register-error'});

@@ -91,3 +91,5 @@ body:has(.mk-purchase){background:var(--ground)}
 .mp-purchase-picker .picker-row #prodsearch{width:100%;min-width:0;padding-inline:12px}
 .mp-purchase-picker .picker-row>button[aria-label="مسح باركود بالكاميرا"]{width:100%;min-height:44px;gap:8px;background:var(--paper);color:var(--ink);border:1px solid var(--field)}
 .mp-purchase-picker .picker-row>button[aria-label="مسح باركود بالكاميرا"] svg{flex:none}
+
+.mk-stock-board:dir(ltr) .mp-sp-back svg{transform:none}

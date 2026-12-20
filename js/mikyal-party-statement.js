@@ -56,7 +56,7 @@ const button = (label,action,glyph,attrs={})=>h('button',{class:'mp-outline',typ
 export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,initialRange,active,canPay,canOpen,read,select,applyTheme}){
   const life=new AbortController(),signal=life.signal;let fetchCtrl,party=null,range=initialRange||{from:monthStart(),to:today()},verified=null;
   const current=req=>!signal.aborted&&!req.signal.aborted&&fetchCtrl===req&&active();
-  const more=pilotMore('ar',ctx), nav=pilotNav('more','ar',()=>more.showModal());nav.querySelector('button').setAttribute('aria-current','page');
+  const more=pilotMore('ar',ctx), nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
   const mode=button('',()=>{applyTheme();mode.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},null,{class:'mp-theme','aria-label':'تبديل الوضع الداكن'});mode.append(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},company.name))),mode);
   const head=h('h1',{},'كشف الحساب'),sub=h('p',{class:'muted'}),back=h('a',{class:'mp-text-btn mp-sp-back',href:accountsPath(originSupplier)},icon('left'),'رجوع ',h('span',{},' · الحسابات'));

@@ -30,7 +30,7 @@ export function checkedFinderRows(rows,range,kind){
   return rows;
 }
 export function correctionsShell({ctx,business,applyTheme,modifier='',currentKind}){
-  const more=pilotMore('ar',ctx),nav=pilotNav('sales','ar',()=>more.showModal());nav.querySelector('[aria-current]').href=findPath(currentKind);
+  const more=pilotMore('ar',ctx),nav=pilotNav('sales','ar',e=>more.openMore(e.currentTarget));nav.querySelector('[aria-current]').href=findPath(currentKind);
   const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':'تبديل الوضع الداكن'});
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
   const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),dock=h('div',{class:'mp-dock'},nav),frame=h('div',{class:'mk-purchase mk-invoice-correction '+modifier,dir:'rtl'},brand,body,dock,more);

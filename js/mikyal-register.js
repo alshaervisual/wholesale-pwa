@@ -32,7 +32,7 @@ export function mountRegister(container,ctx,{detail=null,applyTheme,focus=false,
  const status=h('p',{class:'mk-reg-note',role:'status'}),body=h('div',{class:'mk-reg-content'}),panel=h('aside',{class:'mk-reg-list-aside','aria-label':t('فواتير البيع','Sales invoices')});
  const query=h('input',{type:'search',value:state.q,placeholder:t('رقم الفاتورة أو اسم الجهة','Invoice number or customer'),oninput:e=>{state.q=e.target.value;drawList();}});
  const list=h('div',{class:'mk-reg-list'}),tabs=h('nav',{class:'mk-reg-board-tabs','aria-label':t('الفواتير','Invoices')});
- const more=pilotMore(root.lang,ctx);
+ const more=pilotMore(root.lang,ctx,{onLanguage:(_next,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-register'));}});
  const registerDialog=dialog=>{dialog.addEventListener('close',()=>{if(activeDialog!==dialog)return;activeDialog=null;const owner=openOwner;openOwner=null;owner?.focus({preventScroll:true});},{signal});return dialog;};
  const show=(dialog,owner)=>{if(activeDialog?.open)return;activeDialog=dialog;openOwner=owner;dialog.showModal();};
  registerDialog(more);

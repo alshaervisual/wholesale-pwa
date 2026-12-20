@@ -367,14 +367,13 @@ export function mountSale(container, ctx, {
     t=lang==='en' ? en : ar; root.lang=lang; root.dir=lang==='en' ? 'ltr' : 'rtl';
     document.documentElement.lang=root.lang; document.documentElement.dir=root.dir; document.title=`${t.title} | ${lang==='ar'?'مكيال':'Mikyal'}`;
     const theme=()=>document.documentElement.dataset.theme==='dark';
-    const langBtn=button(lang==='ar' ? 'English' : 'العربية',()=>{if (busy || overlay) return;more.close();lang=lang==='ar'?'en':'ar';try{localStorage.setItem('mikyal.home.language',lang);}catch{}draw();root.querySelector('.mk-pill-nav button')?.focus();},'mk-icon-btn ms-language',{lang:lang==='ar'?'en':'ar'});
     const styleBtn=button('',()=>{const v=theme()?'light':'dark';applyTheme?.(v);try{localStorage.setItem('theme',v);}catch{}styleBtn.setAttribute('aria-label',theme()?t.light:t.dark);styleBtn.replaceChildren(icon(theme()?'sun':'moon'));},'mk-icon-btn',{'aria-label':theme()?t.light:t.dark},theme()?'sun':'moon');
     node={}; node.network=h('span',{class:'mk-chip'}); node.stage=h('span',{class:'mk-chip ms-draft'},t.draft);
     const header=h('header',{class:'ms-header'},h('div',{class:'ms-header-inner'},
       h('div',{class:'ms-tools'},h('span',{class:'ms-brand-icon mk-reg-mark'},mikyalMark()),h('span',{class:'ms-brand-id'},h('strong',{class:'ms-brand-name'},lang==='ar'?'مكيال':'Mikyal'),h('small',{},ctx.businesses?.find(b=>b.id===biz)?.name))),
       h('div',{class:'ms-tools'},node.network,styleBtn)));
-    const more=pilotMore(lang,{...ctx,perms:access()||[]});more.append(langBtn);
-    let fromMore;const nav=pilotNav('sales',lang,e=>{fromMore=e.currentTarget;more.showModal();});
+    const more=pilotMore(lang,{...ctx,perms:access()||[]},{canChangeLanguage:()=>!busy&&!overlay,onLanguage:(next,sheet)=>{sheet.close();lang=next;draw();root.querySelector('.mk-pill-nav button')?.focus();}});
+    let fromMore;const nav=pilotNav('sales',lang,e=>{fromMore=e.currentTarget;more.openMore(e.currentTarget);});
     more.addEventListener('close',()=>fromMore?.focus({preventScroll:true}));
     const title=h('div',{class:'ms-hero'},h('h1',{tabindex:'-1'},t.title),h('p',{},t.subtitle),h('div',{class:'ms-statusrow ms-sr'},node.stage,sample ? h('span',{class:'mk-chip ms-sample'},t.sample) : null));
     const tabs=h('nav',{class:'ms-board-tabs','aria-label':t.invoices},h('span',{'aria-current':'page'},t.newTab),link(t.postedTab,salesRoute(),''));

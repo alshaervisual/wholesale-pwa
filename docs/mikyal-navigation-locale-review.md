@@ -1,0 +1,9 @@
+# Navigation, sign-in and Inventory language review
+
+The More sheet uses one icon-based two-column component wherever it opens: Home, Inventory/product routes, sales/register, purchases, reports, statements, and legacy routes. The same destination list is assembled from the same established route grants. Menus do not unlock routes or add server permissions. Device Activity shows a warning count for failed/conflicted operations and a separate waiting count for pending/sending operations on this user's current business and device only. Badges are absent for zero, unverifiable scopes and destinations without an agreed metric, never fabricated. The sheet has a labeled language switch, closes with Escape or backdrop, and restores focus when the trigger survives.
+
+English is tested on the shared shell/navigation, sign-in and signup, Inventory list/filter/quick-view and action links. Home, the sales editor and sales register already had English. Product names, businesses, warehouses, unit names and codes remain what the business recorded, not automatically translated. This is not whole-app English: complex purchases, Finance, corrections, stock count/damage and the full product profile, reports, account statements, operation log, Settings and admin/import forms still need workflow-by-workflow translation and review. Their menu is bilingual regardless.
+
+The sign-in button is full-width with a centered action label and a leading-direction chevron. It shows a localized sign-in-in-progress label during an actual request. The top language control keeps the current email/password input values in the form while changing language; it does not print or store them and resets the password to masked. Sign-in, sign-up, recovery and server behavior are unchanged.
+
+No design changes have been deployed. Review captures are generated against a synthetic localhost fixture with approver and denied-role cases. No writes or real account data are used.

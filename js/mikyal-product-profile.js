@@ -36,7 +36,7 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
   const money=v=>n(v)?h('bdi',{dir:'ltr'},amount.format(Number(v)),ccy?[' ',h('small',{class:'mp-currency'},ccy)]:null):'غير متاح';
   const qty=(v,signed=false)=>[mark((signed&&v>0?'+':'')+quantity.format(Math.abs(v)<1e-9?0:v)),item?.base?' '+item.base.unit_name:''];
   const href=k=>'#/items/file/'+encodeURIComponent(id)+'/'+k+'?from='+range.from+'&to='+range.to;
-  const more=pilotMore('ar',ctx),nav=pilotNav('inventory','ar',()=>more.showModal());
+  const more=pilotMore('ar',ctx),nav=pilotNav('inventory','ar',e=>more.openMore(e.currentTarget));
   const theme=h('button',{type:'button',class:'mp-theme','aria-label':'تبديل الوضع الداكن',onclick:()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
   const title=h('header',{class:'mp-head'}),body=h('div',{class:'mp-profile-content'}),rail=h('aside',{class:'mp-profile-rail'}),tabs=h('nav',{class:'mp-tabs mp-profile-tabs','aria-label':'أقسام ملف الصنف'});

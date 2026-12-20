@@ -1,3 +1,4 @@
+import {sectionEntries,sharedMore} from './mikyal-more.js';
 import {mikyalMark} from './mikyal-pilot-ui.js';
 import { h } from './util.js';
 import { iconEl as icon } from './icons.js';
@@ -128,22 +129,13 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const mobileKeys = ['home', 'invoices', 'inventory'];
     const navPrimary = entries.filter(([key]) => mobileKeys.includes(key));
     const rail = h('aside', { class: 'mk-rail' }, brand,
-      h('nav', { class: 'mk-rail-nav', 'aria-label': t('nav') }, n('nav-main', navPrimary.map(entry => goto(entry)), control(t('more'), 'ellipsis', () => moreDialog.showModal(), {'aria-haspopup':'dialog'}))));
-    moreDialog = h('dialog', { class: 'mk-dialog', id: 'mk-more', 'aria-labelledby': 'mk-more-title' });
-    const moreButton = h('button', { type: 'button', class: 'mk-nav-link mk-more', 'aria-haspopup': 'dialog', 'aria-controls': 'mk-more',
-      onclick: () => moreDialog.showModal() }, icon('ellipsis'), h('span', {}, t('more')));
-    moreDialog.append(n('section-head', h('h2', { id: 'mk-more-title' }, t('more')), control(t('close'), 'x', () => moreDialog.close())),
-      n('dialog-links', entries.filter(([key]) => !mobileKeys.includes(key)).map(entry => goto(entry)),linkTo('invoices',{class:'mk-nav-link'},icon('search'),locale==='ar'?'كاشف كل الفواتير':'Full invoice finder')),h('details',{class:'mk-board-shortcut-drawer'},h('summary',{},t('shortcuts')),quick));
-    moreDialog.addEventListener('click', e => { if (e.target === moreDialog) {
-      const rect = moreDialog.getBoundingClientRect();
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) moreDialog.close();
-    } });
-    moreDialog.addEventListener('close', () => { if (root.isConnected && moreButton.isConnected) (root.querySelector('.mk-rail-nav button')?.getClientRects().length ? root.querySelector('.mk-rail-nav button') : moreButton).focus(); });
-    const bottom = h('nav', { class: 'mk-bottom mk-mobile-dock', 'aria-label': t('nav') }, mobileKeys.map(key => goto(navLink(key))), moreButton);
-    const languageButton = h('button', { type: 'button', class: 'mk-language mk-icon-btn', lang: locale === 'ar' ? 'en' : 'ar', onclick: () => {
-      locale = locale === 'ar' ? 'en' : 'ar'; storePref('mikyal.home.language', locale); render('.mk-more');
-    } }, t('en'));
-    moreDialog.append(h('div',{class:'mk-board-language'},languageButton));
+      h('nav', { class: 'mk-rail-nav', 'aria-label': t('nav') }, n('nav-main', navPrimary.map(entry => goto(entry)), control(t('more'), 'ellipsis', e => moreDialog.openMore(e.currentTarget), {'aria-haspopup':'dialog'}))));
+    const shortcuts=h('details',{class:'mk-board-shortcut-drawer'},h('summary',{},t('shortcuts')),quick);
+    moreDialog=sharedMore({initialLanguage:locale,items:()=>sectionEntries(roles()),footer:shortcuts,onLanguage:(next,sheet)=>{sheet.close();locale=next;render('.mk-more');}});
+    moreDialog.id='mk-more';
+    const moreButton = h('button', { type:'button', class:'mk-nav-link mk-more', 'aria-haspopup':'dialog', 'aria-controls':'mk-more',
+      onclick:e => moreDialog.openMore(e.currentTarget) }, icon('ellipsis'), h('span', {}, t('more')));
+    const bottom = h('nav', { class:'mk-bottom mk-mobile-dock', 'aria-label':t('nav') }, mobileKeys.map(key => goto(navLink(key))), moreButton);
     function themeLabel() { return mode() === 'dark' ? t('lightTheme') : t('theme'); }
     const themeButton = control(themeLabel(), mode() === 'dark' ? 'sun' : 'moon', () => {
       const next = mode() === 'dark' ? 'light' : 'dark';

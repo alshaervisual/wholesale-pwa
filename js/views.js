@@ -307,7 +307,7 @@ async function purchases(ctx) {
   }
   const ed=lineEditor({kind:'purchase',restyled:true,board:true,formatLine:n=>shown(n).textContent,whGetter:()=>wh.value,dateGetter:()=>date.value,partyGetter:()=>sup.value(),onEditProduct:canCat?p=>{if(canWrite())productForm(p,()=>ed.redraw(),'',productOpts());}:null,onLink:canCat?(q,cb)=>{if(picker.open)picker.close();linkBarcodeModal(q,cb);}:null,onNewProduct:canCat?newPurchaseProduct:null,onAdded:(p,u)=>{if(picker.open)picker.close();if(canCat)ensureBarcode(p,u);},unitDetails:canCat});
   const more=pilotMore('ar',ctx);
-  const nav=pilotNav('sales','ar',()=>more.showModal());
+  const nav=pilotNav('sales','ar',e=>more.openMore(e.currentTarget));
   const invoiceNav=nav.querySelector('[aria-current]');invoiceNav.href='#/purchases/list';invoiceNav.addEventListener('click',e=>{e.preventDefault();toggleTab('list');});
   more.querySelector('.mk-register-section-links')?.prepend(h('a',{href:'#/purchases',onclick:()=>more.close()},'المشتريات'),...(can(perms(),'sales.create')?[h('a',{href:'#/sales/list'},'المبيعات')]:[]));
   const pickerField=ed.picker();

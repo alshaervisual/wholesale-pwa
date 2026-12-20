@@ -16,7 +16,7 @@ export function mountPartyAccounts({ctx,biz,company,supplier,active,read,applyTh
   const lifecycle=new AbortController(),signal=lifecycle.signal;
   let rows=[],kind='loading',direction='all',req;
   const current=()=>active()&&!signal.aborted;
-  const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',()=>more.showModal());nav.querySelector('button').setAttribute('aria-current','page');
+  const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
   const theme=button('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},null,{class:'mp-theme','aria-label':'تبديل الوضع الداكن'});theme.append(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const mode=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},company.name))),theme);
   const search=h('input',{id:'mp-accounts-query',type:'search',autocomplete:'off',placeholder:'اسم الجهة',oninput:draw});

@@ -1,13 +1,20 @@
 import { h } from './util.js';
 import { iconEl as icon } from './icons.js';
+import {currentLanguage,sectionEntries,sharedMore} from './mikyal-more.js';
 // Exactly the approved stacked-layer geometry, including its layer order.
 export function mikyalMark(){return icon('layers');}
-export const isEn=()=>{try{return localStorage.getItem('mikyal.home.language')==='en'}catch{return false}};
+export const isEn=()=>currentLanguage()==='en';
 export const salesRoute=(target='list')=>target==='new'?'#/sales':'#/sales/'+target;
-export function pilotNav(current,language,openMore){const en=language==='en';return h('nav',{class:'mk-pill-nav mk-mobile-dock','aria-label':en?'Main navigation':'التنقل الرئيسي'},
- h('a',{href:'#/dashboard','aria-current':current==='home'?'page':null},icon('home'),en?'Home':'الرئيسية'),
- h('a',{href:salesRoute(),'aria-current':current==='sales'?'page':null},icon('receipt'),en?'Invoices':'الفواتير'),
- h('a',{href:'#/inventory','aria-current':current==='inventory'?'page':null},icon('package'),en?'Inventory':'المخزون'),
- h('button',{type:'button','aria-haspopup':'dialog',onclick:openMore},icon('ellipsis'),en?'More':'المزيد'));}
-export function pilotMore(language,ctx){const en=language==='en';const list=[['invoices',en?'Full invoice finder':'كاشف كل الفواتير'],['sync',en?'Sync status':'سجل هذا الجهاز'],['items',en?'Products & contacts':'الأصناف والجهات'],...(ctx.perms?.some(p=>p==='reports.view'||p==='reports.view_cost'||p==='finance.manage')?[['reports',en?'Reports':'التقارير']]:[]),...(ctx.perms?.includes('reports.view')?[['reports/accounts',en?'Party balances':'حسابات إلنا وعلينا']]:[]),...(ctx.perms?.includes('finance.manage')?[['finance',en?'Accounts':'الحسابات']]:[]),['settings',en?'Settings':'الإعدادات']];
- const dialog=h('dialog',{class:'mk-register-dialog','aria-label':en?'More sections':'أقسام مكيال'},h('div',{class:'mk-register-dialog-head'},h('h2',{},en?'More sections':'أقسام مكيال'),h('button',{class:'mk-reg-secondary',type:'button',onclick:()=>dialog.close()},en?'Close':'إغلاق')),h('div',{class:'mk-register-section-links'},list.map(([path,label])=>h('a',{href:'#/'+path},label))));return dialog;}
+export function pilotNav(current,language,openMore){
+ const rows=[['home','الرئيسية','Home','home','#/dashboard'],['sales','الفواتير','Invoices','receipt',salesRoute()],['inventory','المخزون','Inventory','package','#/inventory']];
+ const more=h('button',{type:'button','aria-haspopup':'dialog',onclick:openMore},icon('ellipsis'),h('span'));
+ const anchors=rows.map(([key,ar,en,glyph,href])=>h('a',{href,'aria-current':current===key?'page':null},icon(glyph),h('span')));
+ const nav=h('nav',{class:'mk-pill-nav mk-mobile-dock'},anchors,more);
+ nav.refreshLabels=(lang)=>{const en=lang==='en';nav.lang=lang;nav.dir=en?'ltr':'rtl';nav.setAttribute('aria-label',en?'Main navigation':'التنقل الرئيسي');anchors.forEach((a,i)=>{a.lastElementChild.textContent=rows[i][en?2:1];});more.lastElementChild.textContent=en?'More':'المزيد';};
+ nav.refreshLabels(currentLanguage());return nav;
+}
+export function pilotMore(language,ctx,options={}){
+ return sharedMore({initialLanguage:currentLanguage(),items:()=>sectionEntries(ctx.perms),canChangeLanguage:options.canChangeLanguage,onLanguage:(lang,sheet)=>{
+    sheet.parentElement?.querySelector('.mk-pill-nav')?.refreshLabels?.(lang);options.onLanguage?.(lang,sheet);
+  }});
+}

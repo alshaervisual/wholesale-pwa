@@ -1,3 +1,4 @@
+import { currentLanguage, mkText } from './mikyal-more.js';
 import {h,norm,warehouseLabel} from './util.js';
 import {latin} from './fields.js';
 import {iconEl as icon} from './icons.js';
@@ -58,60 +59,61 @@ const stockPath=(filters,id='')=>{const q=new URLSearchParams();for(const key of
 const row=(label,value)=>h('div',{},h('dt',{},label),h('dd',{},value));
 const metric=(title,content)=>h('div',{},h('dt',{},title),h('dd',{},content));
 export function mountMikyalStock({ctx,business,active,canCost,canAdjust,read,applyTheme,product,params}){
+  const lang=currentLanguage(),dir=lang==='en'?'ltr':'rtl',T=(ar,en)=>mkText(ar,en,lang);
   const lifecycle=new AbortController(),signal=lifecycle.signal;
   const state={wh:params.get('wh')||'',q:(params.get('q')||'').slice(0,180),low:params.get('low')==='true',category:params.get('category')||''};
   const company=business.name,ccy=/^[A-Z]{3}$/.test(business.currency||'')?business.currency:'';
   const money=n=>h('bdi',{dir:'ltr'},moneyNumber.format(n),ccy?[' ',h('small',{class:'mp-currency'},ccy)]:null);
   const here=()=>active()&&!signal.aborted;let warehouseFallback=false,catalog=null,kind='loading',costKind='idle',costs=new Map(),request,costRequest;
-  const more=pilotMore('ar',ctx),nav=pilotNav('inventory','ar',()=>more.showModal());
-  const theme=button('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':'تبديل الوضع الداكن'});
-  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},company))),theme);
+  const more=pilotMore(lang,ctx,{onLanguage:(_next,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-stock'));}}),nav=pilotNav('inventory',lang,e=>more.openMore(e.currentTarget));
+  const theme=button('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':T('تبديل الوضع الداكن',"Toggle color theme")});
+  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},T('مكيال',"Mikyal")),h('small',{},company))),theme);
   const title=h('header',{class:'mp-head'}),metrics=h('dl',{class:'mp-metrics mp-stock-metrics'}),caption=h('p',{class:'muted',role:'status'}),results=h('div',{class:'mp-archive-list mp-stock-rows',id:'mp-stock-rows'});
-  const query=h('input',{id:'mp-stock-query',type:'search',autocomplete:'off',value:state.q,placeholder:'الاسم أو الرمز أو الباركود',maxlength:180,oninput:()=>{state.q=query.value;keepPath();draw();}});
-  const filters=h('dialog',{class:'mp-picker-sheet mp-register-period mp-stock-filter',dir:'rtl','aria-labelledby':'mp-stock-filter-title'}),tools=h('dialog',{class:'mp-picker-sheet mp-stock-tools',dir:'rtl','aria-labelledby':'mp-stock-tools-title'});
-  const whSelect=h('select',{id:'mp-stock-warehouse'}),categorySelect=h('select',{id:'mp-stock-category'}),lowSelect=h('select',{id:'mp-stock-low'},option('','الكل'),option('yes','عند حد الطلب أو أقل'));
+  const query=h('input',{id:'mp-stock-query',type:'search',autocomplete:'off',value:state.q,placeholder:T('الاسم أو الرمز أو الباركود',"Name, code or barcode"),maxlength:180,oninput:()=>{state.q=query.value;keepPath();draw();}});
+  const filters=h('dialog',{class:'mp-picker-sheet mp-register-period mp-stock-filter',dir,lang,'aria-labelledby':'mp-stock-filter-title'}),tools=h('dialog',{class:'mp-picker-sheet mp-stock-tools',dir,lang,'aria-labelledby':'mp-stock-tools-title'});
+  const whSelect=h('select',{id:'mp-stock-warehouse'}),categorySelect=h('select',{id:'mp-stock-category'}),lowSelect=h('select',{id:'mp-stock-low'},option('',T('الكل',"All")),option('yes',T('عند حد الطلب أو أقل',"At or below reorder level")));
   const openFilter=button('',()=>{
     if(!catalog||kind!=='ready')return;
-    whSelect.replaceChildren(...catalog.warehouses.map(w=>option(w.id,warehouseLabel(w,catalog.warehouses),state.wh)),option('all','كل المستودعات',state.wh));categorySelect.replaceChildren(option('','كل التصنيفات',state.category),...catalog.categories.map(c=>option(c.id,c.name,state.category)));lowSelect.value=state.low?'yes':'';filters.showModal();
-  },'funnel',{class:'mp-theme','aria-label':'تصفية المخزون','aria-haspopup':'dialog'});
-  const dialogHead=(id,label,dialog)=>h('header',{},h('h2',{id},label),button(dialog===filters?'إلغاء':'إغلاق',()=>dialog.close()));
-  const controls=()=>h('div',{class:'mp-register-search mp-stock-search'},h('label',{for:query.id},'بحث في الأصناف',h('span',{class:'mp-register-searchfield'},icon('search'),query)),openFilter);
-  const actions=h('div',{class:'mp-stock-window'},caption,button('إجراءات',()=>tools.showModal(),'chevron-down',{class:'mp-text-btn mp-stock-action','aria-haspopup':'dialog'}));
+    whSelect.replaceChildren(...catalog.warehouses.map(w=>option(w.id,warehouseLabel(w,catalog.warehouses),state.wh)),option('all',T('كل المستودعات',"All warehouses"),state.wh));categorySelect.replaceChildren(option('',T('كل التصنيفات',"All categories"),state.category),...catalog.categories.map(c=>option(c.id,c.name,state.category)));lowSelect.value=state.low?'yes':'';filters.showModal();
+  },'funnel',{class:'mp-theme','aria-label':T('تصفية المخزون',"Filter inventory"),'aria-haspopup':'dialog'});
+  const dialogHead=(id,label,dialog)=>h('header',{},h('h2',{id},label),button(dialog===filters?T('إلغاء',"Cancel"):T('إغلاق',"Close"),()=>dialog.close()));
+  const controls=()=>h('div',{class:'mp-register-search mp-stock-search'},h('label',{for:query.id},T('بحث في الأصناف',"Search products"),h('span',{class:'mp-register-searchfield'},icon('search'),query)),openFilter);
+  const actions=h('div',{class:'mp-stock-window'},caption,button(T('إجراءات',"Actions"),()=>tools.showModal(),'chevron-down',{class:'mp-text-btn mp-stock-action','aria-haspopup':'dialog'}));
   const field=(label,node)=>h('label',{for:node.id},label,node);
-  filters.append(dialogHead('mp-stock-filter-title','تصفية المخزون',filters),h('form',{class:'mp-period-fields',onsubmit:e=>{e.preventDefault();if(!catalog||!here())return;const old=state.wh;state.wh=whSelect.value;warehouseFallback=false;state.category=categorySelect.value;state.low=lowSelect.value==='yes';filters.close();keepPath();if(old!==state.wh)loadCosts();else draw();}},h('p',{class:'muted'},'تعرض القائمة رصيد المستودع المختار، وما بنجمع وحدات أصناف مختلفة.'),field('المستودع',whSelect),field('التصنيف',categorySelect),field('حالة المخزون',lowSelect),h('button',{type:'submit',class:'btn mp-primary'},'تطبيق')));
-  tools.append(dialogHead('mp-stock-tools-title','إجراءات المخزون',tools),h('div',{class:'mk-register-section-links'},canAdjust?h('a',{href:'#/inventory/count'},icon('clipboard-list'),'مسودات الجرد'):null,canAdjust?h('a',{href:'#/inventory/damage'},icon('package'),'تسجيل تالف'):null,h('a',{href:'#/inventory/classic'},icon('copy'),'جدول المخزون القديم'),h('a',{href:'#/items'},icon('package'),'إدارة الأصناف والباركود')));
-  const notice=h('p',{class:'mp-info'},icon('info'),product?'تظهر التكلفة بس إذا بتسمح الصلاحية. متوسط تكلفة المخزون غير آخر سعر شراء.':'الأرصدة المؤكدة لا تشمل التعديلات المحلية اللي لسه ما ترحّلت.');
-  const shell=h('div',{class:'mk-purchase mk-stock-board',dir:'rtl'},brand,h('div',{class:'mp-body'},title,metrics,product?results:h('section',{},controls(),actions,results),notice),h('div',{class:'mp-dock'},nav),more,filters,tools);
+  filters.append(dialogHead('mp-stock-filter-title',T('تصفية المخزون',"Filter inventory"),filters),h('form',{class:'mp-period-fields',onsubmit:e=>{e.preventDefault();if(!catalog||!here())return;const old=state.wh;state.wh=whSelect.value;warehouseFallback=false;state.category=categorySelect.value;state.low=lowSelect.value==='yes';filters.close();keepPath();if(old!==state.wh)loadCosts();else draw();}},h('p',{class:'muted'},T('تعرض القائمة رصيد المستودع المختار، وما بنجمع وحدات أصناف مختلفة.',"Stock is shown for the selected warehouse. Units of different products are not combined.")),field(T('المستودع',"Warehouse"),whSelect),field(T('التصنيف',"Category"),categorySelect),field(T('حالة المخزون',"Stock status"),lowSelect),h('button',{type:'submit',class:'btn mp-primary'},T('تطبيق',"Apply"))));
+  tools.append(dialogHead('mp-stock-tools-title',T('إجراءات المخزون',"Inventory actions"),tools),h('div',{class:'mk-register-section-links'},canAdjust?h('a',{href:'#/inventory/count'},icon('clipboard-list'),T('مسودات الجرد',"Stock count drafts")):null,canAdjust?h('a',{href:'#/inventory/damage'},icon('package'),T('تسجيل تالف',"Record damage")):null,h('a',{href:'#/inventory/classic'},icon('copy'),T('جدول المخزون القديم',"Classic stock table")),h('a',{href:'#/items'},icon('package'),T('إدارة الأصناف والباركود',"Manage products and barcodes"))));
+  const notice=h('p',{class:'mp-info'},icon('info'),product?T('تظهر التكلفة بس إذا بتسمح الصلاحية. متوسط تكلفة المخزون غير آخر سعر شراء.',"Costs are available only with permission. Average stock cost is not the latest purchase price."):T('الأرصدة المؤكدة لا تشمل التعديلات المحلية اللي لسه ما ترحّلت.',"Confirmed balances exclude local changes that have not posted."));
+  const shell=h('div',{class:'mk-purchase mk-stock-board',dir,lang},brand,h('div',{class:'mp-body'},title,metrics,product?results:h('section',{},controls(),actions,results),notice),h('div',{class:'mp-dock'},nav),more,filters,tools);
   function keepPath(){if(here())history.replaceState(history.state,'',stockPath(state));}
-  const titleView=(name,copy,file)=>title.replaceChildren(...[product?h('a',{href:stockPath(state),class:'mp-text-btn mp-sp-back'},icon('left'),'رجوع ',h('span',{},' · المخزون')):null,h('h1',{},name),h('p',{class:'muted'},copy),file?h('a',{class:'mp-outline mp-stock-product-link',href:'#/items/file/'+encodeURIComponent(file)},'ملف الصنف الكامل'):null].filter(Boolean));
-  function empty(text,retry=false){results.replaceChildren(h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?button('أعد التحميل',load):null,kind!=='ready'?h('a',{href:'#/inventory/classic'},'افتح جدول المخزون القديم'):null));}
-  function costText(value){return costKind==='loading'?'جارٍ التحقق…':costKind==='error'?'غير متاحة الآن':value==null?'غير مسجّلة':money(value);}
+  const titleView=(name,copy,file)=>title.replaceChildren(...[product?h('a',{href:stockPath(state),class:'mp-text-btn mp-sp-back'},icon('left'),T('رجوع ',"Back "),h('span',{},T(' · المخزون'," · Inventory"))):null,h('h1',{},name),h('p',{class:'muted'},copy),file?h('a',{class:'mp-outline mp-stock-product-link',href:'#/items/file/'+encodeURIComponent(file)},T('ملف الصنف الكامل',"Full product profile")):null].filter(Boolean));
+  function empty(text,retry=false){results.replaceChildren(h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?button(T('أعد التحميل',"Retry"),load):null,kind!=='ready'?h('a',{href:'#/inventory/classic'},T('افتح جدول المخزون القديم',"Open the classic stock table")):null));}
+  function costText(value){return costKind==='loading'?T('جارٍ التحقق…',"Checking…"):costKind==='error'?T('غير متاحة الآن',"Unavailable right now"):value==null?T('غير مسجّلة',"Not recorded"):money(value);}
   function draw(){
     openFilter.disabled=kind!=='ready';query.disabled=kind!=='ready';metrics.hidden=kind!=='ready';
     if(kind!=='ready'){
-      titleView(product?'نظرة على الصنف':'المخزون','الأصناف والأرصدة حسب المستودع، مع تنبيه حد الطلب.');caption.textContent='';
-      empty(kind==='loading'?'جارٍ تحميل المخزون…':kind==='offline'?'المخزون المؤكد يحتاج إنترنت. الجدول القديم يعرض بيانات الجهاز.':'ما قدرنا نتحقق من المخزون.',kind!=='loading');return;
+      titleView(product?T('نظرة على الصنف',"Product quick view"):T('المخزون',"Inventory"),T('الأصناف والأرصدة حسب المستودع، مع تنبيه حد الطلب.',"Products and stock by warehouse, with reorder alerts."));caption.textContent='';
+      empty(kind==='loading'?T('جارٍ تحميل المخزون…',"Loading inventory…"):kind==='offline'?T('المخزون المؤكد يحتاج إنترنت. الجدول القديم يعرض بيانات الجهاز.',"Confirmed stock requires a connection. The classic table shows data on this device."):T('ما قدرنا نتحقق من المخزون.',"Could not verify stock."),kind!=='loading');return;
     }
-    const warehouse=state.wh==='all'?'كل المستودعات':warehouseLabel(catalog.warehouses.find(w=>w.id===state.wh),catalog.warehouses);
-    if(!warehouse){titleView('المخزون','الأصناف والأرصدة حسب المستودع.');empty('المستودع المطلوب غير متاح. اختَر مستودعاً آخر.');return;}
+    const warehouse=state.wh==='all'?T('كل المستودعات',"All warehouses"):warehouseLabel(catalog.warehouses.find(w=>w.id===state.wh),catalog.warehouses);
+    if(!warehouse){titleView(T('المخزون',"Inventory"),T('الأصناف والأرصدة حسب المستودع.',"Products and stock by warehouse."));empty(T('المستودع المطلوب غير متاح. اختَر مستودعاً آخر.',"This warehouse is unavailable. Choose another one."));return;}
     const all=stockItems(catalog,state.wh);
     if(product){
-      const p=all.find(r=>r.id===product);if(!p){metrics.hidden=true;titleView('نظرة على الصنف',warehouse);empty('ما لقينا هالصنف ضمن الأصناف الفعّالة.');return;}
-      titleView(p.name,'عرض سريع: '+warehouse+'، وليس ملف المنتج الكامل.',p.id);
-      metrics.replaceChildren(...[metric('الرصيد بوحدة الأساس',[numeric(p.qty),p.base?' '+p.base.unit_name:' · وحدة الأساس غير مسجّلة']),canCost()?metric('قيمة المخزون بالتكلفة',costText(costs.get(p.id)?.value)):null].filter(Boolean));
-      const content=[];if(p.base)content.push(row('وحدة الأساس',p.base.unit_name));
+      const p=all.find(r=>r.id===product);if(!p){metrics.hidden=true;titleView(T('نظرة على الصنف',"Product quick view"),warehouse);empty(T('ما لقينا هالصنف ضمن الأصناف الفعّالة.',"This product could not be found among active products."));return;}
+      titleView(p.name,T('عرض سريع: ',"Quick view: ")+warehouse+T('، وليس ملف المنتج الكامل.'," (not the full product profile)."),p.id);
+      metrics.replaceChildren(...[metric(T('الرصيد بوحدة الأساس',"Stock in base units"),[numeric(p.qty),p.base?' '+p.base.unit_name:T(' · وحدة الأساس غير مسجّلة'," · Base unit not recorded")]),canCost()?metric(T('قيمة المخزون بالتكلفة',"Inventory value at cost"),costText(costs.get(p.id)?.value)):null].filter(Boolean));
+      const content=[];if(p.base)content.push(row(T('وحدة الأساس',"Base unit"),p.base.unit_name));
       for(const u of p.units.filter(u=>!u.is_base))content.push(row(u.unit_name,[numeric(Number(u.conversion_to_base)),p.base?' '+p.base.unit_name:'']));
-      for(const u of p.units)if(validNumber(u.default_sale_price))content.push(row('سعر بيع '+u.unit_name,money(Number(u.default_sale_price))));
-      if(canCost())content.push(row('متوسط تكلفة '+(p.base?.unit_name||'وحدة الأساس'),costText(costs.get(p.id)?.avg)));
-      for(const code of p.barcodes)content.push(row('باركود '+(p.units.find(u=>u.id===code.product_unit_id)?.unit_name||''),h('bdi',{dir:'ltr'},code.barcode)));
-      results.replaceChildren(h('section',{class:'mp-stock-quick'},h('div',{class:'mp-section-name'},h('h2',{},'الوحدات والأسعار')),content.length?h('dl',{class:'mp-detail-rows'},content):h('p',{class:'mp-register-blank'},'ما في وحدات وأسعار مسجّلة.')));return;
+      for(const u of p.units)if(validNumber(u.default_sale_price))content.push(row(T('سعر بيع ',"Sale price: ")+u.unit_name,money(Number(u.default_sale_price))));
+      if(canCost())content.push(row(T('متوسط تكلفة ',"Average cost: ")+(p.base?.unit_name||T('وحدة الأساس',"Base unit")),costText(costs.get(p.id)?.avg)));
+      for(const code of p.barcodes)content.push(row(T('باركود ',"Barcode: ")+(p.units.find(u=>u.id===code.product_unit_id)?.unit_name||''),h('bdi',{dir:'ltr'},code.barcode)));
+      results.replaceChildren(h('section',{class:'mp-stock-quick'},h('div',{class:'mp-section-name'},h('h2',{},T('الوحدات والأسعار',"Units and prices"))),content.length?h('dl',{class:'mp-detail-rows'},content):h('p',{class:'mp-register-blank'},T('ما في وحدات وأسعار مسجّلة.',"No units or prices have been recorded."))));return;
     }
-    titleView('المخزون','الأصناف والأرصدة حسب المستودع، مع تنبيه حد الطلب.');caption.textContent=warehouseFallback?'المستودع السابق غير متاح. المعروض الآن: '+warehouse:warehouse+' · آخر رصيد وصل من مكيال';
+    titleView(T('المخزون',"Inventory"),T('الأصناف والأرصدة حسب المستودع، مع تنبيه حد الطلب.',"Products and stock by warehouse, with reorder alerts."));caption.textContent=warehouseFallback?T('المستودع السابق غير متاح. المعروض الآن: ',"The previous warehouse is unavailable. Now showing: ")+warehouse:warehouse+T(' · آخر رصيد وصل من مكيال'," · Latest confirmed stock");
     const total=costKind==='ready'?[...costs.values()].reduce((a,r)=>a+r.value,0):null;
-    metrics.replaceChildren(...[canCost()?metric('قيمة المخزون بالتكلفة',costText(total)):null,metric('عند حد الطلب أو أقل',[numeric(all.filter(x=>x.low).length),' صنف'])].filter(Boolean));
+    metrics.replaceChildren(...[canCost()?metric(T('قيمة المخزون بالتكلفة',"Inventory value at cost"),costText(total)):null,metric(T('عند حد الطلب أو أقل',"At or below reorder level"),[numeric(all.filter(x=>x.low).length),T(' صنف',all.filter(x=>x.low).length===1?' product':' products')])].filter(Boolean));
     const shown=stockItems(catalog,state.wh,{query:state.q,category:state.category,low:state.low});
-    if(!shown.length){empty(all.length?'ما في أصناف مطابقة للبحث أو التصفية.':'ما في أصناف فعّالة ضمن القائمة.');return;}
-    results.replaceChildren(...shown.map(p=>h('a',{href:stockPath(state,p.id),class:'mp-archive-row mp-stock-row',dataset:{productId:p.id}},h('span',{class:'mp-bill-mark'},icon('package')),h('span',{class:'mp-bill-who'},h('strong',{},p.name),h('small',{},p.sku?['كود ',h('bdi',{dir:'ltr'},p.sku)]:null,p.sku&&p.base?' · ':null,p.base?.unit_name)),h('span',{class:'mp-archive-amount'},h('strong',{},numeric(p.qty)),h('small',{class:'mp-bill-state '+(p.low?'mp-stock-low':'mp-stock-ok')},icon(p.low?'triangle-alert':'check'),p.low?'عند حد الطلب':'متاح')))));
+    if(!shown.length){empty(all.length?T('ما في أصناف مطابقة للبحث أو التصفية.',"No products match these search or filter settings."):T('ما في أصناف فعّالة ضمن القائمة.',"No active products in this list."));return;}
+    results.replaceChildren(...shown.map(p=>h('a',{href:stockPath(state,p.id),class:'mp-archive-row mp-stock-row',dataset:{productId:p.id}},h('span',{class:'mp-bill-mark'},icon('package')),h('span',{class:'mp-bill-who'},h('strong',{},h('bdi',{},p.name)),h('small',{},p.sku?[T('كود ',"Code: "),h('bdi',{dir:'ltr'},p.sku)]:null,p.sku&&p.base?' · ':null,p.base?.unit_name)),h('span',{class:'mp-archive-amount'},h('strong',{},numeric(p.qty)),h('small',{class:'mp-bill-state '+(p.low?'mp-stock-low':'mp-stock-ok')},icon(p.low?'triangle-alert':'check'),p.low?T('عند حد الطلب',"At reorder level"):T('متاح',"In stock"))))));
   }
   async function loadCosts(){
     costRequest?.abort();costs=new Map();if(!catalog||!canCost()){costKind='idle';draw();return;}
