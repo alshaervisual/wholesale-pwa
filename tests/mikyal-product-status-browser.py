@@ -114,10 +114,10 @@ def stocks(b,theme):
         for term in (name,code):
             q.fill(term);expect(p.locator(f'.mp-stock-row[data-product-id={pid}]')).to_have_count(int(active))
     go(p,'#/inventory/count');p.locator('#cnt-start').click();expect(p.locator('#cnt-prog')).to_contain_text('من 3')
-    for pid,_,_,_,_,_,active in CASES:expect(p.locator(f'tr[data-pid={pid}]')).to_have_count(int(active))
-    p.locator('#cnt-q').fill('سكر أبيض');expect(p.locator('tr[data-pid=sugar]')).to_have_count(0)
+    for pid,_,_,_,_,_,active in CASES:expect(p.locator(f'.mk-count-line[data-pid={pid}]')).to_have_count(int(active))
+    p.locator('#cnt-q').fill('سكر أبيض');expect(p.locator('.mk-count-line[data-pid=sugar]')).to_have_count(0)
     # Retained inventory capability: explicit exact code can count a physically present, inactive product.
-    p.locator('#prodsearch').fill(CASES[3][3]);p.locator('#prodsearch').press('Enter');expect(p.locator('tr[data-pid=sugar]')).to_be_visible()
+    p.locator('#prodsearch').fill(CASES[3][3]);p.locator('#prodsearch').press('Enter');expect(p.locator('.mk-count-line[data-pid=sugar]')).to_be_visible()
     for pid,status,name,_,_,_,active in CASES:
         go(p,f'#/items/file/{pid}/moves');profile=p.locator('.mk-product-profile');expect(profile.get_by_role('heading',name='حركة الصنف',exact=True)).to_be_visible()
         expect(profile.get_by_text('الرصيد آخر الفترة',exact=True)).to_be_visible();assert any(k=='report_item_movement' and d['p_product']==pid for k,d in calls)
