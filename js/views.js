@@ -1458,41 +1458,62 @@ const auditCard = () => lazyCard('audit-log', 'سجل التدقيق', 'العم
   const rows = await dbSelect('audit_logs', `business_id=eq.${B()}&order=occurred_at.desc&limit=100`);
   return dataTable([['الوقت', r => new Date(r.occurred_at).toLocaleString('ar')], ['الإجراء', r => ACTION_AR[r.action] || r.action], ['الجدول', r => r.entity_table || ''], ['السبب', r => r.reason || '']], rows, { empty: 'لا توجد سجلات' });
 });
-async function storeCard() {
-  const c = await loadStore(); const F = (id, v, ph = '') => h('input', { id, value: v ?? '', placeholder: ph, autocomplete: 'off' }); const th = toggle('الورق الحراري 80مم افتراضياً', { id: 'st-thermal', checked: !!c.thermal_default });
-  const f = { store_name: F('st-name', c.store_name), phone: F('st-phone', c.phone), address: F('st-addr', c.address), stamp_text: F('st-stamp', c.stamp_text), currency_symbol: F('st-cur', c.currency_symbol), invoice_footer: F('st-foot', c.invoice_footer, 'شكراً لتعاملكم معنا') };
-  return h('div', { class: 'card', id: 'store-card' }, h('h3', {}, 'بيانات المحل على الفاتورة'), h('p', { class: 'muted' }, 'تظهر في الفواتير المطبوعة والمصدّرة والمشاركة (الاسم، الجوال، العنوان، الختم، العملة).'),
-    h('div', { class: 'row' }, field('اسم المحل', f.store_name), field('الجوال', f.phone), field('العنوان', f.address)), h('div', { class: 'row' }, field('نص الختم', f.stamp_text), field('رمز العملة', f.currency_symbol), field('تذييل الفاتورة', f.invoice_footer)), th,
-    h('button', { class: 'btn', id: 'store-save', onclick: guardOnline(async () => { await saveStore({ ...Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value])), thermal_default: th.input.checked }); toast('حُفظت بيانات المحل', 'ok'); }) }, 'حفظ'));
+function settingsLocale(){
+  const bindings=[];const text=(ar,en)=>mkText(ar,en);
+  const bind=paint=>{bindings.push(paint);paint();};
+  const node=(ar,en)=>{const n=document.createTextNode('');bind(()=>n.data=text(ar,en));return n;};
+  const mount=root=>{
+    const paint=()=>{root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';for(const update of bindings)update();};
+    paint();const initial=location.hash;const life=new AbortController();
+    window.addEventListener('hashchange',()=>life.abort(),{once:true,signal:life.signal});
+    window.addEventListener('mikyal:language',()=>{if(root.isConnected&&location.hash===initial)paint();else life.abort();},{signal:life.signal});
+  };
+  return {text,bind,node,mount};
 }
-async function settings(ctx) {
+async function storeCard({node:N,bind,text:T},run){
+  const c=await loadStore();const F=(id,v)=>h('input',{id,value:v??'',autocomplete:'off',dir:'auto'});
+  const f={store_name:F('st-name',c.store_name),phone:F('st-phone',c.phone),address:F('st-addr',c.address),stamp_text:F('st-stamp',c.stamp_text),currency_symbol:F('st-cur',c.currency_symbol),invoice_footer:F('st-foot',c.invoice_footer)};
+  bind(()=>f.invoice_footer.placeholder=T('شكراً لتعاملكم معنا','Thank you for shopping with us'));
+  const th=toggle(N('الورق الحراري 80مم افتراضياً','Use 80 mm thermal paper by default'),{id:'st-thermal',checked:!!c.thermal_default});
+  return h('div',{class:'card',id:'store-card'},h('h3',{},N('بيانات المحل على الفاتورة','Store details on invoices')),
+    h('p',{class:'muted'},N('تظهر في الفواتير المطبوعة والمصدّرة والمشاركة (الاسم، الجوال، العنوان، الختم، العملة).','These details appear on printed, exported and shared invoices (store name, phone, address, stamp and currency).')),
+    h('div',{class:'row'},field(N('اسم المحل','Store name'),f.store_name),field(N('الجوال','Phone'),f.phone),field(N('العنوان','Address'),f.address)),
+    h('div',{class:'row'},field(N('نص الختم','Stamp text'),f.stamp_text),field(N('رمز العملة','Currency symbol'),f.currency_symbol),field(N('تذييل الفاتورة','Invoice footer'),f.invoice_footer)),h('div',{class:'mk-settings-store-actions'},th,
+    h('button',{class:'btn',id:'store-save',onclick:run(async()=>{await saveStore({...Object.fromEntries(Object.entries(f).map(([k,i])=>[k,i.value])),thermal_default:th.input.checked});toast(T('حُفظت بيانات المحل','Store details saved'),'ok');})},N('حفظ','Save'))));
+}
+async function settings(ctx){
   const {doLogout}=await import('./app.js');const canU=can(ctx.perms,'users.manage');let members=null;
   if(canU&&navigator.onLine){try{const rows=await rpc('list_members',{p_business:B()});if(Array.isArray(rows))members=rows;}catch{}}
-  const rolesAr={owner:'مالك',manager:'مدير',cashier:'بائع'};
-  const email=h('input',{id:'m-email',type:'email',dir:'ltr',autocomplete:'off'}),role=sel([['cashier','بائع'],['manager','مدير']],'cashier',{id:'m-role'});
+  const copy=settingsLocale(),{node:N,text:T}=copy;
+  const run=fn=>async()=>{try{return await fn();}catch(e){toast(e.offline?T('هذه الشاشة تحتاج اتصالاً بالإنترنت','This action needs an internet connection.'):currentLanguage()==='en'?'Could not confirm the change. Check the current settings before retrying.':errText(e),'error');}};
+  const ask=msg=>confirmBox(msg,{locale:currentLanguage()});
+  const roles={owner:['مالك','Owner'],manager:['مدير','Manager'],cashier:['بائع','Cashier']};
+  const email=h('input',{id:'m-email',type:'email',dir:'ltr',autocomplete:'off'});
+  const role=sel([['cashier',N(...roles.cashier)],['manager',N(...roles.manager)]],'cashier',{id:'m-role'});
   const self=getSession()?.user?.id;
   const memberRows=members?(members.length?h('ul',{class:'mk-member-list'},members.map(m=>{
-    const roleText=m.roles.map(code=>rolesAr[code]||code).join('، ');
+    const names=index=>m.roles.map(code=>Object.hasOwn(roles,code)?roles[code][index]:code).join(index?', ':'، ');
     return h('li',{},h('span',{class:'mk-member-icon','aria-hidden':'true'},iconEl('users')),
-      h('div',{class:'mk-member-main'},h('bdi',{dir:'ltr'},m.email),h('span',{},roleText,m.user_id===self?' · حسابك':'')),
-      h('span',{class:'mk-member-status',dataset:{active:String(m.active)}},m.active?'نشط':'موقوف'),
+      h('div',{class:'mk-member-main'},h('bdi',{dir:'ltr'},m.email),h('span',{},N(names(0),names(1)),m.user_id===self?N(' · حسابك',' · Your account'):null)),
+      h('span',{class:'mk-member-status',dataset:{active:String(m.active)}},m.active?N('نشط','Active'):N('موقوف','Disabled')),
       m.active&&m.user_id!==self?h('button',{type:'button',class:'btn sec bad',dataset:{user:m.user_id},onclick:async()=>{
-        if(!(await confirmBox('إيقاف المستخدم '+m.email+'؟ لن يستطيع الدخول لهذه المنشأة، وتبقى سجلاته.')))return;
-        await guardOnline(async()=>{await rpc('deactivate_member',{p_business:B(),p_user:m.user_id});toast('أُوقف المستخدم','ok');rerender();})();
-      }},'إيقاف'):null);
-  })):h('p',{class:'muted'},'ما في مستخدمين مسجّلين لهالمنشأة.')):h('p',{role:'status'},navigator.onLine?'ما قدرنا نتحقق من المستخدمين. حدّث الصفحة لتعيد المحاولة.':'اتصل بالإنترنت لعرض المستخدمين.');
-  const add=h('button',{type:'button',class:'btn',id:'add-member',onclick:guardOnline(async()=>{
-    await rpc('add_member',{p_business:B(),p_email:email.value,p_role_code:role.value});toast('أُضيف المستخدم','ok');rerender();
-  })},iconEl('plus'),'إضافة مستخدم');
-  const membersPanel=canU?h('section',{class:'mk-work-panel',id:'mk-members'},sectionHead('المستخدمون','الأدوار وحالة الوصول لهالمنشأة.','users'),memberRows,
-    h('details',{class:'mk-work-add',open:true},h('summary',{},'إضافة مستخدم موجود',iconEl('chevron-down')),h('div',{class:'mk-work-fields'},field('بريد مستخدم مسجّل في النظام',email),field('الدور',role)),add)):null;
-  const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading('مساحة العمل','الإعدادات','المستخدمون، بيانات الفاتورة وأدوات المنشأة.','settings'),
-    h('div',{class:'mk-settings-grid'},membersPanel,canU?await storeCard():null,canU?saleSignatureCard(B()):null,
-      canU?serverLogCard():null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard():null,
-      (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard():null,
-      h('section',{class:'mk-work-panel'},sectionHead('هالجهاز',null,'lock'),h('p',{},'الجهاز: '+(SY.state.device||'—')),
-        h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await confirmBox(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`)))return;doLogout();}},'تسجيل الخروج'))));
-  return work;
+        if(!(await ask(T(`إيقاف المستخدم ${m.email}؟ لن يستطيع الدخول لهذه المنشأة، وتبقى سجلاته.`,`Disable ${m.email}? They will lose access to this business. Their records will be kept.`))))return;
+        await run(async()=>{await rpc('deactivate_member',{p_business:B(),p_user:m.user_id});toast(T('أُوقف المستخدم','User disabled'),'ok');rerender();})();
+      }},N('إيقاف','Disable')):null);
+  })):h('p',{class:'muted'},N('ما في مستخدمين مسجّلين لهالمنشأة.','No users are registered for this business.'))):h('p',{role:'status'},navigator.onLine?N('ما قدرنا نتحقق من المستخدمين. حدّث الصفحة لتعيد المحاولة.','Could not verify users. Reload the page to retry.'):N('اتصل بالإنترنت لعرض المستخدمين.','Connect to the internet to see users.'));
+  const add=h('button',{type:'button',class:'btn',id:'add-member',onclick:run(async()=>{
+    await rpc('add_member',{p_business:B(),p_email:email.value,p_role_code:role.value});toast(T('أُضيف المستخدم','User added'),'ok');rerender();
+  })},iconEl('plus'),N('إضافة مستخدم','Add user'));
+  const membersPanel=canU?h('section',{class:'mk-work-panel',id:'mk-members'},sectionHead(N('المستخدمون','Users'),N('الأدوار وحالة الوصول لهالمنشأة.','Roles and access to this business.'),'users'),memberRows,
+    h('details',{class:'mk-work-add',open:true},h('summary',{},N('إضافة مستخدم موجود','Add an existing user'),iconEl('chevron-down')),h('div',{class:'mk-work-fields'},field(N('بريد مستخدم مسجّل في النظام','Email of a registered user'),email),field(N('الدور','Role'),role)),add)):null;
+  const classic=(panel,label)=>panel?h('div',{class:'mk-settings-classic',lang:'ar',dir:'rtl'},h('p',{class:'mk-settings-classic-label muted',lang:'en',dir:'ltr'},label),panel):null;
+  const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading(N('مساحة العمل','Workspace'),N('الإعدادات','Settings'),N('المستخدمون، بيانات الفاتورة وأدوات المنشأة.','Users, invoice details and business tools.'),'settings'),
+    h('div',{class:'mk-settings-grid'},membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
+      canU?classic(serverLogCard(),'Classic server sync log (Arabic)'):null,(canU||can(ctx.perms,'reports.view_cost'))?classic(auditCard(),'Classic audit log (Arabic)'):null,
+      (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?classic(importCard(),'Opening data import (Arabic)'):null,
+      h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),
+        h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await ask(T(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`,`${waiting} ${waiting===1?'operation has':'operations have'} not been sent yet. If this device’s data is cleared after you sign out, they could be lost. Continue?`))))return;doLogout();}},N('تسجيل الخروج','Sign out')))));
+  copy.mount(work);return work;
 }
 // ---------------- كاشف الفواتير ----------------
 async function invoices(ctx){

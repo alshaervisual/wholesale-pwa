@@ -21,7 +21,7 @@ export function modal(content, opts = {}) {
   const bg = h('div', { class: 'modal-bg' + (opts.className ? ' ' + opts.className : ''), onclick: e => { if (e.target === bg) close(); } }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': opts.labelledBy }, content));
   document.addEventListener('keydown', esc); document.body.append(bg); return { close, el: bg };
 }
-export function confirmBox(msg) { return new Promise(res => { const m = modal(h('div', {}, h('p', {}, msg), h('div', { class: 'row' }, h('button', { type:'button', class: 'btn', id: 'confirm-yes', onclick: () => m.close(true) }, 'تأكيد'), h('button', { type:'button', class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))), {onClose:res}); m.el.querySelector('.btn.sec')?.focus(); }); }
+export function confirmBox(msg,{locale}={}) { return new Promise(res => { const en=locale==='en';const m = modal(h('div',{lang:locale,dir:locale?(en?'ltr':'rtl'):null}, h('p', {}, msg), h('div', { class: 'row' }, h('button', { type:'button', class: 'btn', id: 'confirm-yes', onclick: () => m.close(true) }, en?'Confirm':'تأكيد'), h('button', { type:'button', class: 'btn sec', onclick: () => m.close() }, en?'Cancel':'إلغاء'))), {onClose:res}); m.el.querySelector('.btn.sec')?.focus(); }); }
 // اختيار صنف: بحث بالاسم/الرمز/الباركود. Enter على باركود مطابق يضيف فوراً (الماسح USB يعمل هنا). زر كاميرا اختياري.
 const RK = 'recent:prod';
 export const recentIds = (k = RK) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };

@@ -577,3 +577,11 @@ input[type="search"]::-webkit-search-cancel-button{
 .mk-shared-more .mk-more-grid .mk-more-badge .ic{inline-size:10px;block-size:10px;color:inherit;margin-inline-end:2px}
 
 .mk-entry-progress:not([hidden]){display:flex;align-items:center;gap:10px;margin:.6rem 0 0;padding:.7rem .85rem;border:1px solid var(--mk-load-rule);border-radius:12px;color:var(--mk-load-ink);background:var(--mk-load-ground);font-weight:700}
+
+.mk-settings-classic{min-width:0}
+.mk-settings-classic:has(.mk-work-import){grid-column:1/-1}
+.mk-settings-classic-label{display:none}
+.mk-settings-workspace[lang=en] .mk-settings-classic-label{display:block;margin:0 0 6px;text-align:start}
+.mk-settings-workspace[lang=en] .mk-member-main bdi{text-align:left}
+.mk-settings-workspace #store-card>.mk-settings-store-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-block-start:10px}
+.mk-settings-workspace .mk-settings-store-actions>.tg{flex:1 1 180px}

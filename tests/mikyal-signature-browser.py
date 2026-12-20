@@ -13,13 +13,15 @@ def sample():
     d.text((220,106),'EXAMPLE ONLY / NOT A REAL SIGNATURE',fill='#14332b',anchor='mm',font=ImageFont.load_default(size=16))
     b=io.BytesIO();i.save(b,format='PNG');return b.getvalue()
 
-def suite(browser,origin,out):
+def suite(browser,origin,out,settings_only=False):
     payload=sample();raster=base64.b64encode(payload).decode()
     c,p,calls,sent,saved,failures,state=app.setup(browser,origin);state['signature_settings']=True
     p.goto(origin+'/index.html#/settings');s=p.locator('#mk-signature-card');expect(s).to_be_visible();expect(s.locator('#mk-signature-state')).to_contain_text('ما في توقيع');s.screenshot(path=out/'settings-unsigned.png')
     p.locator('#mk-signature-input').set_input_files({'name':'synthetic-signature.png','mimeType':'image/png','buffer':payload});expect(p.locator('#mk-signature-preview')).to_be_visible();expect(p.locator('#mk-signature-save')).to_be_enabled();s.screenshot(path=out/'settings-preview.png')
     p.locator('#mk-signature-save').click();expect(s.locator('#mk-signature-state')).to_contain_text('التوقيع مفعّل');expect(s.get_by_role('status')).to_contain_text('حفظنا التوقيع');s.screenshot(path=out/'settings-enabled.png');assert state['signature_writes'][0]['image']==raster
     p.locator('#mk-signature-disable').click();expect(p.locator('#confirm-yes')).to_be_visible();p.screenshot(path=out/'settings-disable-confirm.png');p.locator('#confirm-yes').click();expect(s.get_by_role('status')).to_contain_text('أوقفنا التوقيع');assert state['signature_writes'][1]['image'] is None
+    if settings_only:
+        assert not sent and not failures;c.close();print("Signature settings passed: image validation, fixture save, fixture disable and exact uploaded bytes.");return
     # A previously posted sale still returns its own pinned PNG after disable.
     state['signature_response']={'state':'signed','mime':'image/png','base64':raster};copy.load(p,origin);dialog=copy.open_copy(p)
     expect(dialog.locator('.mk-copy-signature img')).to_be_visible();expect(dialog.locator('.mk-copy-stamp')).to_have_count(0)
@@ -42,5 +44,5 @@ if __name__=='__main__':
     out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True);srv,origin=app.server(app.ROOT)
     try:
         with sync_playwright() as pw:
-            b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);suite(b,origin,out);b.close()
+            b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);suite(b,origin,out,settings_only="--settings-only" in sys.argv[2:]);b.close()
     finally:srv.shutdown()
