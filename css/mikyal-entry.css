@@ -312,3 +312,24 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mk-catalog-workspace .cf-row{margin-top:0;background:var(--ground)}
 .mk-catalog-workspace .cf-row .mk-work-metrics dd{font-family:inherit;font-size:13px}
 .mk-catalog-workspace .cf-row .mk-ops-actions>.btn{flex:1}
+/* Catalog administration shares the derived native panels and sheets. */
+.mk-catalog-admin-list{display:grid;gap:9px;min-width:0}
+.mk-admin-list-tools{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.mk-catalog-admin-list .tw{border:1px solid var(--rule);border-radius:var(--r-card);background:var(--paper)}
+.mk-catalog-admin-list table{font-size:12px}
+.mk-catalog-admin-list :is(td,th){white-space:normal;padding:8px 6px}
+.mk-catalog-admin-list :is(td,th):first-child{min-width:74px;text-align:start}
+.mk-catalog-admin-list td:last-child .row{gap:4px;flex-wrap:wrap}
+.mk-catalog-admin-list td:last-child .btn{min-height:36px;padding:3px 7px;white-space:nowrap}
+.mk-admin-sheet .mk-admin-form{display:grid;gap:8px}
+.mk-admin-sheet .mk-admin-form>.u-hint{margin:0;padding:9px 11px;border-radius:var(--r-control);background:var(--ground);line-height:1.65}
+.mk-admin-sheet .mk-work-fields>.mk-admin-span{grid-column:1/-1}
+.mk-admin-sheet .mk-work-fields output{display:block;text-align:start;padding:11px 12px;border:1px solid var(--rule);border-radius:var(--r-control);background:var(--ground);font-weight:700;min-height:44px}
+.mk-admin-sheet .mk-admin-choice{padding:9px 10px;border:1px solid var(--rule);border-radius:var(--r-control)}
+.mk-admin-sheet .mk-admin-choice .u-hint{margin:1px 0 0}
+.mk-admin-sheet .mk-admin-form>.mk-catalog-error:empty{display:none}
+.mk-admin-sheet .mk-work-actions{display:grid;grid-template-columns:1fr auto}
+.mk-admin-sheet .mk-work-fields{align-items:start}
+.mk-admin-sheet .mk-work-actions>.btn:first-child{width:100%}
+.mk-catalog-workspace .tabs{flex-flow:row wrap}
+.mk-catalog-workspace .tabs button{width:auto;flex:0 0 auto}

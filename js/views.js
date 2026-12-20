@@ -609,7 +609,7 @@ async function conflictsTab(isOwner) {
 }
 
 function simpleList(title, rows, cols, addLabel, form, canEdit, idp) {
-  return h('div', {}, canEdit ? h('button', { class: 'btn', id: idp + '-new', onclick: () => form() }, addLabel) : null, dataTable(cols, rows));
+  return h('div',{class:'mk-catalog-admin-list'},canEdit?workActions(h('button',{class:'btn sec',id:idp+'-new',onclick:()=>form()},addLabel)):null,dataTable(cols,rows));
 }
 function entityForm(table,title,fields,base={},after,{existing,scope,detail}={}) {
   const row = { id: uuid(), ...base };
@@ -628,11 +628,20 @@ function entityForm(table,title,fields,base={},after,{existing,scope,detail}={})
   const dup = hint();   // تنبيه تشابه الاسم أثناء الكتابة (لا يمنع الحفظ، فقد تتشابه الأسماء فعلاً)
   const nameIn = inputs.find(([f]) => f.k === 'name')?.[1];
   if (nameIn && existing) nameIn.addEventListener('input', () => { const n = norm(nameIn.value); const hit = n.length >= 2 && existing().find(x => x.id !== row.id && norm(x.name) === n); dup.set(hit ? 'يوجد «' + hit.name + '» بنفس الاسم' + (hit.is_active === false ? ' (موقوف: يمكنك إعادة تفعيله بدل إنشاء جديد)' : '') : '', hit ? 'warn' : ''); });
-  const m = modal(h('div', {}, h('h3',{},title),detail,inputs.map(([f, i]) => f.type === 'toggle' ? h('div', {}, i, f.hint ? h('div', { class: 'hint' }, f.hint) : null) : h('div', {}, field(f.label, i), f.k === 'name' ? dup : null, f.hint ? h('div', { class: 'hint' }, f.hint) : null)),
-    h('div', { class: 'row' }, h('button', { class: 'btn', id: 'entity-save', onclick: async ev => {
-    if(scope&&!scope.active())return toast('تغيّر الحساب أو الصلاحية. ما حفظنا التعديل.','error');
+  const fieldNodes=inputs.map(([f,i])=>{
+    const tip=f.hint?h('p',{class:'u-hint'},f.hint):null;
+    if(f.type==='toggle')return h('div',{class:'mk-admin-span mk-admin-choice'},i,tip);
+    const wrap=field(f.label,i);if(f.type==='textarea'||f.type==='readonly'||f.type==='bool-choice')wrap.className='mk-admin-span';
+    if(f.k==='name')wrap.append(dup);if(tip)wrap.append(tip);return wrap;
+  });
+  const issues=h('p',{class:'mk-catalog-error',role:'alert'});
+  const issue=text=>{issues.textContent=text;toast(text,'error');};
+  let m;
+  const saveButton=h('button',{class:'btn',id:'entity-save',onclick:async ev=>{
+    issues.textContent='';
+    if(scope&&!scope.active())return issue('تغيّر الحساب أو الصلاحية. ما حفظنا التعديل.');
     const payload={id:row.id};
-    for(const [f,i] of inputs){if(f.type==='readonly')continue;payload[f.k]=read(f,i);if(f.req&&(payload[f.k]===null||payload[f.k]===''))return toast(f.label+' مطلوب','error');}
+    for(const [f,i] of inputs){if(f.type==='readonly')continue;payload[f.k]=read(f,i);if(f.req&&(payload[f.k]===null||payload[f.k]===''))return issue(f.label+' مطلوب');}
     const r={...row,...payload};const save=ev.currentTarget;save.disabled=true;
     try {
     await SY.enqueue('upsert',{table,row:payload},title+' '+(r.name||''));
@@ -640,24 +649,34 @@ function entityForm(table,title,fields,base={},after,{existing,scope,detail}={})
     if(table==='product_categories'){const next={...(cat.catById?.[r.id]||{}),...r,business_id:scope?.business||B()};if(scope)await D.putScopedCatalog(table,next,scope.business,scope.actor,scope.active);else await D.put(table,next);await loadCatalog();m.close();toast('انحفظ على هالجهاز. راجع المزامنة للتأكيد.','info');rerender();SY.flush();return;}
     if (after) { if (table === 'parties') { const full = { ...(cat.parties.find(p => p.id === r.id) || {}), ...r, business_id: B(), is_active: r.is_active !== false }; await D.put('parties', full); await loadCatalog(); } m.close(); toast('حُفظ', 'ok'); after(r); SY.flush(); return; }
     m.close();await flushThenRerender();
-    }catch(e){toast(errText(e),'error');}finally{save.disabled=false;}
-    } }, 'حفظ'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
+    }catch(e){issue(errText(e));}finally{save.disabled=false;}
+  }},'حفظ');
+  const cancel=h('button',{class:'btn sec',onclick:()=>m.close()},'إلغاء');
+  const body=h('div',{class:'mk-admin-form'},detail,controls(...fieldNodes),issues);
+  if(scope){
+    const glyph={parties:'users',cash_accounts:'wallet',warehouses:'package',product_categories:'tag',expense_categories:'receipt'}[table]||'package';
+    m=workSheet(title,'الكتالوج',glyph,body,workActions(saveButton,cancel));m.classList.add('mk-admin-sheet');
+    const onLeave=()=>m.close();window.addEventListener('hashchange',onLeave,{once:true});m.addEventListener('close',()=>window.removeEventListener('hashchange',onLeave),{once:true});
+    m.querySelector('.mk-ops-sheet-close')?.focus({preventScroll:true});
+  }else m=modal(h('div',{},h('h3',{},title),body,h('div',{class:'row'},saveButton,cancel)));
 }
 const PARTY_FORM = types => [{ k: 'name', label: 'الاسم', req: true }, { k: 'party_type', label: 'النوع', type: 'select', options: Object.entries(PARTY_TYPES).filter(([k]) => types.includes(k) || k === 'both'), def: types[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' }, { k: 'address', label: 'العنوان' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, { k: 'is_active', label: 'فعّال (يظهر في الفواتير)', type: 'toggle', def: true, hint: 'إيقاف الجهة يخفيها من الفواتير الجديدة دون حذف سجلها أو أرصدتها.' }];
 const badge = (t, cls = '') => h('span', { class: 'badge ' + cls }, t);
 // قائمة عامة: بحث + فلتر + إظهار الموقوف + أزرار تعديل/إيقاف
-function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle }) {
+function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle, panel }) {
   const q = h('input', { id: idp + '-q', placeholder: 'بحث…', type: 'search', autocomplete: 'off' }); const showOff = toggle('عرض الموقوف', { id: idp + '-off' }); const box = h('div');
   const flt = filter ? sel(filter.options, '', { id: idp + '-flt' }) : null;
   const draw = () => { const n = norm(q.value); const list = rows().filter(r => (showOff.input.checked || r.is_active !== false) && (!flt || !flt.value || filter.test(r, flt.value)) && (!n || searchKeys.some(k => norm(r[k] || '').includes(n))));
     box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج', stack: true })); box.dataset.count = list.length; };
   [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); draw();
-  return h('div', {}, h('div', { class: 'row toolbar' }, h('div', {}, q), flt, showOff, canEdit ? h('button', { class: 'btn fix', id: idp === 'plist' ? 'new-product' : idp + '-new', onclick: onAdd }, addLabel) : null), box);
+  const add=canEdit?h('button',{class:'btn',id:idp==='plist'?'new-product':idp+'-new',onclick:onAdd},addLabel):null;
+  if(panel)return workPanel(...panel,h('div',{class:'mk-catalog-admin-list'},controls(field('بحث بالاسم',q),flt?field('النوع',flt):null),h('div',{class:'mk-admin-list-tools'},showOff,add),box));
+  return h('div',{},h('div',{class:'row toolbar'},h('div',{},q),flt,showOff,add),box);
 }
 const setActive = async (table,r,extra={},scope) => {if(scope&&!scope.active())return toast('تغيّر الحساب أو الصلاحية.','error');await SY.enqueue('upsert', { table, row: { id: r.id, is_active: r.is_active === false, ...extra } }, (r.is_active === false ? 'تفعيل ' : 'إيقاف ') + (r.name || '')); await flushThenRerender(); };
 function partiesTab(canEdit,scope) {
   const all = ['customer', 'supplier', 'both']; const form = r => entityForm('parties', r ? 'تعديل جهة' : 'جهة جديدة', PARTY_FORM(all), r || { party_type: 'customer' }, null, {existing:()=>cat.allParties,scope});
-  return manageList({ idp: 'party', rows: () => cat.allParties, searchKeys: ['name', 'phone', 'address', 'notes'], canEdit, addLabel: '+ جهة جديدة', onAdd: () => form(), onEdit: form, onToggle:r=>setActive('parties',r,{},scope),
+  return manageList({ idp: 'party', panel:['الزبائن والموردون','الجهة الواحدة ممكن تكون زبون ومورد بنفس السجل.','users'], rows: () => cat.allParties, searchKeys: ['name', 'phone', 'address', 'notes'], canEdit, addLabel: '+ جهة جديدة', onAdd: () => form(), onEdit: form, onToggle:r=>setActive('parties',r,{},scope),
     filter: { options: [['', 'كل الأنواع'], ...Object.entries(PARTY_TYPES)], test: (r, v) => r.party_type === v },
     cols: [['الاسم', r => r.name], ['النوع', r => PARTY_TYPES[r.party_type]], ['الهاتف', r => r.phone ? h('a', { href: 'tel:' + r.phone, class: 'num' }, r.phone) : '', 'num'], ['ملاحظات', r => (r.notes || '').slice(0, 40)], ['الحالة', r => r.is_active === false ? badge('موقوف', 'pending') : badge('فعّال', 'processed')]] });
 }
@@ -680,7 +699,7 @@ function accountsTab(scope,business) {
     const detail=h('p',{class:'u-hint'},r?(unverified?'تعديل الاسم أو النوع ما بغيّر عملة الحساب.':currency!==baseCurrency?'عملة الحساب مختلفة عن عملة المنشأة؛ الدفع بين عملتين مش مثبت. العملة محفوظة بدون تغيير.':'عملة الحساب تبقى كما هي عند تعديل الاسم أو النوع.'):'الحساب الجديد بعملة المنشأة. الدفع بين عملتين مش متاح من هالنموذج.');
     entityForm('cash_accounts',r?'تعديل حساب':'حساب جديد',[{k:'name',label:'الاسم',req:true},{k:'account_type',label:'النوع',type:'select',options:Object.entries(types),def:'cash'},currencyField,{k:'is_active',label:'فعّال (يظهر في الدفعات)',type:'toggle',def:true,hint:'الإيقاف يخفي الحساب من الاختيار ولا يحذف سجله.'}],r||{},null,{scope,detail,existing:()=>cat.allCash});
   }
-  return manageList({idp:'acct',rows:()=>cat.allCash,searchKeys:['name'],canEdit:scope.active(),addLabel:'+ صندوق/بنك/محفظة',onAdd:()=>form(),onEdit:form,onToggle:r=>setActive('cash_accounts',r,{},scope),cols:[['الاسم',r=>r.name],['النوع',r=>types[r.account_type]],['الحالة',r=>r.is_active===false?badge('موقوف','pending'):badge('فعّال','processed')]]});
+  return manageList({idp:'acct',panel:['الصناديق والبنوك','إدارة الحسابات وظهورها بالدفعات الجديدة.','wallet'],rows:()=>cat.allCash,searchKeys:['name'],canEdit:scope.active(),addLabel:'+ صندوق/بنك/محفظة',onAdd:()=>form(),onEdit:form,onToggle:r=>setActive('cash_accounts',r,{},scope),cols:[['الاسم',r=>r.name],['النوع',r=>types[r.account_type]],['الحالة',r=>r.is_active===false?badge('موقوف','pending'):badge('فعّال','processed')]]});
 }
 function moreTab(catalog,finance) {
   const canEdit=catalog.active(),canFin=finance.active();
@@ -688,7 +707,11 @@ function moreTab(catalog,finance) {
   const cf=r=>entityForm('expense_categories',r?'تعديل تصنيف مصروف':'تصنيف مصروف',[{k:'name',label:'الاسم',req:true},{k:'is_landed_cost',label:'يُضاف لتكلفة البضاعة (مثل المواصلات)',type:'bool-choice',options:[['false','لا'],['true','نعم']],def:'false'}],r||{},undefined,{scope:finance,existing:()=>cat.expcats});
   const pcf=r=>entityForm('product_categories','تصنيف أصناف',[{k:'name',label:'الاسم',req:true}],r||{},undefined,{scope:catalog,existing:()=>cat.categories});
   const edit=(allowed,open,r)=>allowed?h('button',{class:'btn sm sec',onclick:()=>open(r)},'تعديل'):null;
-  return h('div',{},h('h3',{class:'h-ic'},iconEl('tag'),'تصنيفات الأصناف'),simpleList('',cat.categories,[['الاسم',r=>r.name],['عدد الأصناف',r=>String(cat.allProducts.filter(p=>p.category_id===r.id&&p.business_id===catalog.business).length),'num'],['',r=>edit(canEdit,pcf,r)]],'+ تصنيف أصناف',pcf,canEdit,'pc'),h('h3',{},'المستودعات'),simpleList('',cat.warehouses,[['الرمز',r=>r.code],['الاسم',r=>r.name],['',r=>edit(canEdit,wf,r)]],'+ مستودع',wf,canEdit,'wh'),h('h3',{},'تصنيفات المصاريف'),simpleList('',cat.expcats,[['الاسم',r=>r.name],['تكلفة بضاعة',r=>r.is_landed_cost?'نعم':''],['',r=>edit(canFin,cf,r)]],'+ تصنيف',cf,canFin,'ec'));
+  return h('div',{class:'mk-ops-stack'},
+    workPanel('تصنيفات الأصناف','رتّب الأصناف بدون تغيير رصيدها.','tag',simpleList('',cat.categories,[['الاسم',r=>r.name],['عدد الأصناف',r=>String(cat.allProducts.filter(p=>p.category_id===r.id&&p.business_id===catalog.business).length),'num'],['',r=>edit(canEdit,pcf,r)]],'+ تصنيف أصناف',pcf,canEdit,'pc')),
+    workPanel('المستودعات','لكل مستودع رمز يميّزه إذا تكرر الاسم.','package',simpleList('',cat.warehouses,[['الرمز',r=>r.code],['الاسم',r=>r.name],['',r=>edit(canEdit,wf,r)]],'+ مستودع',wf,canEdit,'wh')),
+    workPanel('تصنيفات المصاريف','حدّد أي مصروف يدخل في تكلفة البضاعة.','receipt',simpleList('',cat.expcats,[['الاسم',r=>r.name],['تكلفة بضاعة',r=>r.is_landed_cost===true?'نعم':r.is_landed_cost===false?'لا':'غير متاح'],['',r=>edit(canFin,cf,r)]],'+ تصنيف مصروف',cf,canFin,'ec')));
+
 }
 
 // ---------------- ملف الصنف 360° (قراءة فقط) ----------------
