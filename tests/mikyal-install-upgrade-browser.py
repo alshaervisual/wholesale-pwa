@@ -44,6 +44,7 @@ try:
   if NEW=='mikyal-context-actions-locale-c02':p.evaluate("caches.open('mikyal-context-actions-locale-c01')")
   if NEW=='mikyal-classic-products-locale-c01':p.evaluate("caches.open('mikyal-classic-catalog-admin-locale-c01')")
   if NEW=='mikyal-classic-catalog-admin-locale-c01':p.evaluate("caches.open('mikyal-classic-inventory-entry-locale-c01')")
+  if NEW=='mikyal-pricing-design-c02':p.evaluate("caches.open('mikyal-context-actions-locale-c02')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
@@ -52,6 +53,7 @@ try:
   # Check response texts in the activated cache before loading the new page. Same URL as the cached old shell.
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('index.html',location.href).href)).text()).includes('manifest.webmanifest?v=mikyal-mark-1')",NEW)
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('manifest.webmanifest?v=mikyal-mark-1',location.href).href)).json()).name",NEW)=='مكيال'
+  if NEW=='mikyal-pricing-design-c02':assert not p.evaluate("caches.has('mikyal-context-actions-locale-c02')")
   c.set_offline(True);p.goto(origin+'/index.html');expect(p.locator('.mk-entry')).to_be_visible();assert p.title()=='مكيال';
   if 'ibm-plex-sans-arabic' in (ROOT/'index.html').read_text():
    assert p.evaluate("caches.keys().then(keys=>!keys.includes('mikyal-classic-return-locale-c01'))")

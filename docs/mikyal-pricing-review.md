@@ -1,0 +1,21 @@
+# Mikyal calculator and price checker: unpublished review candidate
+
+This candidate adds **Calculator and price checker** to More and desktop navigation. Both tabs use the current Mikyal workspace, Arabic RTL and English LTR, and the existing installed PWA shell. It does not post invoices, alter stock, store calculator inputs, introduce a provider, or require a schema change.
+
+- Enter purchase price per pack, sale price per pack or base unit, pack count and conversion. Capital, total sales, profit/loss, return on cost and gross margin are separate. Zero is allowed for either price; percentages with a zero denominator remain unavailable. Unit prices use exact rational calculation and display up to six decimal places; no intermediate rounding. This is an estimate before other expenses, in the business currency.
+- The price checker uses the existing authenticated business-scoped `sync_pull` catalog snapshot, including saved unit conversions and default sale prices. Match name/SKU or an exact barcode; a scanned barcode selects its exact unit. A warehouse filter keeps only its positive recorded stock rows. The unfiltered result distinguishes missing stock from recorded zero. Ambiguous barcode assignments fail closed for scan/paste/Enter. No market feed and no inferred purchase or selling prices.
+- Recorded purchase prices are shown or copied only when both current same-business pull permissions and the account-bound saved marker include `reports.view_cost` and the device is online. Loss of verified permission or connection clears a purchase price previously copied from the catalog. Manually entered calculator prices are local to the open screen and not treated as saved data. Offline mode uses cached sale defaults and leaves purchase defaults hidden. The existing broad catalog payload and other app screens are outside this change.
+
+## Verification before release
+
+The local preview uses fictional fixtures. Check the attached UI captures, then explicitly approve a push before any feature is deployed. Before release, validate staging with authorized cost and non-cost roles, actual Android installed-app camera and offline resume, and account switching. No production database mutation is part of this work. Rebase the candidate onto the current translation baseline, rerun the tests, preserve the screenshot-approved UI, and require exact Pages SHA/asset/browser evidence after any authorized release.
+
+## New-system visual rebuild, December 20 voice feedback
+
+This candidate replaces the 0e7d34a appearance and does not inherit its visual approval. Design authority: Mikyal Figma 03 Screen examples, 04 Controls, and 05 Data, read directly; the accepted reference uses grouped paper data, persistent labels inside a single control, visible focus, semantic notices, a quiet rail, and a single primary action. The calculator itself has no pre-existing approved Figma screen.
+
+- The pricing route mounts its own single Mikyal screen instead of the Classic shell. It uses the stacked brand mark, business identity, Mikyal dock and desktop rail, approved foundation colors and IBM Plex Sans Arabic/Inter assets. Classic status strip and sidebar are absent. The More menu stays available and marks Pricing active.
+- A plain title and Mikyal underline tabs replace the generic work header and boxed tabs. Aligned persistent labels, single-surface fields and Lucide select treatment replace the old field/button wrappers. One solid Calculate button and quiet Clear control replace competing generic buttons.
+- One outcome summary with a text badge and divided facts shows gain/loss/even. The checker uses a single grouped product surface with an icon tile, unaltered stored names, divided unit rows and the existing copy action. The notices use Mikyal semantic styles, not generic framed help cards.
+- Camera remains a native Mikyal sheet with a localized title, instruction, and cancel, with tracks stopped on close or route change. The native system permission UI is not app-styled.
+- No change to the decimal math, barcode matching rules, scoped catalog contract, read-only behavior, permission gate, or which prices can be copied. No release or database/schema change. Physical Android, staging roles, visual approval and production release proof are separate gates.

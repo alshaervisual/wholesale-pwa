@@ -294,6 +294,7 @@ async function route() {
 }
 async function renderRoute(epoch) {
   const wasLocalizedShell=localizeLegacyShell();
+  document.querySelector('#mk-pricing')?.pricing?.dispose();
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
   const correction=document.querySelector('.mk-invoice-correction'),correctionDraft=correction?.invoiceCorrection;
   if(correctionDraft){
@@ -328,7 +329,7 @@ async function renderRoute(epoch) {
     const target=location.hash||'#/dashboard';history.replaceState(history.state,'','#/sales');
     sale.askLeave(()=>{location.hash=target;});return;
   }
-  current = NAV.some(([route]) => route === name) ? name : 'dashboard';
+  current = (name==='pricing'||NAV.some(([route]) => route === name)) ? name : 'dashboard';
   if(wasLocalizedShell!==localizeLegacyShell())void updateBar();
   beginRouteLoading(current === 'sales' && sub && sub !== 'new' ? 'register' : current);
   if (current !== 'sales' || (sub && sub !== 'new')) { sale?.dispose(); sale = null; }
@@ -355,6 +356,18 @@ async function renderRoute(epoch) {
     return;
   }
   if (epoch !== navigation) return;
+  if (current==='pricing') {
+    const app=$('#app');
+    try {
+      const {mountPricing}=await import('./mikyal-pricing.js');
+      if(epoch!==navigation)return;
+      home?.dispose();home=null;legacyListeners?.abort();legacyListeners=null;
+      app.replaceChildren(mountPricing(ctx,{applyTheme,focus:!initialRoute}));
+    } catch {
+      if(epoch===navigation)app.replaceChildren(h('p',{role:'alert'},mkText('تعذّر فتح التسعير. حدّث الصفحة وحاول مجدداً.','Could not open Pricing. Reload and try again.')));
+    } finally {if(epoch===navigation)initialRoute=false;}
+    return;
+  }
   if (current === 'sales' && sub && sub !== 'new') {
     const app = $('#app');
     try {

@@ -57,8 +57,9 @@ export async function putScopedCatalog(store,row,business,user,active){
     t.onabort=()=>reject(t.error);t.onerror=()=>reject(t.error);
   });
 }
-export async function scopedCatalog(business, user) {
-  if(!business||!user)return CATALOG_STORES.map(()=>[]);
+export async function scopedCatalog(business, user, {metadata=false}={}) {
+  const empty=()=>metadata?null:CATALOG_STORES.map(()=>[]);
+  if(!business||!user)return empty();
   const d=await db();const t=d.transaction(['kv',...CATALOG_STORES]);
   return new Promise((resolve,reject)=>{
     const req=t.objectStore('kv').get('mikyal_sale_access');
@@ -67,8 +68,8 @@ export async function scopedCatalog(business, user) {
     // Queue the reads during the IDB callback to keep the transaction active on WebKit.
     req.onsuccess=()=>{
       const marker=req.result?.value;
-      if(marker?.business!==business||marker.user!==user){resolve(CATALOG_STORES.map(()=>[]));return;}
-      Promise.all(CATALOG_STORES.map(k=>wrap(t.objectStore(k).getAll()))).then(resolve,reject);
+      if(marker?.business!==business||marker.user!==user){resolve(empty());return;}
+      Promise.all(CATALOG_STORES.map(k=>wrap(t.objectStore(k).getAll()))).then(rows=>resolve(metadata?{rows,marker}:rows),reject);
     };
   });
 }

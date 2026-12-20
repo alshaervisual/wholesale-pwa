@@ -10,6 +10,7 @@ export function useLanguage(lang){memoryLanguage=lang;try{localStorage.setItem(L
 export const mkText=(ar,en,lang=currentLanguage())=>lang==='en'?en:ar;
 const routes={
  sales:['المبيعات','Sales','shopping-cart'], purchases:['المشتريات','Purchases','arrow-down-left'], items:['الأصناف والجهات','Products and contacts','package'],
+ pricing:['الحاسبة وكاشف الأسعار','Calculator and price checker','chart-bar'],
  finance:['المال والحسابات','Money and accounts','wallet'], reports:['التقارير','Reports','chart-bar'], invoices:['كاشف كل الفواتير','Invoice finder','search'],
  sync:['سجل هذا الجهاز','Device activity','refresh-cw'], settings:['الإعدادات','Settings','settings'], 'reports/accounts':['حسابات إلنا وعلينا','Customer and supplier balances','users'],
 };
@@ -17,7 +18,7 @@ export function moreEntry(path,ar=null,en=null,glyph=null){const defaults=routes
 export function sectionEntries(perms=[]){
   const has=p=>perms.includes(p);
   return [moreEntry('invoices'),moreEntry('sync'),
-    ...(has('sales.create')?[moreEntry('sales')]:[]),...(has('purchases.create')?[moreEntry('purchases')]:[]),moreEntry('items'),
+    ...(has('sales.create')?[moreEntry('sales')]:[]),...(has('purchases.create')?[moreEntry('purchases')]:[]),moreEntry('items'),moreEntry('pricing'),
     ...(has('reports.view')||has('reports.view_cost')||has('finance.manage')?[moreEntry('reports')]:[]),
     ...(has('reports.view')?[moreEntry('reports/accounts')]:[]),...(has('finance.manage')?[moreEntry('finance')]:[]),moreEntry('settings')];
 }
