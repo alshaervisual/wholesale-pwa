@@ -40,7 +40,7 @@ def suite(b,origin,lang,theme,out):
     c,p,calls,errors,ops,state=setup(b,origin,lang,theme);root=p.locator('.mk-classic-reports,.mk-classic-dated-paper');R=p.locator('#report-out');en=lang=='en';L=lambda ar,eng:eng if en else ar
     expect(root).to_have_attribute('lang',lang);expect(p.locator('#mk-launch')).to_be_hidden()
     def tab(code):
-        if p.locator('#rdp-report-select').count():p.locator('#rdp-report-select').select_option(code)
+        if p.locator('#rdp-report-select').count():p.locator('#rdp-report-select').click();p.locator(f'#rdp-report-picker [data-report-choice={code}]').click()
         else:root.locator(f'[data-tab={code}]').click()
         if code in ('counts','cash','expenses','summary','profit','debts','integrity','people'):expect(p.locator(f'.mk-classic-dated-paper[data-report-key={code}]')).to_be_visible()
         else:expect(root.locator(f'[data-tab={code}]')).to_have_class('on')

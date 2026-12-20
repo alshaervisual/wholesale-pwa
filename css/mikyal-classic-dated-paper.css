@@ -65,3 +65,16 @@
 .mk-statement-paper .rdp-performance-values dd>bdi{display:flex;flex-wrap:wrap;gap:.25em}
 @media screen and (max-width:999px){.mk-statement-paper .rdp-table-shell tbody td:first-child{grid-column:1/-1}.mk-statement-paper .rdp-table-shell tbody td:last-child{grid-column:1/-1}}
 .mk-statement-paper:dir(rtl) .rdp-performance-values dd>bdi{justify-content:flex-end}
+
+/* Report navigation uses the same in-app sheet and theme tokens as More. */
+.rdp-report-field #rdp-report-label{font-size:.75rem;color:var(--dim);font-weight:670}
+.rdp-report-field>button{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:.875rem;font-weight:680;text-align:start;cursor:pointer}
+.rdp-report-field>button>svg{position:static;transform:none;flex:none}
+.rdp-report-picker{overscroll-behavior:contain}.rdp-report-picker[open]{animation:mk-sheet-in var(--motion-duration-overlay) var(--motion-ease-enter)}
+.rdp-report-picker .mk-dock-menu-head>button{inline-size:44px;padding:0;min-block-size:44px}
+.rdp-report-choices>button{display:grid;grid-template-columns:17px minmax(0,1fr);align-items:center;gap:7px;min-inline-size:0;min-block-size:48px;padding:7px 9px;border:1px solid var(--rule);border-radius:var(--r-control);background:var(--paper);color:var(--ink);font:inherit;font-size:.84rem;font-weight:650;line-height:1.4;text-align:start;cursor:pointer}
+.rdp-report-choices>button>span{overflow-wrap:anywhere}.rdp-report-choices>button svg{inline-size:17px;block-size:17px;color:var(--brand)}
+.rdp-report-choices>button[aria-current]{grid-template-columns:17px minmax(0,1fr) 15px;background:var(--brand-quiet);color:var(--brand);border-color:var(--brand)}
+.rdp-report-choices>button[aria-current]>svg:last-child{inline-size:15px;block-size:15px}
+.rdp-report-choices>button:hover{background:var(--brand-quiet)}.rdp-report-picker button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.rdp-report-picker[open]{animation:none}}

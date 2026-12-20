@@ -31,8 +31,8 @@ with sync_playwright() as w:
   return pending.value
  for target,record,headers,values,metric in [('cash',cash1,[L('الحساب','Account'),L('افتتاحي','Opening balance'),L('داخل','Money in'),L('خارج','Money out'),L('ختامي','Closing balance')],[[cash1,'1200','835.25','410.5','1624.75'],[cash2,'75','0','125','-50']],'1,574.75'),('expenses',exp1,[L('التصنيف','Category'),L('الإجمالي','Total'),L('يضاف للتكلفة','Added to stock cost')],[[exp1,'245.5',L('نعم','Yes')],[exp2,'120',''],[exp3,'0','']],'365.5')]:
   phase='ready'
-  if target=='expenses':root.locator('#rdp-report-select').select_option(target)
-  expect(root).to_have_attribute('data-report-key',target);expect(root).to_have_attribute('lang',lang);expect(root).to_have_attribute('dir',L('rtl','ltr'));expect(p.locator('#statusbar,.mk-legacy-dock-host')).to_have_count(0);expect(root.locator('#rdp-report-select option[value=counts]')).to_have_count(0)
+  if target=='expenses':root.locator('#rdp-report-select').click();root.locator(f'#rdp-report-picker [data-report-choice={target}]').click()
+  expect(root).to_have_attribute('data-report-key',target);expect(root).to_have_attribute('lang',lang);expect(root).to_have_attribute('dir',L('rtl','ltr'));expect(p.locator('#statusbar,.mk-legacy-dock-host')).to_have_count(0);expect(root.locator('#rdp-report-picker [data-report-choice=counts]')).to_have_count(0)
   before=len(requests);dates();assert len(requests)==before
   dts=root.locator('#rdp-period-value');expect(dts).not_to_be_empty();run();expect(R.get_by_text(record,exact=True)).to_be_visible();assert len(requests)==before+1
   expect(R.locator('.rdp-finance-metrics')).to_contain_text(metric);expect(R.locator('.rdp-finance-metric')).to_have_count(3 if target=='cash' else 2);expect(R.get_by_role('row')).to_have_count(3 if target=='cash' else 4)

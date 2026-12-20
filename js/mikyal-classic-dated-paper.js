@@ -84,8 +84,17 @@ export function datedClassicShell({key,ctx,company,copy,list,report,applyTheme,r
   const theme=attr(action(null,{tone:'outline',glyph:'moon',onclick:()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem('theme',next);}catch{}paintTheme();}}),'aria-label','تبديل الوضع الداكن','Toggle dark mode');
   function paintTheme(){theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}
   const brand=h('header',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark','aria-hidden':'true'},mikyalMark()),h('div',{},h('strong',{},N('مكيال','Mikyal')),company?.name?h('small',{},h('bdi',{},company.name)):null)),theme);
-  const picker=h('select',{id:'rdp-report-select',onchange:e=>{const next=e.currentTarget.value;if(next!==key&&list.some(([id])=>id===next))location.hash='#/reports/classic/'+next;}},list.map(([id,ar,en])=>h('option',{value:id,selected:id===key},N(ar,en))));
+  const current=list.find(([id])=>id===key);
+  const glyphs={summary:'chart-bar',compare:'chart-bar',profit:'chart-bar',stock:'layers',debts:'users',statement:'clipboard-list',cash:'wallet',expenses:'receipt',counts:'clipboard-list',people:'users',item:'package',integrity:'shield-check'};
+  const close=attr(action(null,{tone:'outline',glyph:'x',onclick:()=>sheet.close()}),'aria-label','إغلاق','Close');close.autofocus=true;
+  const sheet=h('dialog',{id:'rdp-report-picker',class:'mk-dock-menu rdp-report-picker noprint','aria-labelledby':'rdp-report-picker-title'},
+    h('header',{class:'mk-dock-menu-head'},h('h2',{id:'rdp-report-picker-title'},N('اختَر التقرير','Choose a report')),close),
+    h('div',{class:'mk-dock-menu-links rdp-report-choices'},list.map(([id,ar,en])=>h('button',{type:'button','data-report-choice':id,'aria-current':id===key?'page':null,onclick:()=>{sheet.close();if(id!==key)location.hash='#/reports/classic/'+id;}},icon(glyphs[id]),h('span',{},N(ar,en)),id===key?icon('check'):null))));
+  const picker=h('button',{id:'rdp-report-select',class:'rdp-report-trigger',type:'button','aria-labelledby':'rdp-report-label rdp-report-value','aria-haspopup':'dialog','aria-controls':sheet.id,'aria-expanded':'false',onclick:()=>{if(sheet.open)return;sheet.showModal();picker.setAttribute('aria-expanded','true');sheet.scrollTop=0;close.focus({preventScroll:true});}},h('span',{id:'rdp-report-value'},current?N(current[1],current[2]):N(...info.title)),icon('chevron-down'));
+  sheet.addEventListener('close',()=>{picker.setAttribute('aria-expanded','false');if(picker.isConnected)picker.focus({preventScroll:true});});
+  sheet.addEventListener('click',e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)sheet.close();});
+  const chooser=h('div',{class:'rdp-field rdp-report-field'},h('span',{id:'rdp-report-label'},N('التقرير','Report')),picker);
   const back=h('a',{href:'#/reports',class:'rdp-action '+(key==='statement'?'outline':'quiet')+' rdp-back noprint'},icon('left'),N('كل التقارير','All reports'));
-  const main=h('main',{class:'mp-body rdp-body'},reference?h('div',{class:'rdp-route-links noprint'},back,reference):back,h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},title||N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},field(N('التقرير','Report'),picker)),report);
-  element.append(brand,main,h('div',{class:'mp-dock'},nav),more);bind(()=>{paintTheme();nav.refreshLabels(currentLanguage());});mount(element);return element;
+  const main=h('main',{class:'mp-body rdp-body'},reference?h('div',{class:'rdp-route-links noprint'},back,reference):back,h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},title||N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},chooser),report);
+  element.append(brand,main,h('div',{class:'mp-dock'},nav),more,sheet);bind(()=>{paintTheme();nav.refreshLabels(currentLanguage());});mount(element);return element;
 }
