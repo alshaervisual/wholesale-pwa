@@ -14,14 +14,15 @@ const NAV = [
   ['dashboard', 'لوحة التحكم', 'dashboard', null], ['sales', 'المبيعات', 'sales', 'sales.create'], ['purchases', 'المشتريات', 'purchases', 'purchases.create'],
   ['items', 'الأصناف والجهات', 'items', null], ['inventory', 'المخزون والجرد', 'inventory', null], ['finance', 'المال والحسابات', 'finance', 'finance.manage'],
   ['invoices', 'كاشف الفواتير', 'invoices', null], ['reports', 'التقارير', 'reports', 'reports.view'], ['sync', 'المزامنة', 'sync', null], ['settings', 'الإعدادات', 'settings', null]];
-const SETTINGS_NAV_EN={dashboard:'Home',sales:'Sales',purchases:'Purchases',items:'Products and contacts',inventory:'Inventory',finance:'Money and accounts',invoices:'Invoice finder',reports:'Reports',sync:'Sync',settings:'Settings'};
+const LEGACY_NAV_EN={dashboard:'Home',sales:'Sales',purchases:'Purchases',items:'Products and contacts',inventory:'Inventory',finance:'Money and accounts',invoices:'Invoice finder',reports:'Reports',sync:'Sync',settings:'Settings'};
 const NAV_SHORT={items:'الأصناف',inventory:'المخزون',finance:'المال',invoices:'الفواتير'};
-const settingsEnglish=()=>current==='settings'&&currentLanguage()==='en';
-function paintSettingsShell(){
+const localizeLegacyShell=()=>['settings','items'].includes(current);
+const localizedShellEnglish=()=>localizeLegacyShell()&&currentLanguage()==='en';
+function paintLocalizedShell(){
   const side=document.querySelector('.shell>.side');if(!side)return;
-  const en=settingsEnglish();side.lang=en?'en':'ar';
-  if(current==='settings')document.querySelector('.mk-legacy-dock-host')?.refreshLocale?.();
-  for(const [key,ar] of NAV){const link=side.querySelector(`[data-nav="${key}"]`);if(!link)continue;const label=en?SETTINGS_NAV_EN[key]:ar;link.setAttribute('aria-label',label);link.querySelector('.nl-full').textContent=label;link.querySelector('.nl-short').textContent=en?label:(NAV_SHORT[key]||ar);}
+  const en=localizedShellEnglish();side.lang=en?'en':'ar';
+  if(localizeLegacyShell())document.querySelector('.mk-legacy-dock-host')?.refreshLocale?.();
+  for(const [key,ar] of NAV){const link=side.querySelector(`[data-nav="${key}"]`);if(!link)continue;const label=en?LEGACY_NAV_EN[key]:ar;link.setAttribute('aria-label',label);link.querySelector('.nl-full').textContent=label;link.querySelector('.nl-short').textContent=en?label:(NAV_SHORT[key]||ar);}
 }
 function applyTheme(t) { document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#0E1626' : '#FAFAF7'; }
 try { applyTheme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); } catch { applyTheme('light'); }
@@ -245,8 +246,8 @@ function renderShell() {
   };
   readyForCatalog.then(refreshMenus);addEventListener('syncstate',refreshMenus,{signal});
   addEventListener('syncstate', updateBar, { signal });
-  addEventListener('mikyal:language',()=>{if(current==='settings'){paintSettingsShell();void updateBar();}},{signal});
-  paintSettingsShell();void updateBar();
+  addEventListener('mikyal:language',()=>{if(localizeLegacyShell()){paintLocalizedShell();void updateBar();}},{signal});
+  paintLocalizedShell();void updateBar();
 }
 function bottomNav(perms) {
   const entry=(group,href,glyph)=>h('a',{href,dataset:{dockGroup:group}},icon(glyph),h('span'));
@@ -267,7 +268,7 @@ function markNavCurrent(){
     a.classList.toggle('on', active);
     if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  paintSettingsShell();
+  paintLocalizedShell();
   const group=['sales','purchases','invoices'].includes(current)?'invoices':current;
   document.querySelectorAll('[data-dock-group]').forEach(a=>{
     if(a.dataset.dockGroup===group)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');
@@ -278,7 +279,7 @@ function markNavCurrent(){
 async function updateBar() {
   const bar = $('#statusbar'); if (!bar) return; const c = await SY.counts(); const S = SY.state;
   if(bar!==$('#statusbar'))return;
-  const en=settingsEnglish(),T=(ar,eng)=>en?eng:ar;bar.lang=en?'en':'ar';
+  const en=localizedShellEnglish(),T=(ar,eng)=>en?eng:ar;bar.lang=en?'en':'ar';
   const st=!navigator.onLine?['off',T('غير متصل — تعمل محلياً','Offline · working on this device')]:S.flushing?['sync',T('جارٍ المزامنة…','Syncing…')]:c.pending?['sync',T('بانتظار المزامنة','Waiting to sync')]:['',T('متصل ومتزامن','Online and synced')];
   bar.replaceChildren(h('span',{id:'conn'},h('i',{class:'dot '+st[0]}),st[1]),
     h('span',{class:'tools'},c.pending?h('a',{href:'#/sync',id:'pendingcount'},T(`معلّقة: ${c.pending}`,`Pending: ${c.pending}`)):'',' ',c.failed?h('a',{href:'#/sync',class:'bad',id:'failedcount'},icon('triangle-alert'),T(` فاشلة: ${c.failed}`,` Failed: ${c.failed}`)):'',
@@ -291,7 +292,7 @@ async function route() {
   finally { if (epoch === navigation) { finishRouteLoading(); finishLaunch(); } }
 }
 async function renderRoute(epoch) {
-  const wasSettings=current==='settings';
+  const wasLocalizedShell=localizeLegacyShell();
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
   const correction=document.querySelector('.mk-invoice-correction'),correctionDraft=correction?.invoiceCorrection;
   if(correctionDraft){
@@ -327,7 +328,7 @@ async function renderRoute(epoch) {
     sale.askLeave(()=>{location.hash=target;});return;
   }
   current = NAV.some(([route]) => route === name) ? name : 'dashboard';
-  if(wasSettings!==(current==='settings'))void updateBar();
+  if(wasLocalizedShell!==localizeLegacyShell())void updateBar();
   beginRouteLoading(current === 'sales' && sub && sub !== 'new' ? 'register' : current);
   if (current !== 'sales' || (sub && sub !== 'new')) { sale?.dispose(); sale = null; }
   if (current !== 'sales' || !sub || sub === 'new') { register?.dispose(); register = null; }

@@ -505,15 +505,19 @@ async function items(ctx) {
     if(!business||!active())return h('div',{},top(mkText('ملف الصنف','Product profile')),h('p',{role:'alert'},mkText('ما عندك صلاحية لقراءة ملف المخزون.','Your account cannot view this product profile.')),h('a',{href:'#/items'},mkText('إدارة الأصناف','Manage products (Arabic)')));
     return mountProductProfile({ctx,business,id,active,view:['overview','moves','units','suppliers','refs'].includes(tab)?tab:'overview',initial:statementRange(params.get('from'),params.get('to')),canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canOpen:source=>active()&&(source==='sales_invoices'||can(ctx.perms,'purchases.create')),read:rpc,select:dbSelect,classic:()=>product360(id,{canEdit}),backHref:'#/inventory',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
-  const workTabs=tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ['conflicts', 'تعارض الباركودات' + (cat.conflicts?.length ? ` (${cat.conflicts.length})` : '')], ...(canEdit && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {
-    if (t === 'products') return productsTab(canEdit);
-    if (t === 'import') return sheetImport();
-    if (t === 'conflicts') return conflictsTab(can(ctx.perms, 'users.manage'));
-    if(t==='parties')return partiesTab(mayCatalog(),editScope(mayCatalog));
-    if(t==='accounts')return accountsTab(editScope(mayFinance),ctx.businesses.find(x=>x.id===businessId));
-    return moreTab(editScope(mayCatalog),editScope(mayFinance));
+  const mayImport=()=>mayCatalog()&&mayFinance()&&can(permissions(),'inventory.adjust');
+  const copy=workspaceLocale(),{node:N}=copy;
+  const older=(pane)=>h('div',{},h('p',{class:'mk-catalog-legacy-note muted',lang:'en',dir:'ltr'},'This catalog tool is still in Arabic.'),h('div',{lang:'ar',dir:'rtl'},pane));
+  const count=cat.conflicts?.length?` (${cat.conflicts.length})`:'';
+  const workTabs=tabs([['products',N('الأصناف','Products')],['parties',N('الزبائن والموردون','Customers and suppliers')],['accounts',N('الصناديق والبنوك','Cash and bank accounts')],['more',N('مستودعات وتصنيفات','Warehouses and categories')],['conflicts',N('تعارض الباركودات'+count,'Barcode conflicts'+count)],...(mayImport()?[['import',N('استيراد من شيت','Import from spreadsheet')]]:[])],'products',async t=>{
+    if(t==='import')return mayImport()?sheetImport(copy,mayImport):h('p',{role:'alert'},N('ما عندك صلاحية للاستيراد.','Your account cannot import products.'));
+    if(t==='products')return older(productsTab(canEdit));
+    if(t==='conflicts')return older(await conflictsTab(can(ctx.perms,'users.manage')));
+    if(t==='parties')return older(await partiesTab(mayCatalog(),editScope(mayCatalog)));
+    if(t==='accounts')return older(await accountsTab(editScope(mayFinance),ctx.businesses.find(x=>x.id===businessId)));
+    return older(await moreTab(editScope(mayCatalog),editScope(mayFinance)));
   });
-  return h('div',{class:'mk-workspace mk-catalog-workspace'},workspaceHeading('الكتالوج','الأصناف والجهات','الأصناف ووحداتها، والجهات المرتبطة بشغلك.','package'),workTabs);
+  const work=h('div',{class:'mk-workspace mk-catalog-workspace'},workspaceHeading(N('الكتالوج','Catalog'),N('الأصناف والجهات','Products and contacts'),N('الأصناف ووحداتها، والجهات المرتبطة بشغلك.','Manage products, units and business contacts.'),'package'),workTabs);copy.mount(work);return work;
 }
 const PSTATUS = [['active', 'فعّال'], ['paused', 'موقوف مؤقتاً'], ['no_sale', 'ممنوع البيع'], ['no_purchase', 'ممنوع الشراء'], ['discontinued', 'متوقف نهائياً']];
 const PSTATUS_VISIBLE = ['active', 'no_sale', 'no_purchase'];
@@ -1458,17 +1462,18 @@ const auditCard = () => lazyCard('audit-log', 'سجل التدقيق', 'العم
   const rows = await dbSelect('audit_logs', `business_id=eq.${B()}&order=occurred_at.desc&limit=100`);
   return dataTable([['الوقت', r => new Date(r.occurred_at).toLocaleString('ar')], ['الإجراء', r => ACTION_AR[r.action] || r.action], ['الجدول', r => r.entity_table || ''], ['السبب', r => r.reason || '']], rows, { empty: 'لا توجد سجلات' });
 });
-function settingsLocale(){
-  const bindings=[],strings=new WeakMap();const text=(ar,en)=>mkText(ar,en);
+function workspaceLocale(){
+  const bindings=[],strings=new WeakMap(),attrs=new WeakMap();const text=(ar,en)=>mkText(ar,en);
   const bind=paint=>{bindings.push(paint);paint();};
   const node=(ar,en)=>{const n=document.createTextNode(text(ar,en));strings.set(n,[ar,en]);return n;};
+  const attr=(el,key,ar,en)=>{const local=attrs.get(el)||[];local.push([key,ar,en]);attrs.set(el,local);el.setAttribute(key,text(ar,en));return el;};
   const mount=root=>{
-    const paint=()=>{root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';for(const update of bindings)update();const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);for(let n; (n=walk.nextNode());){const pair=strings.get(n);if(pair)n.data=text(...pair);}};
+    const paint=()=>{root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';for(const update of bindings)update();const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);for(let n; (n=walk.nextNode());){const pair=strings.get(n);if(pair)n.data=text(...pair);for(const [key,ar,en] of attrs.get(n)||[])n.setAttribute(key,text(ar,en));}};
     paint();const initial=location.hash;const life=new AbortController();
     window.addEventListener('hashchange',()=>life.abort(),{once:true,signal:life.signal});
     window.addEventListener('mikyal:language',()=>{if(root.isConnected&&location.hash===initial)paint();else life.abort();},{signal:life.signal});
   };
-  return {text,bind,node,mount};
+  return {text,bind,node,attr,mount};
 }
 async function storeCard({node:N,bind,text:T},run){
   const c=await loadStore();const F=(id,v)=>h('input',{id,value:v??'',autocomplete:'off',dir:'auto'});
@@ -1484,7 +1489,7 @@ async function storeCard({node:N,bind,text:T},run){
 async function settings(ctx){
   const {doLogout}=await import('./app.js');const canU=can(ctx.perms,'users.manage');let members=null;
   if(canU&&navigator.onLine){try{const rows=await rpc('list_members',{p_business:B()});if(Array.isArray(rows))members=rows;}catch{}}
-  const copy=settingsLocale(),{node:N,text:T}=copy;
+  const copy=workspaceLocale(),{node:N,text:T}=copy;
   const run=fn=>async()=>{try{return await fn();}catch(e){toast(e.offline?T('هذه الشاشة تحتاج اتصالاً بالإنترنت','This action needs an internet connection.'):currentLanguage()==='en'?'Could not confirm the change. Check the current settings before retrying.':errText(e),'error');}};
   const ask=msg=>confirmBox(msg,{locale:currentLanguage()});
   const roles={owner:['مالك','Owner'],manager:['مدير','Manager'],cashier:['بائع','Cashier']};
