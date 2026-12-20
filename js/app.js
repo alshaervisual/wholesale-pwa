@@ -18,7 +18,7 @@ function applyTheme(t) { document.documentElement.dataset.theme = t; const m = d
 try { applyTheme(localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')); } catch { applyTheme('light'); }
 
 if ('serviceWorker' in navigator) {
-  const installWorker = () => {const run=()=>navigator.serviceWorker.register('sw.js').catch(()=>{});if('requestIdleCallback' in window) requestIdleCallback(run,{timeout:1500});else setTimeout(run,0);};
+  const installWorker = () => {const run=()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});if('requestIdleCallback' in window) requestIdleCallback(run,{timeout:1500});else setTimeout(run,0);};
   if(document.readyState==='complete')installWorker();else addEventListener('load',installWorker,{once:true});
 }
 
