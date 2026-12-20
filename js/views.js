@@ -1354,7 +1354,7 @@ async function reports(ctx) {
     return mountInventoryReport({ctx,business,active:canInventoryReport,kind:view,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   if(['accounts','statement','statement-classic'].includes(view)){
-    if(!canReport())return h('div',{},top(mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('عرض الحسابات يحتاج صلاحية التقارير.','Your account needs report access to view balances.')),h('a',{href:'#/dashboard'},mkText('ارجع للرئيسية','Back to Home')));
+    if(!canReport())return h('div',{},top(view==='statement'?mkText('كشف الحساب','Account statement'):mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('عرض الحسابات يحتاج صلاحية التقارير.',view==='statement'?'Your account needs report access to view statements.':'Your account needs report access to view balances.')),h('a',{href:'#/dashboard'},mkText('ارجع للرئيسية','Back to Home')));
     if(view==='accounts'){
       const company=ctx.businesses.find(x=>x.id===biz);if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the accounts currency. Reload the page.')));
       return mountPartyAccounts({ctx,biz,company,supplier:partyId==='suppliers',active:canReport,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click()});
@@ -1362,7 +1362,7 @@ async function reports(ctx) {
     const period=statementRange(from,to);
     if(view==='statement'){
       const company=ctx.businesses.find(x=>x.id===biz);
-      if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.'));
+      if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('كشف الحساب','Account statement')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the statement currency. Reload the page.')));
       return mountPartyStatement({ctx,biz,company,id:partyId,supplier:origin==='suppliers',initialRange:period,active:canReport,canOpen:source=>source==='sales_invoices'||can(ctx.perms,'purchases.create'),canPay:(supplier,id)=>can(ctx.perms,'finance.manage')&&can(ctx.perms,supplier?'purchases.create':'sales.create')&&can(ctx.perms,'sync.use')&&cat.parties.some(row=>row.id===id&&(row.party_type==='both'||row.party_type===(supplier?'supplier':'customer'))),read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
     }
     const reference=h('a',{href:statementPath(partyId,origin==='suppliers',period),class:'btn sec'},'رجوع لكشف الحساب');
