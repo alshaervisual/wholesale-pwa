@@ -1349,8 +1349,8 @@ async function reports(ctx) {
   const canInventoryReport=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,'reports.view_cost');
   if(view==='stock-report'||view==='counts'){
     const business=ctx.businesses.find(x=>x.id===biz);
-    if(!business||!canInventoryReport())return h('div',{},top('تقارير المخزون'),h('p',{role:'alert'},'عرض تقارير المخزون يحتاج صلاحية تكلفة التقارير.'),h('a',{href:'#/reports'},'رجوع للتقارير'));
-    if(view==='stock-report'&&!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('قيمة المخزون'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة التقرير.'),h('a',{href:'#/reports'},'رجوع للتقارير'));
+    if(!business||!canInventoryReport())return h('div',{},top(mkText('تقارير المخزون','Inventory reports')),h('p',{role:'alert'},mkText('عرض تقارير المخزون يحتاج صلاحية تكلفة التقارير.','Your account needs cost report access to view inventory reports.')),h('a',{href:'#/reports'},mkText('رجوع للتقارير','Back to Reports')));
+    if(view==='stock-report'&&!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText('قيمة المخزون','Inventory value')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة التقرير.','Could not verify the report currency.')),h('a',{href:'#/reports'},mkText('رجوع للتقارير','Back to Reports')));
     return mountInventoryReport({ctx,business,active:canInventoryReport,kind:view,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   if(['accounts','statement','statement-classic'].includes(view)){

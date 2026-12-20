@@ -1,13 +1,17 @@
+import {currentLanguage,mkText} from './mikyal-more.js';
+import {purchaseRangeLabel} from './mikyal-purchase-register.js';
 import {h,monthStart,today,warehouseLabel} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {verifiedStockCatalog,stockItems,verifiedStockCosts} from './mikyal-stock.js';
-import {statementRange,validProductRangeLabel} from './mikyal-product-range.js';
+import {validProductRangeLabel} from './mikyal-product-range.js';
 import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters,reportToolbar} from './mikyal-report-filters.js';
 import {validPartyAccountId, countDamageLabels as name, reportText as isText, reportNumber as number, checkedCountDamage} from './mikyal-report-validation.js';
 export {checkedCountDamage};
 const shortDate=new Intl.DateTimeFormat('ar-PS',{day:'numeric',month:'long',timeZone:'UTC',numberingSystem:'latn'});
-const dayLabel=date=>shortDate.format(new Date(date+'T12:00:00Z'));
+const shortDateEn=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',timeZone:'UTC'});
+const dayLabel=(date,lang)=>(lang==='en'?shortDateEn:shortDate).format(new Date(date+'T12:00:00Z'));
+const damageEn=Object.freeze({damage:'Damage',loss:'Loss',expiry:'Expired',breakage:'Breakage',theft:'Recorded theft',other:'Other incident',count_increase:'Increase under count'});
 const qtyFormat=new Intl.NumberFormat('en',{maximumFractionDigits:6});
 const moneyFormat=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:6});
 const btn=(text,fn,ic)=>h('button',{type:'button',class:'mp-outline',onclick:fn},ic?icon(ic):null,text);
@@ -29,48 +33,54 @@ export function exactDamageRows(rows,records,biz){
   return all;
 }
 export function mountInventoryReport({ctx,business,active,kind,read,select,applyTheme}){
-  const reportStock=kind==='stock-report',label=reportStock?'قيمة المخزون':'الجرد والتالف',scope=new AbortController(),signal=scope.signal;
+  let lang=currentLanguage();const L=(ar,en)=>mkText(ar,en,lang),damageType=key=>lang==='en'?damageEn[key]:name[key];
+  const reportStock=kind==='stock-report',title=()=>reportStock?L('قيمة المخزون',"Inventory value"):L('الجرد والتالف',"Stock counts and damage"),scope=new AbortController(),signal=scope.signal;
   let request,catalog=null,warehouse='',value=null,counts=null,linkIssue=false,period={from:monthStart(),to:today()},state='loading';
   const here=r=>!signal.aborted&&active()&&(!r||request===r&&!r.signal.aborted);
   const code=/^[A-Z]{3}$/.test(business.currency||'')?business.currency:'';
   const money=n=>h('bdi',{dir:'ltr'},moneyFormat.format(n),code?[' ',h('small',{class:'mp-currency'},code)]:null);
   const q=n=>bdi((n>0?'+':'')+qtyFormat.format(n));
-  const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
-  const theme=h('button',{type:'button',class:'mp-theme','aria-label':'تبديل الوضع الداكن',onclick:()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
-  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
+  const more=pilotMore(lang,ctx,{onLanguage:next=>{if(!here())return;lang=next;localize();draw();}}),nav=pilotNav('more',lang,e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
+  const theme=h('button',{type:'button',class:'mp-theme','aria-label':L('تبديل الوضع الداكن',"Toggle dark mode"),onclick:()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
+  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},L('مكيال',"Mikyal")),h('small',{},business.name))),theme);
   const body=h('div',{class:'mp-inv-report-content'}),scopeLabel=h('span',{class:'muted'}),status=h('p',{role:'alert',class:'mp-register-error'});
   let type='',snapshot=null,checkedAt=0,exporting=false;
   const chips=h('div',{class:'mp-report-chips'});
-  const picker=reportFilters({dated:!reportStock,get:()=>({...period,warehouse,type}),defaults:()=>({...filterDefault(),warehouse:'all',type:''}),
-    dimensions:()=>reportStock?[['warehouse','المستودع',[['all','كل المستودعات'],...(catalog?.warehouses||[]).map(w=>[w.id,warehouseLabel(w,catalog.warehouses)])]]]:[['type','نوع الحركة',[['','الجرد والتالف'],['count','الجرد فقط'],['damage','التالف فقط']]]],
+  const picker=reportFilters({dated:!reportStock,locale:()=>lang,get:()=>({...period,warehouse,type}),defaults:()=>({...filterDefault(),warehouse:'all',type:''}),
+    dimensions:()=>reportStock?[['warehouse',L('المستودع',"Warehouse"),[['all',L('كل المستودعات',"All warehouses")],...(catalog?.warehouses||[]).map(w=>[w.id,warehouseLabel(w,catalog.warehouses)])]]]:[['type',L('نوع الحركة',"Movement type"),[['',L('الجرد والتالف',"Stock counts and damage")],['count',L('الجرد فقط',"Counts only")],['damage',L('التالف فقط',"Damage only")]]]],
     onApply:next=>{period={from:next.from,to:next.to};warehouse=next.warehouse;type=next.type;load();}});
-  const sheet=picker.sheet,show=filterAction('تصفية وفرز',picker.open,'report-filters');
+  const sheet=picker.sheet,show=filterAction(L('تصفية وفرز',"Filter and sort"),picker.open,'report-filters');
   const fresh=()=>snapshot&&frame.isConnected&&here()&&navigator.onLine&&Date.now()-checkedAt<120000;
-  const exp=filterAction('معاينة وتصدير',async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;
+  const exp=filterAction(L('معاينة وتصدير',"Preview and export"),async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;
     try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&snapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&snapshot===doc,signal});}finally{exporting=false;}
   },'report-export','download');exp.disabled=true;
   const control=reportToolbar(scopeLabel,show,exp);
-  const make=(columns,rows,totals)=>{snapshot={title:label,business:business.name,name:'report-'+kind+(reportStock?'':'-'+period.from+'-'+period.to),scope:[reportStock?'لقطة حالية · '+scopeLabel.textContent:filterDateLabel(period),...reportStock?['العملة: '+code]:['نوع الحركة: '+(type==='count'?'الجرد فقط':type==='damage'?'التالف فقط':'الجرد والتالف')]],totals,columns,rows};checkedAt=Date.now();exp.disabled=false;};
-  const frame=h('div',{class:'mk-purchase mk-inventory-report',dir:'rtl'},brand,h('div',{class:'mp-body'},h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:'#/reports'},icon('left'),'رجوع ',h('span',{},' · التقارير')),h('h1',{},label),h('p',{class:'muted'},reportStock?'لقطة حالية بالتكلفة، وليست تقريراً لفترة ماضية.':'سجلان منفصلان؛ سطر الجرد مش حادث تالف.')),control,chips,body,h('a',{class:'mp-outline mp-inv-report-classic',href:'#/reports/classic/'+(reportStock?'stock':'counts')},'التقرير القديم والتصدير')),h('div',{class:'mp-dock'},nav),more,sheet);
+  const make=(columns,rows,totals)=>{snapshot={locale:lang,title:title(),business:business.name,name:'report-'+kind+(reportStock?'':'-'+period.from+'-'+period.to),scope:[reportStock?L('لقطة حالية · ',"Current snapshot · ")+scopeLabel.textContent:lang==='en'?purchaseRangeLabel(period.from,period.to,lang):filterDateLabel(period),...reportStock?[L('العملة: ',"Currency: ")+code]:[L('نوع الحركة: ',"Movement type: ")+(type==='count'?L('الجرد فقط',"Counts only"):type==='damage'?L('التالف فقط',"Damage only"):L('الجرد والتالف',"Stock counts and damage"))]],totals,columns,rows};exp.disabled=!fresh();};
+  const frame=h('div',{class:'mk-purchase mk-inventory-report',dir:lang==='en'?'ltr':'rtl',lang},brand,h('div',{class:'mp-body'},h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:'#/reports'},icon('left'),L('رجوع ',"Back "),h('span',{},L(' · التقارير'," · Reports"))),h('h1',{},title()),h('p',{class:'muted'},reportStock?L('لقطة حالية بالتكلفة، وليست تقريراً لفترة ماضية.',"Current inventory at cost, not a report for a past period."):L('سجلان منفصلان؛ سطر الجرد مش حادث تالف.',"Two separate records. A stock count is not a damage event."))),control,chips,body,h('a',{class:'mp-outline mp-inv-report-classic',href:'#/reports/classic/'+(reportStock?'stock':'counts')},L('التقرير القديم والتصدير',"Classic report and export (Arabic)"))),h('div',{class:'mp-dock'},nav),more,sheet);
+  function localize(){
+    frame.lang=lang;frame.dir=lang==='en'?'ltr':'rtl';theme.setAttribute('aria-label',L('تبديل الوضع الداكن','Toggle dark mode'));brand.querySelector('strong').textContent=L('مكيال','Mikyal');
+    const head=frame.querySelector('.mp-head'),back=head.querySelector('a');back.childNodes[1].textContent=L('رجوع ','Back ');back.querySelector('span').textContent=L(' · التقارير',' · Reports');head.querySelector('h1').textContent=title();head.querySelector('p').textContent=reportStock?L('لقطة حالية بالتكلفة، وليست تقريراً لفترة ماضية.','Current inventory at cost, not a report for a past period.'):L('سجلان منفصلان؛ سطر الجرد مش حادث تالف.','Two separate records. A stock count is not a damage event.');
+    show.lastChild.textContent=L('تصفية وفرز','Filter and sort');exp.lastChild.textContent=L('معاينة وتصدير','Preview and export');control.querySelector('[role=group]').setAttribute('aria-label',L('إجراءات التقرير','Report actions'));frame.querySelector('.mp-inv-report-classic').textContent=L('التقرير القديم والتصدير','Classic report and export (Arabic)');
+  }
   const notice=text=>h('p',{class:'mp-info'},icon('info'),text);
-  const empty=(text,retry=false)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?btn('أعد التحميل',load):null);
+  const empty=(text,retry=false)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?btn(L('أعد التحميل',"Reload"),load):null);
   const productLink=(id,view)=>'#/items/file/'+encodeURIComponent(id)+'/'+view+(reportStock?'':'?from='+period.from+'&to='+period.to);
   function draw(){
-    show.disabled=reportStock&&!catalog;scopeLabel.textContent=reportStock?(warehouse==='all'?'كل المستودعات':catalog?warehouseLabel(catalog.warehouses.find(w=>w.id===warehouse),catalog.warehouses):''):validProductRangeLabel(period);
-    chips.replaceChildren(...(!reportStock&&type?[filterChip('نوع الحركة',type==='count'?'الجرد فقط':'التالف فقط')]:[]));
-    if(state!=='ready'){body.replaceChildren(empty(state==='loading'?'جارٍ تحميل التقرير…':state==='offline'?'التقرير المؤكد يحتاج إنترنت.':'ما قدرنا نتحقق من التقرير.',state!=='loading'));return;}
+    show.disabled=reportStock&&!catalog;scopeLabel.textContent=reportStock?(warehouse==='all'?L('كل المستودعات',"All warehouses"):catalog?warehouseLabel(catalog.warehouses.find(w=>w.id===warehouse),catalog.warehouses):''):lang==='en'?purchaseRangeLabel(period.from,period.to,lang):validProductRangeLabel(period);
+    chips.replaceChildren(...(!reportStock&&type?[filterChip(L('نوع الحركة',"Movement type"),type==='count'?L('الجرد فقط',"Counts only"):L('التالف فقط',"Damage only"))]:[]));
+    if(state!=='ready'){body.replaceChildren(empty(state==='loading'?L('جارٍ تحميل التقرير…',"Loading report…"):state==='offline'?L('التقرير المؤكد يحتاج إنترنت.',"A verified report needs an internet connection."):L('ما قدرنا نتحقق من التقرير.',"Could not verify the report."),state!=='loading'));return;}
     if(reportStock){
       const items=stockItems(catalog,warehouse),total=[...value.values()].reduce((a,v)=>a+v.value,0);
-      make(['الصنف','الكمية الأساسية','القيمة بالتكلفة'],items.map(i=>[i.name,i.qty,value.get(i.id)?.value??'غير متاح']),[['إجمالي قيمة المخزون بالتكلفة',total]]);
-      body.replaceChildren(h('dl',{class:'mp-metrics'},metric('قيمة المخزون بالتكلفة',money(total)),metric('أصناف عند حد الطلب أو أقل',bdi(String(items.filter(x=>x.low).length)))),items.length?tiles(items.map(i=>row(i.name,[bdi(qtyFormat.format(i.qty)),' '+(i.base?.unit_name||'وحدة أساس'),i.base?' · وحدة الأساس':null],money(value.get(i.id).value),productLink(i.id,'overview'),i.low?'عند حد الطلب':null))):empty('ما في أصناف فعّالة للعرض.'),notice('الإجمالي حسب المستودع المختار، وما بيشمل تعديلات محلية لسه ما ترحّلت.'));return;
+      make([L('الصنف',"Product"),L('الكمية الأساسية',"Base quantity"),L('القيمة بالتكلفة',"Value at cost")],items.map(i=>[i.name,i.qty,value.get(i.id)?.value??L('غير متاح',"Unavailable")]),[[L('إجمالي قيمة المخزون بالتكلفة',"Total inventory value at cost"),total]]);
+      body.replaceChildren(h('dl',{class:'mp-metrics'},metric(L('قيمة المخزون بالتكلفة',"Inventory value at cost"),money(total)),metric(L('أصناف عند حد الطلب أو أقل',"Products at or below reorder point"),bdi(String(items.filter(x=>x.low).length)))),items.length?tiles(items.map(i=>row(i.name,[bdi(qtyFormat.format(i.qty)),' '+(i.base?.unit_name||L('وحدة أساس',"base unit")),i.base?L(' · وحدة الأساس'," · base unit"):null],money(value.get(i.id).value),productLink(i.id,'overview'),i.low?L('عند حد الطلب',"At reorder point"):null))):empty(L('ما في أصناف فعّالة للعرض.',"No active products to show.")),notice(L('الإجمالي حسب المستودع المختار، وما بيشمل تعديلات محلية لسه ما ترحّلت.',"The total is for the selected warehouse and excludes local changes that have not been posted.")));return;
     }
     const selectedCounts=type==='damage'?[]:counts.counts,selectedDamage=type==='count'?[]:counts.damage;
-    make(['التاريخ','الصنف','الحركة','فرق أو كمية أساسية','التفاصيل'],[...selectedCounts.map(r=>[r.date,r.product,'جرد',Number(r.diff),`${r.count_no} · النظام ${r.system}، المعدود ${r.counted}`]),...selectedDamage.map(r=>[r.date,r.product,name[r.type],-Number(r.qty),r.reason])],[]);
-    const countRows=selectedCounts.map(r=>row(r.product,[dayLabel(r.date),' · ',bdi(r.count_no),' · النظام ',bdi(qtyFormat.format(Number(r.system))) ,'، المعدود ',bdi(qtyFormat.format(Number(r.counted)))],[q(Number(r.diff)),h('small',{class:'mp-inv-qty-unit'},'وحدة أساس')]));
-    const damageRows=selectedDamage.map(r=>row(r.product,[dayLabel(r.date),' · ',r.reason],[q(-Number(r.qty)),h('small',{class:'mp-inv-qty-unit'},'وحدة أساس')],r.productId?productLink(r.productId,'moves'):null,name[r.type]));
-    const countGroup=section('الجرد المسجّل',countRows.length?tiles(countRows):empty('ما في جرد مسجّل بهالفترة.'));
-    const damageGroup=section('أحداث التالف',damageRows.length?tiles(damageRows):empty('ما في أحداث تالف مسجّلة بهالفترة.'));
-    body.replaceChildren(...[type==='damage'?null:countGroup,type==='count'?null:damageGroup,notice('مسودة العدّ ما بتغيّر المخزون قبل ما تنسجّل.'),linkIssue?empty('بعض روابط الأصناف ما كانت قابلة للتحقق. حركات التقرير ظلت معروضة.'):null].filter(Boolean));
+    make([L('التاريخ',"Date"),L('الصنف',"Product"),L('الحركة',"Movement"),L('فرق أو كمية أساسية',"Difference or base quantity"),L('التفاصيل',"Details")],[...selectedCounts.map(r=>[r.date,r.product,L('جرد',"Stock count"),Number(r.diff),r.count_no+L(' · النظام ',' · Expected ')+r.system+L('، المعدود ',', counted ')+r.counted]),...selectedDamage.map(r=>[r.date,r.product,damageType(r.type),-Number(r.qty),r.reason])],[]);
+    const countRows=selectedCounts.map(r=>row(r.product,[dayLabel(r.date,lang),' · ',bdi(r.count_no),L(' · النظام '," · Expected "),bdi(qtyFormat.format(Number(r.system))) ,L('، المعدود ',", counted "),bdi(qtyFormat.format(Number(r.counted)))],[q(Number(r.diff)),h('small',{class:'mp-inv-qty-unit'},L('وحدة أساس',"base unit"))]));
+    const damageRows=selectedDamage.map(r=>row(r.product,[dayLabel(r.date,lang),' · ',r.reason],[q(-Number(r.qty)),h('small',{class:'mp-inv-qty-unit'},L('وحدة أساس',"base unit"))],r.productId?productLink(r.productId,'moves'):null,damageType(r.type)));
+    const countGroup=section(L('الجرد المسجّل',"Posted stock counts"),countRows.length?tiles(countRows):empty(L('ما في جرد مسجّل بهالفترة.',"No stock counts were posted in this period.")));
+    const damageGroup=section(L('أحداث التالف',"Damage events"),damageRows.length?tiles(damageRows):empty(L('ما في أحداث تالف مسجّلة بهالفترة.',"No damage events were recorded in this period.")));
+    body.replaceChildren(...[type==='damage'?null:countGroup,type==='count'?null:damageGroup,notice(L('مسودة العدّ ما بتغيّر المخزون قبل ما تنسجّل.',"A draft stock count does not change inventory until it is posted.")),linkIssue?empty(L('بعض روابط الأصناف ما كانت قابلة للتحقق. حركات التقرير ظلت معروضة.',"Some product links could not be verified. The report still shows the movements.")):null].filter(Boolean));
   }
   async function load(){
     request?.abort();const r=new AbortController();request=r;state='loading';linkIssue=false;snapshot=null;exp.disabled=true;
@@ -89,9 +99,9 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
           counts={...counts,damage:exactDamageRows(counts.damage,linked,business.id)};
         }catch{if(here(r))linkIssue=true;}}
       }
-      if(here(r)){state='ready';draw();}
+      if(here(r)){state='ready';checkedAt=Date.now();draw();}
     }catch{if(here(r)){if(reportStock)catalog=null;state=navigator.onLine?'error':'offline';draw();}}
   }
   window.addEventListener('online',load,{signal});window.addEventListener('offline',load,{signal});
-  frame.stockBoard={dispose(){scope.abort();request?.abort();if(sheet.open)sheet.close();if(more.open)more.close();}};load();return frame;
+  frame.stockBoard={dispose(){scope.abort();request?.abort();if(sheet.open)sheet.close();if(more.open)more.close();}};localize();load();return frame;
 }

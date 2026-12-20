@@ -70,7 +70,7 @@ try:
    for k,heading,needle in en_spec:
     route(k);expect(page.get_by_role('heading',name=heading,exact=True)).to_be_visible();expect(page).to_have_attribute('dir','ltr');expect(content).to_contain_text(needle);expect(content).not_to_contain_text('999,999');grab(k+'-en');
     if k not in ('reports','report-unavailable'):toolbar(p,count=1 if k in ('integrity','product-moves') else 2)
-    if k=='reports':expect(page.get_by_role('link',name='Inventory value (Arabic)',exact=False)).to_be_visible();expect(page.get_by_role('link',name='Stock counts and damage (Arabic)',exact=False)).to_be_visible()
+    if k=='reports':expect(page.get_by_role('link',name='Inventory value',exact=False)).to_be_visible();expect(page.get_by_role('link',name='Stock counts and damage',exact=False)).to_be_visible()
     if k=='pnl':
      page.get_by_role('button',name='Preview and export').click();dlg=p.get_by_role('dialog',name='Report preview');expect(dlg.locator('canvas')).to_be_visible();grab('pnl-preview-en',True)
      with p.expect_download() as downloaded:dlg.locator('#report-csv').click()

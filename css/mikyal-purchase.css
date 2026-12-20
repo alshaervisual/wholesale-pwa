@@ -109,3 +109,9 @@ body:has(.mk-purchase){background:var(--ground)}
 .mk-reports-board .mp-report-row .mp-bill-who>:is(strong,small){white-space:normal;overflow-wrap:anywhere}
 .mp-report-filter-sheet .mp-report-date-group+.mp-report-date-group{margin-block-start:12px}
 .mp-report-filter-sheet .mp-report-date-group:has(strong){margin-block-end:8px}
+
+.mk-inventory-report:dir(ltr) .mp-sp-back svg{transform:none}
+.mk-inventory-report .mp-inv-report-row .mp-bill-who{min-width:0}
+.mk-inventory-report .mp-inv-report-row .mp-bill-who>:is(strong,small){white-space:normal;overflow-wrap:anywhere}
+.mk-inventory-report .mp-inv-report-classic{max-inline-size:100%;white-space:normal}
+.mk-inventory-report .mp-metrics>div{display:grid;grid-row:span 2;grid-template-rows:subgrid}
