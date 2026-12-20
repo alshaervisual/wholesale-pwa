@@ -40,7 +40,7 @@ with sync_playwright() as pw:
  def open_period():
   root.locator('#rdp-filter-period').click();expect(sheet).to_be_visible();expect(sheet).to_have_attribute('dir','ltr' if lang=='en' else 'rtl')
  def range_values(f,t):
-  sheet.locator('#filter-mode').select_option('range');sheet.locator('#filter-from').fill(f);sheet.locator('#filter-to').fill(t)
+  sheet.locator('[aria-labelledby="filter-mode-label"] [data-date-choice="range"]').click();sheet.locator('#filter-from').fill(f);sheet.locator('#filter-to').fill(t)
  def apply():sheet.locator('#report-filter-apply').click()
  def show():root.locator('#run-report').click()
  def download(sel):
@@ -50,7 +50,7 @@ with sync_playwright() as pw:
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.evaluate('document.fonts.ready');page.mouse.move(2,2);page.evaluate('window.scrollTo(0,0);document.activeElement.blur()')
   if output:page.screenshot(path=output/f'dated-counts-{label}-{lang}-{theme}-{width}.png',animations='disabled')
  open_period();expect(sheet.locator('#filter-from')).to_have_value(start);expect(sheet.locator('#filter-to')).to_have_value(end)
- sheet.locator('#filter-quick-dates').select_option('0');expect(sheet.locator('#filter-mode')).to_have_value('day');expect(sheet.locator('#filter-from')).to_have_value(end);expect(sheet.locator('#filter-to')).to_be_hidden();assert not requests;page.set_viewport_size({'width':width,'height':844 if width<=390 else 950});capture('period');page.set_viewport_size({'width':width,'height':1250 if width<=390 else 950})
+ sheet.locator('[aria-labelledby="filter-quick-dates-label"] [data-date-choice="0"]').click();expect(sheet.locator('#filter-mode')).to_have_value('day');expect(sheet.locator('#filter-from')).to_have_value(end);expect(sheet.locator('#filter-to')).to_be_hidden();assert not requests;page.set_viewport_size({'width':width,'height':844 if width<=390 else 950});capture('period');page.set_viewport_size({'width':width,'height':1250 if width<=390 else 950})
  apply();expect(sheet).to_be_hidden();expect(root.locator('#r-from')).to_have_value(end);expect(root.locator('#r-to')).to_have_value(end);assert not requests
  open_period();range_values('2026-12-20',end);apply();expect(sheet.get_by_role('alert')).to_contain_text(L('اختَر تاريخ بداية','The start date'));assert not requests
  range_values(start,end);apply();expect(sheet).to_be_hidden();assert not requests;show();expect(data).to_contain_text(count);expect(data).to_contain_text(sku);expect(data).to_contain_text('-1');expect(data).to_contain_text(L('تعديل المخزون','Stock adjustment'));expect(data).to_contain_text('6.375');assert len(requests)==1;expect(data.locator('.rdp-base-unit').first).to_contain_text('كغ');expect(data.locator('.rdp-base-unit').last).to_contain_text('عبوة');expect(data.locator('.rdp-entered-units')).to_have_count(1);expect(data.locator('.rdp-entered-units')).to_contain_text('كرتونة');expect(data.locator('.rdp-unit-price')).to_have_count(2);expect(data.locator('.rdp-unit-price').last).to_contain_text('2.125');capture('report')
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
  page.evaluate('()=>{window.print=()=>window.timesPrinted=(window.timesPrinted??0)+1}');page.locator('#classic-report-export-trigger').click();root.locator('#exp-pdf').click();assert page.evaluate('window.timesPrinted')==1
  page.emulate_media(media='print');expect(root.locator('#run-report')).to_be_hidden();expect(data.locator('thead')).to_have_count(2);expect(data.get_by_text(count)).to_be_visible();expect(data.get_by_text(sku)).to_be_visible()
  if output and (lang,theme,width)==('en','light',1280):page.pdf(path=output/'dated-counts-print.pdf',format='A4',prefer_css_page_size=True)
- page.emulate_media(media='screen');open_period();sheet.locator('#filter-quick-dates').select_option('0');apply();expect(data).not_to_contain_text(sku);assert len(requests)==before;open_period();range_values(start,end);apply();assert len(requests)==before
+ page.emulate_media(media='screen');open_period();sheet.locator('[aria-labelledby="filter-quick-dates-label"] [data-date-choice="0"]').click();apply();expect(data).not_to_contain_text(sku);assert len(requests)==before;open_period();range_values(start,end);apply();assert len(requests)==before
  for phase,msg in [('empty',L('لا توجد بيانات','No data.')),('invalid',L('ما قدرنا نتحقق','Could not verify')),('fail',L('ما قدرنا نتحقق','Could not verify'))]:
   show();expect(data).to_contain_text(msg);expect(data).not_to_contain_text(count)
  phase='informational';show();expect(data.locator('.rdp-unit-price')).to_have_count(1);expect(data.locator('.rdp-unit-price bdi')).to_have_text('0');expect(data.locator('.rdp-base-unit').last).to_contain_text('عبوة')

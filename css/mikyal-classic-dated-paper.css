@@ -98,3 +98,21 @@
  .rdp-comparison-print-scope dt{font-weight:700}.rdp-comparison-print-scope dd{margin:0}
  .mk-classic-dated-paper[data-report-key=compare] .rdp-table-shell :is(td,th){padding-block:3px}
 }
+
+/* In-app Classic choices; Android still owns the calendar for an individual date input. */
+.rdp-report-picker .rdp-entity-options{grid-template-columns:minmax(0,1fr)}
+.rdp-entity-options>button>bdi{flex:1;min-inline-size:0;overflow-wrap:anywhere}
+.rdp-entity-options>button[aria-pressed=true]{grid-template-columns:17px minmax(0,1fr) 15px;color:var(--brand);background:var(--brand-quiet);border-color:var(--brand)}
+.rdp-entity-search{display:grid;gap:var(--s1);margin-block-end:var(--s2)}
+.rdp-entity-search label,.mp-classic-period-choice>span{font-size:.8125rem;font-weight:680;color:var(--dim)}
+.rdp-entity-search input{min-inline-size:0;min-block-size:48px;padding-inline:var(--s3);border:1px solid var(--field);border-radius:var(--r-control);background:var(--paper);color:var(--ink);font:inherit}
+.mp-classic-period-choice{display:grid;gap:var(--s1);min-inline-size:0}
+.mp-classic-period-choice>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s1)}
+.mp-classic-period-choice:has(#filter-quick-dates)>div{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mp-classic-period-choice button{inline-size:100%;min-block-size:44px;min-inline-size:0;padding:var(--s1) var(--s2);white-space:normal;line-height:1.35}
+.mp-classic-period-choice button[aria-pressed=true]{color:var(--brand);background:var(--brand-quiet);border-color:var(--brand)}
+@media(max-width:360px){.mp-classic-period-choice:has(#filter-quick-dates) button{padding-inline:4px;font-size:.75rem}}
+
+.mp-classic-period-sheet .mp-report-export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
+.mp-classic-period-sheet .mp-report-export-actions>button{min-inline-size:0;min-block-size:48px;margin:0;width:100%}
+@media(min-width:375px){.mk-classic-dated-paper[data-report-key=compare] .mp-classic-period-sheet .mp-profile-period-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:var(--s2)}.mk-classic-dated-paper[data-report-key=compare] .mp-classic-period-sheet input[type=date]{width:100%;min-width:0}}

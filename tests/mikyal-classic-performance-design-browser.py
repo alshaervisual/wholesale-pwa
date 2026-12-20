@@ -26,7 +26,7 @@ with sync_playwright() as w:
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.evaluate('document.fonts.ready');p.mouse.move(2,2);p.evaluate('window.scrollTo(0,0);document.activeElement.blur()');p.screenshot(path=out/f'{name}-{lang}-{theme}-{width}.png',animations='disabled')
  def open_period():root.locator('#rdp-filter-period').click();expect(sheet).to_be_visible();expect(root.locator('.chips')).to_have_count(0)
  def apply():sheet.locator('#report-filter-apply').click();expect(sheet).to_be_hidden()
- def set_dates(first,last):open_period();sheet.locator('#filter-mode').select_option('range');sheet.locator('#filter-from').fill(first);sheet.locator('#filter-to').fill(last);apply()
+ def set_dates(first,last):open_period();sheet.locator('[aria-labelledby="filter-mode-label"] [data-date-choice="range"]').click();sheet.locator('#filter-from').fill(first);sheet.locator('#filter-to').fill(last);apply()
  def run():root.locator('#run-report').click()
  def download():
   with p.expect_download() as pending:p.locator('#classic-report-export-trigger').click();root.locator('#exp-csv').click()
@@ -37,7 +37,7 @@ with sync_playwright() as w:
   with zipfile.ZipFile(pending.value.path()) as z:assert token in z.read('xl/worksheets/sheet1.xml').decode()
  expect(R.locator('.rdp-performance-values dt')).to_have_count(8);expect(R.get_by_role('row')).to_have_count(len(nums)+1);capture('summary')
  f,values=download();prefix=L('تقرير','report');assert f==prefix+'-summary.csv' and len(values)==len(nums)+1 and values[0]==[L('البند','Line item'),L('القيمة','Value')] and [float(row[1]) for row in values[1:]]==nums;excel(str(nums[9]))
- msg=L('ما قدرنا نتحقق','Could not verify');before=len(calls);set_dates('2026-12-02',r.DAY);expect(R).not_to_contain_text('-217.25');assert len(calls)==before;expected['p_from']=r.DAY;open_period();sheet.locator('#filter-quick-dates').select_option('0');apply();expect(R.locator('[data-tone=hero]')).to_contain_text('-217.25');assert len(calls)==before+1
+ msg=L('ما قدرنا نتحقق','Could not verify');before=len(calls);set_dates('2026-12-02',r.DAY);expect(R).not_to_contain_text('-217.25');assert len(calls)==before;expected['p_from']=r.DAY;open_period();sheet.locator('[aria-labelledby="filter-quick-dates-label"] [data-date-choice="0"]').click();apply();expect(R.locator('[data-tone=hero]')).to_contain_text('-217.25');assert len(calls)==before+1
  expected['p_from']=r.START;set_dates(r.START,r.DAY);assert len(calls)==before+1;phase='invalid';run();expect(R.get_by_role('alert')).to_contain_text(msg);expect(R).not_to_contain_text('-217.25');phase='ready';run();expect(R.locator('[data-tone=hero]')).to_contain_text('-217.25')
  root.locator('#rdp-report-select').click();root.locator('#rdp-report-picker [data-report-choice=profit]').click();expect(root).to_have_attribute('data-report-key','profit');before=len(calls);set_dates(r.START,r.DAY);assert len(calls)==before;run();expect(R.get_by_text(name,exact=True)).to_be_visible();expect(R.get_by_text(name2,exact=True)).to_be_visible();expect(R.get_by_text('39.7%',exact=True)).to_be_visible();expect(R.get_by_text('-15.25',exact=True)).to_be_visible();expect(R.locator('.rdp-performance-values')).to_contain_text('356.15');capture('profit')
  f,values=download();assert f==prefix+'-profit.csv';assert values[1:]==[[name,'12.75','935.25','563.85','371.4','39.7%'],[name2,'3','0','15.25','-15.25','']];excel(name)

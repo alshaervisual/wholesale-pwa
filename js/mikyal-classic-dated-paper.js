@@ -20,7 +20,36 @@ const kindInfo={
   profit:{title:['ربح الأصناف','Product profit'],description:['المبيعات والتكلفة والربح والهامش لكل صنف في الفترة المحددة.','Sales, cost, profit and margin by product for the selected period.']},
   counts:{title:['الجرد والتالف','Stock counts and damage'],description:['الجرد المسجّل وأحداث التالف في الفترة المحددة.','Posted stock counts and damage events in the selected period.']}};
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
-const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
+// Use the existing field value and its change handlers; the OS select is never opened or exposed.
+function classicEntityPicker({N,bind,input,kind}){
+  const base=input.id,product=kind==='product';
+  const label=h('span',{id:base+'-label'},product?N('الصنف','Product'):N('الطرف','Account'));
+  const value=h('bdi',{id:base+'-value',dir:'auto'});
+  const fallback=()=>product?(currentLanguage()==='en'?'Choose a product':'اختَر الصنف'):(currentLanguage()==='en'?'Choose account':'اختَر الطرف');
+  const refresh=()=>{value.textContent=input.value?input.selectedOptions[0]?.textContent||fallback():fallback();};
+  const close=action(null,{tone:'outline',glyph:'x',onclick:()=>sheet.close()});close.autofocus=true;
+  const search=h('input',{id:base+'-query',type:'search',autocomplete:'off',dir:'auto'});
+  const options=h('div',{class:'mk-dock-menu-links rdp-report-choices rdp-entity-options'});
+  const heading=h('h2',{id:base+'-title'},product?N('اختَر الصنف','Choose a product'):N('اختَر الطرف','Choose account'));
+  const sheet=h('dialog',{id:base+'-sheet',class:'mk-dock-menu rdp-report-picker rdp-entity-picker noprint','aria-labelledby':heading.id},
+    h('header',{class:'mk-dock-menu-head'},heading,close),h('div',{class:'rdp-entity-search'},h('label',{for:search.id},product?N('ابحث باسم الصنف','Search products by name'):N('ابحث باسم الطرف','Search accounts by name')),search),options);
+  const currentText=(ar,en)=>currentLanguage()==='en'?en:ar;
+  const match=s=>s.trim().toLocaleLowerCase();
+  const draw=()=>{
+    const needle=match(search.value),items=[...input.options].filter(x=>!x.disabled&&(!needle||x.value&&match(x.textContent).includes(needle)));
+    options.replaceChildren(...(items.length?items.map(option=>h('button',{type:'button','data-entity-choice':option.value,'aria-pressed':String(option.value===input.value),
+      onclick:()=>{const changed=input.value!==option.value;input.value=option.value;refresh();sheet.close();if(changed)input.dispatchEvent(new Event('change',{bubbles:true}));}},icon(product?'package':'users'),h('bdi',{dir:'auto'},option.value?option.textContent:fallback()),option.value===input.value?icon('check'):null)):
+      [datedNotice(currentText('ما في نتائج.','No results.'),'empty')]));
+  };
+  const trigger=h('button',{id:base+'-open',class:'rdp-report-trigger',type:'button','aria-labelledby':label.id+' '+value.id,'aria-haspopup':'dialog','aria-controls':sheet.id,'aria-expanded':'false',onclick:()=>{
+    if(sheet.open)return;search.value='';draw();sheet.showModal();trigger.setAttribute('aria-expanded','true');sheet.scrollTop=0;close.focus({preventScroll:true});
+  }},value,icon('chevron-down'));
+  sheet.addEventListener('close',()=>{trigger.setAttribute('aria-expanded','false');if(trigger.isConnected)trigger.focus({preventScroll:true});});
+  sheet.addEventListener('click',e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)sheet.close();});
+  close.setAttribute('aria-label',currentText('إغلاق','Close'));search.addEventListener('input',draw);input.addEventListener('change',refresh);input.addEventListener('selectionlabel',refresh);input.hidden=true;
+  bind(()=>{refresh();close.setAttribute('aria-label',currentText('إغلاق','Close'));if(sheet.open)draw();});
+  return h('div',{class:'rdp-picker'},h('div',{class:'rdp-field rdp-report-field'},label,trigger),input,sheet);
+}
 export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
 export function classicReportExportMenu({N,exportRows,print}){
   const caption=()=>N('تصدير التقرير','Export report');
@@ -58,7 +87,7 @@ export function datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDat
   const get=()=>({from:from.value,to:to.value,...(comparable&&{f2:secondFrom.value,t2:secondTo.value})});
   const copy=(ar,en)=>currentLanguage()==='en'?en:ar;
   const filter=reportFilters({title:()=>comparable?copy('فترتا المقارنة','Comparison periods'):copy('الفترة','Date range'),locale:currentLanguage,
-    get,defaults:()=>({...filterDefault(),...(comparable&&{f2:'',t2:''})}),quickDates,extraDate:comparable,optionalSecond:comparable,
+    get,defaults:()=>({...filterDefault(),...(comparable&&{f2:'',t2:''})}),quickDates,extraDate:comparable,optionalSecond:comparable,inAppChoices:true,
     onApply:(next,choice)=>{const old=get(),changed=Object.keys(old).some(key=>old[key]!==next[key]);from.value=next.from;to.value=next.to;if(comparable){secondFrom.value=next.f2;secondTo.value=next.t2;}refresh();if(autoRunShortcut&&choice?.shortcut)run();else if(changed)onPeriodChange();}});
   const filterButton=filterAction(comparable?N('تحديد الفترتين','Set comparison periods'):N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
   const controls=h('div',{class:'rdp-period-block'+(comparable?' rdp-comparison-periods':'')},
@@ -68,11 +97,11 @@ export function datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDat
 }
 export function datedActions({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run,menu,out,product}){
   const dateControls=datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut,run});
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},product?h('div',{class:'rdp-picker'},field(N('الصنف','Product'),product)):null,dateControls,reportActions({N,run,menu})),out);
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},product?classicEntityPicker({N,bind,input:product,kind:'product'}):null,dateControls,reportActions({N,run,menu})),out);
 }
 export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exportTrigger,out}){
   const dates=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange:reset});
-  return [h('div',{class:'rdp-config noprint'},h('div',{class:'rdp-picker'},field(N('الطرف','Account'),party)),dates,
+  return [h('div',{class:'rdp-config noprint'},classicEntityPicker({N,bind,input:party,kind:'account'}),dates,
     h('div',{class:'rdp-toolbar mse-actions'},run,exportTrigger)),out];
 }
 export {action as datedPaperAction};

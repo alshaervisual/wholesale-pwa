@@ -2095,7 +2095,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
       if(!current(ctrl,id,range))return;
       const entry=Array.isArray(found)&&found.length===1&&found[0];
       if(!entry||entry.id!==id||entry.business_id!==biz||typeof entry.name!=='string'||!entry.name.trim()||!['customer','supplier','both'].includes(entry.party_type))throw Error('STATEMENT_PARTY_INVALID');
-      const report=verifiedStatement(raw,id,range);party.selectedOptions[0].textContent=entry.name;onView?.(entry,range);const scopedStore=store&&(!store.business_id||store.business_id===biz)?store:null;
+      const report=verifiedStatement(raw,id,range);party.selectedOptions[0].textContent=entry.name;party.dispatchEvent(new Event('selectionlabel'));onView?.(entry,range);const scopedStore=store&&(!store.business_id||store.business_id===biz)?store:null;
       const issuer={name:issuerOk(scopedStore?.store_name)?scopedStore.store_name:issuerOk(company.name)?company.name:null,phone:issuerOk(scopedStore?.phone)?scopedStore.phone:'',address:issuerOk(scopedStore?.address)?scopedStore.address:''};
       result={id,range,entry,report,issuer,note:typeof raw.note==='string'?raw.note:'',metadata:null,metadataPending:report.rows.length>0};phase='ready';paint();
       if(!result.metadataPending)return;
@@ -2121,7 +2121,8 @@ function reportTab(k,initialPeriod,{copy,biz,active}){
   const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()}),out=h('div',{id:'report-out','aria-live':'polite'});
   let rows=[],phase='idle',result=null,unitDetails=null,serial=0,request=null;
   let prod,f2,t2;
-  if(k==='item')prod=sel(cat.products.map(p=>[p.id,p.name]),'',{id:'r-prod',dir:'auto'});
+  const movementProducts=()=>cat.products.filter(p=>p.business_id===biz);
+  if(k==='item')prod=sel(movementProducts().map(p=>[p.id,p.name]),'',{id:'r-prod',dir:'auto'});
   if(k==='compare'){f2=h('input',{type:'date',id:'r-from2',value:initialPeriod?.second?.from});t2=h('input',{type:'date',id:'r-to2',value:initialPeriod?.second?.to});}
   const summaryLabels=[['net_sales', ['صافي المبيعات',"Net sales"]], ['cogs', ['تكلفة البضاعة المباعة (FIFO + تسويات المواصلات)',"Cost of goods sold (FIFO plus transport adjustments)"]], ['gross_profit', ['مجمل الربح',"Gross profit"]], ['damage_and_count_loss', ['تالف وفروق جرد',"Damage and count differences"]], ['operating_expenses', ['مصاريف تشغيلية',"Operating expenses"]], ['salaries', ['رواتب',"Wages"]], ['transfer_fees', ['عمولات تحويل',"Transfer fees"]], ['supplier_discounts', ['خصومات موردين',"Supplier discounts"]], ['supplier_return_difference', ['فروق مرتجعات الموردين',"Supplier return differences"]], ['net_profit', ['صافي الربح',"Net profit"]], ['purchases', ['المشتريات',"Purchases"]], ['unitemized_pending_amount', ['مبيعات غير مفصلة معلّقة',"Pending unitemized sales"]], ['unitemized_cost_from_count', ['تكلفتها من الجرد',"Their cost from stock counts"]], ['unitemized_estimated_profit', ['ربحها التقديري (غير داخل في صافي الربح)',"Estimated profit (excluded from net profit)"]], ['stock_value_now', ['قيمة المخزون الآن',"Current inventory value"]], ['receivables', ['ديون الزبائن',"Customer receivables"]], ['payables', ['ديون الموردين',"Supplier payables"]], ['cash_total', ['إجمالي الصناديق',"Total cash accounts"]]];
   const hasRange=!['stock','debts','integrity'].includes(k);
@@ -2215,7 +2216,7 @@ function reportTab(k,initialPeriod,{copy,biz,active}){
     if(!active()){clear('denied');return;}
     if(!navigator.onLine){clear('offline');return;}
     const range=hasRange&&statementRange(from.value,to.value),second=k==='compare'&&statementRange(f2.value||from.value,t2.value||to.value);
-    if(hasRange&&!range||k==='compare'&&!second||k==='item'&&!cat.products.some(p=>p.id===prod.value)){clear('invalid');return;}
+    if(hasRange&&!range||k==='compare'&&!second||k==='item'&&!movementProducts().some(p=>p.id===prod.value)){clear('invalid');return;}
     const base={p_business:biz},period=range&&{...base,p_from:range.from,p_to:range.to};
     const [method,args]=({summary:['report_summary',period],compare:['report_period_comparison',second&&{...base,p_f1:range?.from,p_t1:range?.to,p_f2:second.from,p_t2:second.to}],profit:['report_profit_by_product',period],stock:['report_stock',{...base,p_warehouse:null}],debts:['report_debts',base],cash:['report_cash_movement',period],expenses:['report_expenses',period],counts:['report_counts_damage',period],people:['report_workers_owners',period],item:['report_item_movement',{...period,p_product:prod?.value}],integrity:['report_integrity_check',base]})[k];
     clear('loading');const seq=serial,controller=request=new AbortController();
