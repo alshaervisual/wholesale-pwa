@@ -1,4 +1,4 @@
-import { workspaceHeading, sectionHead } from './mikyal-workspace-ui.js';
+import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning } from './mikyal-workspace-ui.js';
 import { h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
 import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent, barcodeSheet } from './ui.js';
@@ -649,11 +649,10 @@ async function inventory(ctx) {
     if(!business||!active())return h('div',{},top('المخزون'),h('p',{role:'alert'},'ما عندك صلاحية لقراءة أرصدة المخزون.'),h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
     return mountMikyalStock({ctx,business,active,canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canAdjust:canAdj,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click(),product:mode==='quick'?(pid||'invalid'):'',params:new URLSearchParams(q)});
   }
-  return tabs([['stock', 'الأرصدة'], ['count', 'جرد'], ['damage', 'تالف/فاقد']], ['count','damage'].includes(mode)?mode:'stock', async t => {
-    if (t === 'stock') return stockTab(canCost, can(ctx.perms, 'catalog.manage'));
-    if (!canAdj) return h('p', { class: 'muted' }, 'ليست لديك صلاحية الجرد والتالف');
-    return t === 'count' ? countTab(can(ctx.perms, 'catalog.manage')) : damageTab();
-  });
+  const modeCount=mode==='count',modeDamage=mode==='damage';
+  const links=h('nav',{class:'mk-ops-switch','aria-label':'أقسام المخزون'},...[['#/inventory','الأرصدة','package',false],...(canAdj?[['#/inventory/count','الجرد','clipboard-list',modeCount],['#/inventory/damage','التالف والفاقد','triangle-alert',modeDamage]]:[])].map(([href,label,glyph,current])=>h('a',{href,'aria-current':current?'page':null},iconEl(glyph),label)));
+  const body=(!modeCount&&!modeDamage)?stockTab(canCost,can(ctx.perms,'catalog.manage')):!canAdj?workPanel('الوصول مقيّد',null,'lock',h('p',{role:'alert'},'ليست لديك صلاحية الجرد والتالف')):modeCount?countTab(can(ctx.perms,'catalog.manage')):damageTab();
+  return workspace('المخزون',modeCount?'الجرد':modeDamage?'التالف والفاقد':'الأرصدة',modeCount?'عدّ البضاعة، واحفظ المسودة قبل الاعتماد.':modeDamage?'سجّل الصنف والكمية وسبب التالف أو الفاقد.':'راجع الأرصدة حسب المستودع.','package',links,body);
 }
 function stockTab(canCost, canCat = false) {
   const wh = sel([['', 'كل المستودعات'], ...whOpts()], '', { id: 'stock-wh' }); const box = h('div');
@@ -685,7 +684,7 @@ const scopeProducts = st => { const all = cat.products.filter(p => (cat.unitsOf[
   if (st.scope_type === 'supplier') return all.filter(p => (cat.psOf[p.id] || []).some(x => x.supplier_id === st.scope_ref));
   if (st.scope_type === 'all') return all; return []; };
 function countTab(canCat) {
-  const root = h('div'); const biz=B(),actor=getSession()?.user?.id,route=location.hash;
+  const root = h('div',{class:'mk-ops-stack'}); const biz=B(),actor=getSession()?.user?.id,route=location.hash;
   const validScope=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&route===location.hash;
   const active=()=>validScope()&&root.isConnected;
   const cntLocal=countStorage(biz,actor); let listRequest=0, openRequest=0;
@@ -704,9 +703,10 @@ function countTab(canCat) {
       for (const p of scopeProducts(st)) ensureRow(st, p); if (scope.value !== 'manual' && !st.order.length) return toast('لا توجد أصناف في هذا النطاق', 'error'); cntLocal.put(st.id, st); edit(st); } }, 'ابدأ الجرد');
     const draftsBox = h('div', { id: 'cnt-drafts' }, h('p', { class: 'muted' }, 'جارٍ تحميل المسودات…'));
     const localBox=h('div',{id:'cnt-local-drafts'});
-    root.replaceChildren(h('div', { class: 'card' }, h('h4', {}, 'جرد جديد'), h('div', { class: 'row' }, field('النوع', type), field('المستودع', wh), field('التاريخ', date)), h('div', { class: 'row' }, field('النطاق', scope), field('', ref)), h('div', { style: 'margin-top:10px' }, start)), h('div', { class: 'card' }, h('h4', {}, 'مسودات على هذا الجهاز'), localBox,h('h4',{},'مسودات الخادم غير المكتملة'), draftsBox));
-    const renderList = (box,list,local) => box.replaceChildren(list.length ? dataTable([['التاريخ', r => r.date], ['المستودع', r => cat.warehouses.find(w => w.id === r.warehouse_id)?.name || ''], ['النطاق', r => r.scope_label || ''], ['الأصناف المعدودة', r => String(r.items ?? ''), 'num'], ['آخر حفظ', r => String(r.updated_at || '').slice(0, 10)],
-      ['', r => h('div', { class: 'row' }, ((Date.now() - new Date(r.updated_at || Date.now())) / 864e5 > CNT_STALE_DAYS) ? badge('قديمة', 'pending') : null, h('button', { class: 'btn sm', dataset: { draft: r.id }, onclick: () => open(r.id, local) }, 'متابعة'))]], list, { stack: true }) : h('p', { class: 'muted' }, 'لا توجد مسودات'));
+    const refWrap=field('التصنيف أو المورد',ref);const toggleRef=()=>{refWrap.hidden=ref.hidden;};scope.addEventListener('change',toggleRef);toggleRef();
+    root.replaceChildren(workPanel('جرد جديد','حدّد نوع الجرد والمستودع والأصناف.','clipboard-list',controls(field('النوع',type),field('المستودع',wh),field('التاريخ',date),field('النطاق',scope),refWrap),workActions(start)),
+      h('div',{class:'mk-ops-drafts'},workPanel('على هذا الجهاز','مسودات محفوظة محلياً.','save',localBox),workPanel('على الخادم','مسودات غير مكتملة للمنشأة.','refresh-cw',draftsBox)));
+    const renderList=(box,list,local)=>box.replaceChildren(list.length?h('ul',{class:'mk-ops-list'},list.map(r=>h('li',{},h('div',{},h('strong',{},r.scope_label||'نطاق الجرد'),h('small',{},[cat.warehouses.find(w=>w.id===r.warehouse_id)?.name,r.date].filter(Boolean).join(' · ')),h('small',{},`${r.items??'غير متاح'} أصناف معدودة · آخر حفظ: ${String(r.updated_at||'').slice(0,10)||'غير متاح'}`)),((Date.now()-new Date(r.updated_at||Date.now()))/864e5>CNT_STALE_DAYS)?badge('قديمة','pending'):null,h('button',{class:'btn sec',dataset:{draft:r.id},onclick:()=>open(r.id,local)},'متابعة')))):h('p',{class:'muted'},'لا توجد مسودات'));
     const local=Object.values(cntLocal.all()).map(x=>({id:x.id,date:x.date,warehouse_id:x.wh,scope_label:x.scope_label+(x._source==='server-snapshot'?' · نسخة من آخر حفظ على الخادم':''),items:x.order.filter(pid=>rowBase(x,pid)!==null).length,updated_at:new Date(x._savedAt).toISOString()})).sort((x,y)=>y.updated_at.localeCompare(x.updated_at));
     renderList(localBox,local,true);
     try{
@@ -736,15 +736,17 @@ function countTab(canCat) {
   };
   const edit = st => {
     let running=false;
-    const tbody = h('tbody'); const prog = h('b', { id: 'cnt-prog' }); const onlyLeft = h('input', { type: 'checkbox', id: 'cnt-left' }); const q = h('input', { id: 'cnt-q', placeholder: 'بحث في الأصناف', type: 'search' });
+    const tbody = h('div',{class:'mk-count-lines'}); const prog = h('b', { id: 'cnt-prog' }); const onlyLeft = h('input', { type: 'checkbox', id: 'cnt-left' }); const q = h('input', { id: 'cnt-q', placeholder: 'بحث في الأصناف', type: 'search' });
     const counted = () => st.order.filter(pid => rowBase(st, pid) !== null).length;
     const refresh = (edited=false) => { prog.textContent = `عُدّ ${counted()} من ${st.order.length}`; if(edited&&active()){st._source='device-draft';cntLocal.put(st.id,st);} };
-    const drawRow = pid => { const p = cat.byId[pid]; const sys = stockOf(pid, st.wh); const r = st.rows[pid]; const tot = h('td', { class: 'num c-tot', dataset: { label: 'المجموع (أساسي)' } }); const diff = h('td', { class: 'num c-diff', dataset: { label: 'الفرق (أساسي)' } });
+    const drawRow = pid => { const p=cat.byId[pid],sys=stockOf(pid,st.wh),r=st.rows[pid];const tot=h('bdi',{class:'c-tot'}),diff=h('bdi',{class:'c-diff'});
       const upd = (edited=false) => { const t = rowBase(st, pid); tot.textContent = t === null ? '' : fmt(t, 3); diff.textContent = t === null ? '' : (Math.abs(t - sys) < 1e-9 ? 'مطابق' : (t - sys > 0 ? '+' : '') + fmt(t - sys, 3)); refresh(edited); };
       const inputs = h('div', { class: 'cnt-parts' }, unitsOrdered(pid).map(u => h('label', { class: 'cnt-part' }, h('span', {}, u.unit_name), r.pinned && !barcodesOfUnit(u.id).length ? h('input', { class: 'c-bc num', placeholder: 'باركود ' + u.unit_name, 'aria-label': 'باركود الوحدة', value: (r.bc || {})[u.id] || '', oninput: e => { (r.bc ||= {})[u.id] = e.target.value; refresh(true); } }) : null, r.pinned && barcodesOfUnit(u.id).length ? h('span', { class: 'num u-hint' }, barcodesOfUnit(u.id).join('، ')) : null, numInput({ kind: 'qty', value: r.parts[u.id] ?? '', attrs: { class: 'c-qty', 'aria-label': `${p.name} — ${u.unit_name}`, dataset: { unit: u.id } }, onValue: (_, i) => { r.parts[u.id] = i.value; upd(true); } }))));
-      const last = st.type === 'opening' ? h('td', { dataset: { label: 'تكلفة الوحدة الأساسية' } }, h('input', { class: 'c-cost num', type: 'number', min: '0', step: 'any', value: r.cost, placeholder: 'التكلفة', oninput: e => { r.cost = e.target.value; refresh(true); } })) :
-        h('td', { dataset: { label: 'التصنيف' } }, sel([['adjust_stock', 'نقص حقيقي (خسارة)'], ['unitemized_sales', 'مبيعات غير مفصلة'], ['informational', 'للعلم فقط']], r.disp, { class: 'c-disp', onchange: e => { r.disp = e.target.value; refresh(true); } }));
-      const tr = h('tr', { dataset: { pid, line: String(st.order.indexOf(pid)) } }, h('td', { dataset: { label: 'الصنف' } }, p.name), h('td', { class: 'num', dataset: { label: 'رصيد النظام (أساسي)' } }, fmt(sys, 3)), h('td', { dataset: { label: 'المعدود' } }, inputs), tot, diff, last, h('td', {}, st.scope_type === 'manual' ? h('button', { type: 'button', class: 'btn sm bad', 'aria-label': 'حذف', onclick: () => { st.order = st.order.filter(x => x !== pid); delete st.rows[pid]; draw(); refresh(true); } }, iconEl('x')) : null)); upd(); return tr; };
+      const last=st.type==='opening'?field('تكلفة الوحدة الأساسية',h('input',{class:'c-cost num',type:'number',min:'0',step:'any',value:r.cost,placeholder:'التكلفة',oninput:e=>{r.cost=e.target.value;refresh(true);}})):
+        field('تصنيف الفرق',sel([['adjust_stock','نقص حقيقي (خسارة)'],['unitemized_sales','مبيعات غير مفصلة'],['informational','للعلم فقط']],r.disp,{class:'c-disp',onchange:e=>{r.disp=e.target.value;refresh(true);}}));
+      const remove=st.scope_type==='manual'?h('button',{type:'button',class:'btn bad','aria-label':'حذف',onclick:()=>{st.order=st.order.filter(x=>x!==pid);delete st.rows[pid];draw();refresh(true);}},iconEl('x')):null;
+      const row=h('article',{class:'mk-count-line',dataset:{pid,line:String(st.order.indexOf(pid))}},h('header',{},h('strong',{},p.name),remove),inputs,
+        h('dl',{class:'mk-work-metrics'},...[['رصيد النظام',fmt(sys,3)],['المجموع (أساسي)',tot],['الفرق (أساسي)',diff]].map(([label,value])=>h('div',{},h('dt',{},label),h('dd',{},value)))),last);upd();return row;};
     const draw = () => { const nq = norm(q.value || ''); tbody.replaceChildren(...st.order.filter(pid => (!onlyLeft.checked || rowBase(st, pid) === null) && (!nq || norm(cat.byId[pid]?.name || '').includes(nq))).map(drawRow)); refresh(); };
     onlyLeft.addEventListener('change', draw); q.addEventListener('input', draw);
     const buildDoc = () => ({ id: st.id, date: st.date, warehouse_id: st.wh, type: st.type, scope_type: st.scope_type, scope_ref: st.scope_ref, scope_label: st.scope_label, notes: st.notes,
@@ -777,26 +779,26 @@ function countTab(canCat) {
       const checked=new Set(Array.isArray(ck?.items)?ck.items.map(i=>i.product_id):[]);
       if(ck?.id!==st.id||ck.status!=='draft'||!Array.isArray(ck.items)||ck.items.length!==expected.size||checked.size!==expected.size||ck.items.some(i=>!expected.has(i.product_id)||!Number.isFinite(Number(i.counted_base))||i.counted_base==null||Math.abs(Number(i.counted_base)-expected.get(i.product_id))>0.000001||typeof i.moved_after!=='boolean'||typeof i.name!=='string'))return toast('لم نتأكد من كل الأصناف في المسودة. لم يُعتمد الجرد.','error');
       const moved=ck.items.filter(i=>i.moved_after).map(i=>i.name);
-      const msg='اعتماد الجرد يسجّل الفروق في المخزون والحسابات ولا يمكن حذفه.'+(moved.length?`\n\n⚠ أصناف تحركت (بيع/شراء) بعد تاريخ الجرد: ${moved.join('، ')}.\nالفرق يُحسب من رصيد النظام بتاريخ الجرد. هل تؤكد الاعتماد؟`:' متابعة؟');
-      if(!(await confirmBox(msg))||!active())return;
+      const notice=moved.length?warning(`أصناف تحركت بعد تاريخ الجرد: ${moved.join('، ')}. الفرق يُحسب من رصيد النظام بتاريخ الجرد.`):null;
+      if(!(await workConfirm('مراجعة اعتماد الجرد','الاعتماد يسجّل الفروق في المخزون والحسابات ولا يمكن حذفه.',notice,'اعتماد الجرد'))||!active())return;
       if(!navigator.onLine)return toast('انقطع الاتصال قبل الاعتماد. المسودة محفوظة. أعد الفحص بعد عودة الاتصال.','error');
       const op=await cntSubmit('stock_count_approve',{id:st.id,confirm_moved:moved.length>0},'اعتماد جرد','تم اعتماد الجرد',null);
       if(active()&&op.status==='processed'){cntLocal.del(st.id);home();}
     })},'اعتماد الجرد');
     const discard=h('button',{type:'button',class:'btn bad sm',id:'cnt-discard',onclick:()=>use(async()=>{
-      if(!(await confirmBox('إلغاء هذه المسودة؟ لا تؤثر على المخزون.'))||!active())return;
+      if(!(await workConfirm('إلغاء المسودة','إلغاء المسودة لا يغيّر أرصدة المخزون.',null,'إلغاء المسودة'))||!active())return;
       if(!st._onServer&&!st._queuedSave){cntLocal.del(st.id);home();return;}
       const op=await cntSubmit('stock_count_discard',{id:st.id},'إلغاء مسودة جرد','أُلغيت المسودة',null);
       if(active()&&op.status==='processed'){cntLocal.del(st.id);home();}
     })},'إلغاء المسودة');
     const back=h('button',{type:'button',class:'btn sec sm',id:'cnt-back',onclick:()=>home()},'← رجوع');
-    const addP = (p, u) => { if (!(cat.unitsOf[p.id] || []).length) return toast('الصنف بلا وحدات', 'error'); onlyLeft.checked = false; q.value = ''; ensureRow(st, p, true); draw(); refresh(true); const un = u || baseUnit(p.id); setTimeout(() => root.querySelector(`tr[data-pid="${p.id}"] input[data-unit="${un?.id}"]`)?.focus(), 0); };
-    const picker = h('div', { style: 'margin:10px 0' }, productPicker(addP, { onNew: canCat ? n => productForm(null, np => addP(np), n) : null, onLink: canCat ? n => linkBarcodeModal(n, p => addP(p)) : null }));
+    const addP = (p, u) => { if (!(cat.unitsOf[p.id] || []).length) return toast('الصنف بلا وحدات', 'error'); onlyLeft.checked = false; q.value = ''; ensureRow(st, p, true); draw(); refresh(true); const un = u || baseUnit(p.id); setTimeout(() => root.querySelector(`[data-pid="${p.id}"] input[data-unit="${un?.id}"]`)?.focus(), 0); };
+    const picker = h('div', { style: 'margin:10px 0' }, productPicker(addP, { compact:true,restyled:true,placeholder:'أضف صنفاً بالاسم أو الباركود',onNew: canCat ? n => productForm(null, np => addP(np), n) : null, onLink: canCat ? n => linkBarcodeModal(n, p => addP(p)) : null }));
     const notes = h('input', { id: 'cnt-notes', placeholder: 'ملاحظات (اختياري)', value: st.notes, oninput: e => { st.notes = e.target.value; refresh(true); } });
     const old = st.date < today() ? h('p', { class: 'u-hint', id: 'cnt-asof' }, 'تاريخ الجرد سابق لليوم: الفرق المعروض تقريبي؛ يُحسب عند الاعتماد من رصيد النظام بتاريخ الجرد.') : null;
-    root.replaceChildren(h('div', { class: 'card' }, h('div', { class: 'row' }, back, h('span', {}, `${st.type === 'opening' ? 'جرد افتتاحي' : 'جرد دوري'} — ${cat.warehouses.find(w => w.id === st.wh)?.name || ''} — ${st.date} — ${st.scope_label}`)), old,
-      h('div', { class: 'row', style: 'margin:8px 0' }, prog, h('label', {}, onlyLeft, ' غير المعدود فقط'), q), picker, h('div', { class: 'tw stack' }, h('table', {}, h('thead', {}, h('tr', {}, ['الصنف', 'رصيد النظام (أساسي)', 'المعدود (بكل وحدة)', 'المجموع (أساسي)', 'الفرق (أساسي)', st.type === 'opening' ? 'تكلفة الوحدة الأساسية' : 'التصنيف', ''].map(t => h('th', {}, t)))), tbody)),
-      field('ملاحظات', notes), h('div', { class: 'row', style: 'margin-top:10px' }, saveBtn, approve, discard)));
+    root.replaceChildren(workPanel(st.type==='opening'?'الجرد الافتتاحي':'عدّ البضاعة',`${cat.warehouses.find(w=>w.id===st.wh)?.name||''} · ${st.date} · ${st.scope_label}`,'clipboard-list',
+      h('div',{class:'mk-count-status'},prog,back),old,h('div',{class:'mk-count-controls'},q,h('label',{},onlyLeft,' غير المعدود فقط')),picker,tbody,
+      field('ملاحظات',notes),workActions(approve,saveBtn,discard)));
     draw();
   };
   home(); return root;
@@ -809,7 +811,7 @@ function damageTab() {
     if (!prod || !(num(qty.value) > 0)) return toast('اختر الصنف والكمية', 'error'); if (reason.value.trim().length < 3) return toast('اكتب السبب', 'error');
     const op = await submitDoc('damage', { date: date.value, warehouse_id: wh.value, product_id: prod.id, unit_id: unit.value, qty: num(qty.value), event_type: type.value, reason: reason.value.trim() }, 'تالف', 'تم تسجيل التالف', save); if (op.status === 'processed') { qty.value = ''; reason.value = ''; }
   } }, 'تسجيل');
-  return h('div', { class: 'card' }, productPicker(pick), info, h('div', { class: 'row' }, field('المستودع', wh), field('الوحدة', unit), field('الكمية', qty), field('النوع', type), field('التاريخ', date)), field('السبب', reason), h('div', { style: 'margin-top:10px' }, save));
+  return workPanel('تسجيل تالف أو فاقد',null,'triangle-alert',productPicker(pick,{compact:true,restyled:true,placeholder:'ابحث عن صنف أو باركود'}),info,controls(field('المستودع',wh),field('الوحدة',unit),field('الكمية',qty),field('النوع',type),field('التاريخ',date)),field('السبب',reason),workActions(save));
 }
 
 // ---------------- المال ----------------
@@ -857,14 +859,30 @@ async function finance(ctx) {
   }
   const actor=getSession()?.user?.id;
   const biz=B();
-  if(!actor||!biz||!ctx.businesses.some(x=>x.id===biz))return h('div',{},top('المال والحسابات'),h('p',{role:'alert'},'ما قدرنا نتحقق من الحساب والمنشأة.'));
+  const financePage=(...body)=>workspace('مساحة العمل','المال والحسابات','اختَر الحركة اللي بدك تسجّلها أو تراجعها.','wallet',...body);
+  if(!actor||!biz||!ctx.businesses.some(x=>x.id===biz))return financePage(h('p',{role:'alert'},'ما قدرنا نتحقق من الحساب والمنشأة.'));
   if(!can(ctx.perms,'finance.manage')){
-    if(can(ctx.perms,'documents.reverse'))return h('div',{},top('عكس مستند'),await reverseDocs());
-    return h('div',{},top('المال والحسابات'),h('p',{role:'alert'},'ما عندك صلاحية لعرض عمليات الحسابات.'),h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
+    if(can(ctx.perms,'documents.reverse'))return financePage(workPanel('عكس مستند',null,'undo-2',await reverseDocs()));
+    return financePage(workPanel('الوصول مقيّد',null,'lock',h('p',{role:'alert'},'ما عندك صلاحية لعرض عمليات الحسابات.'),h('a',{class:'btn sec',href:'#/dashboard'},'رجوع للرئيسية')));
   }
-  return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية'], ...(can(ctx.perms, 'documents.reverse') ? [['reverse', 'عكس مستند']] : []), ...(can(ctx.perms, 'finance.manage') ? [['settle', 'تسوية غير المفصلة']] : [])], location.hash==='#/finance/pay'?'pay':'receive', async t => ({
-    receive: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'sales.create')?h('a',{class:'btn',href:'#/finance/customer-receipt'},iconEl('wallet'),'قبض من عميل للتوزيع اليدوي'):null,await paymentForm('customer')), pay: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create')?h('a',{class:'btn',href:'#/finance/supplier-pay'},iconEl('wallet'),'دفعة بتوزيع يدوي'):null,await paymentForm('supplier')), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized }[t])());
+  const sections=[['receive','قبض من زبون','arrow-down-left'],['pay','دفع لمورد','arrow-up-right'],['expense','تسجيل مصروف','receipt'],['transfer','تحويل بين حسابين','refresh-cw'],['unitemized','مبيعات غير مفصّلة','shopping-cart'],['settle','تسوية غير المفصّلة','circle-check'],['workers','العمال','users'],['owners','الملاك','users'],['discount','خصم مورد','tag'],['opening','رصيد افتتاحي','wallet'],...(can(ctx.perms,'documents.reverse')?[['reverse','عكس مستند','undo-2']]:[])];
+  const render={
+    receive: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'sales.create')?h('a',{class:'btn',href:'#/finance/customer-receipt'},iconEl('wallet'),'قبض من عميل للتوزيع اليدوي'):null,await paymentForm('customer')), pay: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create')?h('a',{class:'btn',href:'#/finance/supplier-pay'},iconEl('wallet'),'دفعة بتوزيع يدوي'):null,await paymentForm('supplier')), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized};
+  const content=h('div',{class:'mk-ops-stack'});let current=location.hash==='#/finance/pay'?'pay':'receive',serial=0;
+  const open=h('button',{type:'button',class:'btn sec mk-ops-choose',id:'fin-choose',onclick:()=>{
+    const menu=h('div',{class:'mk-ops-menu'},...sections.map(([key,label,glyph])=>h('button',{type:'button',class:'btn sec','aria-pressed':current===key,dataset:{tab:key},onclick:()=>{sheet.close();show(key);}},iconEl(glyph),label)));
+    const sheet=workSheet('اختَر الحركة',null,'layout-grid',menu,null);
+  }},iconEl('layout-grid'),'تغيير الحركة',iconEl('chevron-down'));
+  const show=async key=>{const job=++serial;current=key;const [,label,glyph]=sections.find(x=>x[0]===key);
+    const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},'جارٍ التحميل…'));
+    content.replaceChildren(workPanel(label,null,glyph,inner));
+    try{const result=await render[key]();if(job===serial)inner.replaceChildren(result);}
+    catch{if(job===serial)inner.replaceChildren(h('p',{role:'alert'},'ما قدرنا نعرض الحركة. اخترها من جديد للمحاولة.'));}
+    finally{inner.removeAttribute('aria-busy');}
+  };
+  show(current);return financePage(open,content);
 }
+
 async function paymentForm(ledger,initialParty='') {
   const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), initialParty, { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'pay-amount' } }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
   const auto = h('input', { type: 'checkbox', id: 'pay-auto', checked: true });
@@ -881,29 +899,29 @@ async function paymentForm(ledger,initialParty='') {
     if (op.status === 'processed') { amt.value = ''; party.dispatchEvent(new Event('change')); }
   } }, 'حفظ');
   if(initialParty&&party.value===initialParty)party.dispatchEvent(new Event('change'));
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الطرف', party), h('div', {}, field('الصندوق', cash), cg), h('div', {}, field('المبلغ', amt), prev), field('التاريخ', date)), h('label', {}, auto, ' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)'), box, h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'mk-ops-form' }, controls(field('الطرف', party), h('div', {}, field('الصندوق', cash), cg), h('div', {}, field('المبلغ', amt), prev), field('التاريخ', date)), h('label', {}, auto, ' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)'), box, workActions(save));
 }
 function expenseForm() {
   const c = sel(cat.expcats.map(x => [x.id, x.name + (x.is_landed_cost ? ' (يُضاف للتكلفة)' : '')]), '', { id: 'exp-cat' }); const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'exp-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'exp-amount' } }); const date = dateInput(); const notes = notesField('exp-notes', 'ملاحظات (اختياري)'); const cg = cashGuard(cash, amt);
   const save = h('button', { class: 'btn', id: 'save-expense', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error');
     const op = await submitDoc('expense', { date: date.value, category_id: c.value, cash_account_id: cash.value, amount: num(amt.value), notes: notes.value }, 'مصروف', 'تم تسجيل المصروف', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'مصروف «مواصلات» مبلغ فعلي يُوزَّع على المشتريات المؤهلة بنفس التاريخ، إن وُجدت، حسب قيمة كل بند، ولا يظهر في فواتير الموردين. يُوزَّع على كل وحدات الدفعة: حصة الوحدات المتبقية تُضاف لتكلفة المخزون، وحصة الوحدات المباعة تُسجَّل «تسوية تكلفة» بتاريخ المصروف دون تعديل فواتير البيع القديمة.'), h('div', { class: 'row' }, field('التصنيف', c), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), field('ملاحظات', notes), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'mk-ops-form' }, h('details',{class:'mk-ops-info'},h('summary',{},iconEl('info'),'كيف تُحسب المواصلات؟'),h('p',{class:'muted'},'مصروف «مواصلات» مبلغ فعلي يُوزَّع على المشتريات المؤهلة بنفس التاريخ، إن وُجدت، حسب قيمة كل بند، ولا يظهر في فواتير الموردين. يُوزَّع على كل وحدات الدفعة: حصة الوحدات المتبقية تُضاف لتكلفة المخزون، وحصة الوحدات المباعة تُسجَّل «تسوية تكلفة» بتاريخ المصروف دون تعديل فواتير البيع القديمة.')), controls(field('التصنيف', c), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), field('ملاحظات', notes), workActions(save));
 }
 function transferForm() {
   const o = cat.cash.map(x => [x.id, x.name]); const f = sel(o, '', { id: 'tr-from' }), t = sel(o, o[1]?.[0] || '', { id: 'tr-to' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'tr-amount' } }), fee = numInput({ kind: 'money', value: 0, attrs: { id: 'tr-fee' } }); const date = dateInput(); const cg = cashGuard(f, amt);
   const save = h('button', { class: 'btn', id: 'save-transfer', onclick: async () => { if (f.value === t.value) return toast('اختر حسابين مختلفين', 'error'); if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error');
     const op = await submitDoc('transfer', { date: date.value, from_account_id: f.value, to_account_id: t.value, amount: num(amt.value), fee: num(fee.value) }, 'تحويل', 'تم التحويل', save); if (op.status === 'processed') amt.value = ''; } }, 'تحويل');
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'العمولة تُخصم من الحساب المحوِّل وتُسجَّل مصروفاً.'), h('div', { class: 'row' }, h('div', {}, field('من', f), cg), field('إلى', t), field('المبلغ', amt), field('العمولة', fee), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'العمولة تُخصم من الحساب المحوِّل وتُسجَّل مصروفاً.'), h('div', { class: 'row' }, h('div', {}, field('من', f), cg), field('إلى', t), field('المبلغ', amt), field('العمولة', fee), field('التاريخ', date)), workActions(save));
 }
 function unitemizedForm() {
   const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'un-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'un-amount' } }); const date = dateInput(); const desc = h('input', { id: 'un-desc' });
   const save = h('button', { class: 'btn', id: 'save-unitemized', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error'); const op = await submitDoc('unitemized_sale', { date: date.value, cash_account_id: cash.value, amount: num(amt.value), description: desc.value }, 'مبيعات غير مفصلة', 'تم التسجيل', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'مبلغ مقبوض دون تفصيل أصناف: يدخل الصندوق ويبقى معلّقاً حتى تُصنَّف تكلفته من الجرد (خيار «مبيعات غير مفصلة»).'), h('div', { class: 'row' }, field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), field('وصف', desc), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'مبلغ مقبوض دون تفصيل أصناف: يدخل الصندوق ويبقى معلّقاً حتى تُصنَّف تكلفته من الجرد (خيار «مبيعات غير مفصلة»).'), controls(field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), field('وصف', desc), workActions(save));
 }
 async function simpleTx(type, kind, entities, typeOpts, needCash) {
   const e = sel(entities, '', { id: 'tx-entity' }), t = sel(typeOpts, '', { id: 'tx-type' }), cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'tx-cash' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'tx-amount' } }), date = dateInput(); const cg = cashGuard(cash, amt, () => ['cash_advance', 'payment', 'personal_withdrawal'].includes(t.value)); t.addEventListener('change', () => cg.update());
   const save = h('button', { class: 'btn', id: 'save-tx', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error'); const op = await submitDoc(type, { date: date.value, [kind]: e.value, type: t.value, amount: num(amt.value), cash_account_id: cash.value }, 'حركة', 'تم التسجيل', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('الشخص', e), field('النوع', t), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'mk-ops-form' }, controls(field('الشخص', e), field('النوع', t), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), workActions(save));
 }
 async function workersForm() {
   const emps = (await D.all('employees').catch(() => []));
@@ -920,32 +938,38 @@ const KINDS = [['payments', 'قبض ودفع'], ['expenses', 'مصاريف'], ['
 const STATUS_AR = { posted: 'مرحّل', reversed: 'معكوس', pending: 'معلّق', settled: 'مسوّى' };
 // سبب إلزامي (≥3 أحرف) + تأكيد، ثم العملية تمر عبر المزامنة كأي مستند (تُحفظ في السجل)
 function reasonModal({ title, warn, okLabel, icon, cls, onOk }) {
-  const reason = h('input', { id: 'rv-reason', placeholder: 'ثلاثة أحرف على الأقل', autocomplete: 'off' }); const m = modal(h('div', {}, h('h3', {}, title), h('p', { class: 'muted' }, warn), field('السبب (يُحفظ في سجل التدقيق)', reason),
-    h('div', { class: 'row' }, h('button', { type:'button', class: 'btn ' + cls, id: 'rv-ok', onclick: async ev => { const btn=ev.currentTarget; if(btn.disabled)return; if (reason.value.trim().length < 3) { reason.classList.add('invalid'); return toast('اكتب السبب', 'error'); } btn.disabled=true; try{if(await onOk(reason.value.trim()))m.close();}catch(e){toast(errText(e),'error');}finally{btn.disabled=false;} } }, iconEl(icon), okLabel), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء')))); reason.focus();
+  const reason=h('input',{id:'rv-reason',placeholder:'ثلاثة أحرف على الأقل',autocomplete:'off'});
+  const body=h('div',{class:'mk-ops-stack'},warning(warn),h('div',{class:'mk-ops-reason'},field('السبب (يُحفظ في سجل التدقيق)',reason)));
+  const save=h('button',{type:'button',class:'btn '+cls,id:'rv-ok',onclick:async ev=>{const btn=ev.currentTarget;if(btn.disabled)return;
+    if(reason.value.trim().length<3){reason.classList.add('invalid');return toast('اكتب السبب','error');}
+    btn.disabled=true;try{if(await onOk(reason.value.trim()))sheet.close();}catch(e){toast(errText(e),'error');}finally{btn.disabled=false;}
+  }},iconEl(icon),okLabel);
+  const safe=h('button',{type:'button',class:'btn sec',onclick:()=>sheet.close()},'إلغاء');
+  const sheet=workSheet(title,null,icon,body,workActions(save,safe));reason.focus();
 }
 async function reverseDocs() {
   const kind = sel(KINDS, 'payments', { id: 'rv-kind' }); const from = dateField(iso(new Date(Date.now() - 30 * 864e5)), 'rv-from'), to = dateField(today(), 'rv-to'); const box = h('div'); let serial=0;
   const load = guardOnline(async () => { const job=++serial,table=kind.value,biz=B(); box.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); const rows = await rpc('list_finance_documents', { p_business: biz, p_kind: table, p_from: from.value, p_to: to.value, p_limit: 200 });
     if(job!==serial||biz!==B())return;
     box.replaceChildren(dataTable([['التاريخ', r => r.date], ['البيان', r => r.label + (r.doc_no ? ' — ' + r.doc_no : '')], ['الصندوق', r => r.account || ''], ['المبلغ', r => money(r.amount), 'num'], ['الحالة', r => h('span', { class: 'badge ' + (r.status === 'reversed' ? 'discarded' : 'processed') }, STATUS_AR[r.status] || r.status)],
-      ['', r => r.status === 'reversed' ? null : (r.landed ? h('span', { class: 'muted' }, 'موزَّع على التكلفة: لا يُعكس') : h('button', { class: 'btn sm reverse', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'عكس ' + r.label, warn: `يُنشأ قيد عكسي بمبلغ ${money(r.amount)} بتاريخ اليوم، ويبقى المستند الأصلي في السجل. لا يمكن التراجع.`, okLabel: 'عكس المستند', icon: 'undo-2', cls: 'reverse',
-        onOk: async reason => { if(job!==serial||biz!==B()||!box.isConnected)return false; const op = await submitDoc('reverse_document', { table, id: r.id, reason }, 'عكس ' + r.label, 'تم عكس المستند'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('undo-2'), 'عكس'))]], rows, { empty: 'لا توجد مستندات في هذه الفترة' })); });
+      ['', r => r.status === 'reversed' ? null : (r.landed ? h('span', { class: 'muted' }, 'موزَّع على التكلفة: لا يُعكس') : h('button', { class: 'btn sm bad', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'عكس ' + r.label, warn: `يُنشأ قيد عكسي بمبلغ ${money(r.amount)} بتاريخ اليوم، ويبقى المستند الأصلي في السجل. لا يمكن التراجع.`, okLabel: 'عكس المستند', icon: 'undo-2', cls: 'reverse',
+        onOk: async reason => { if(job!==serial||biz!==B()||!box.isConnected)return false; const op = await submitDoc('reverse_document', { table, id: r.id, reason }, 'عكس ' + r.label, 'تم عكس المستند'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('undo-2'), 'عكس'))]], rows, { empty: 'لا توجد مستندات في هذه الفترة', stack:true })); });
   [kind, from.input, to.input].forEach(x => x.addEventListener('change', load)); load();
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'العكس يحتاج صلاحية «عكس المستندات» ويُسجَّل بسبب إلزامي. القوائم تحتاج اتصالاً.'), h('div', { class: 'row' }, field('النوع', kind), field('من', from), field('إلى', to)), box);
+  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'العكس يحتاج صلاحية «عكس المستندات» ويُسجَّل بسبب إلزامي. القوائم تحتاج اتصالاً.'), controls(field('النوع', kind), field('من', from), field('إلى', to)), box);
 }
 async function settleUnitemized() {
   const st = sel([['pending', 'معلّقة'], ['settled', 'مسوّاة'], ['', 'الكل']], 'pending', { id: 'un-status' }); const box = h('div');
   const load = guardOnline(async () => { const rows = await rpc('list_unitemized_sales', { p_business: B(), p_status: st.value || null });
     box.replaceChildren(dataTable([['التاريخ', r => r.date], ['الوصف', r => r.description || ''], ['الصندوق', r => r.account], ['المبلغ', r => money(r.amount), 'num'], ['الحالة', r => h('span', { class: 'badge ' + (r.status === 'settled' ? 'processed' : 'pending') }, STATUS_AR[r.status])],
       ['', r => r.status === 'pending' ? h('button', { class: 'btn sm sec', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'تسوية مبيعات غير مفصلة', warn: `تُغلق هذه الدفعة (${money(r.amount)}) كمسوّاة بعد أن صُنّفت تكلفتها من الجرد. تُحفظ ملاحظتك في السجل.`, okLabel: 'تسوية', icon: 'check', cls: '',
-        onOk: async reason => { const op = await submitDoc('settle_unitemized', { id: r.id, reason }, 'تسوية غير مفصلة', 'تمت التسوية'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('check'), 'تسوية') : (r.settle_reason ? h('span', { class: 'muted' }, r.settle_reason) : null)]], rows, { empty: 'لا توجد مبيعات غير مفصلة' })); });
+        onOk: async reason => { const op = await submitDoc('settle_unitemized', { id: r.id, reason }, 'تسوية غير مفصلة', 'تمت التسوية'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('check'), 'تسوية') : (r.settle_reason ? h('span', { class: 'muted' }, r.settle_reason) : null)]], rows, { empty: 'لا توجد مبيعات غير مفصلة', stack:true })); });
   st.addEventListener('change', load); load();
-  return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'المبالغ المقبوضة دون تفصيل أصناف تبقى معلّقة حتى تسوّيها بعد مطابقتها مع الجرد.'), field('الحالة', st), box);
+  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'المبالغ المقبوضة دون تفصيل أصناف تبقى معلّقة حتى تسوّيها بعد مطابقتها مع الجرد.'), field('الحالة', st), box);
 }
 function discountForm() {
   const s = sel(partyOpts(['supplier', 'both']), '', { id: 'ds-sup' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'ds-amount' } }), date = dateInput();
   const save = h('button', { class: 'btn', id: 'save-discount', onclick: async () => { const op = await submitDoc('supplier_discount', { date: date.value, supplier_id: s.value, amount: num(amt.value) }, 'خصم مورد', 'تم تسجيل الخصم', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'card' }, h('div', { class: 'row' }, field('المورد', s), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
+  return h('div', { class: 'mk-ops-form' }, controls(field('المورد', s), field('المبلغ', amt), field('التاريخ', date)), workActions(save));
 }
 function openingForm() {
   const biz=B(),actor=getSession()?.user?.id,route=location.hash;
@@ -984,7 +1008,7 @@ function openingForm() {
       if(active()&&op.status==='processed')amt.value='';
     }catch(e){if(active())toast(errText(e),'error');}finally{sending=false;save.disabled=!options.size;}
   }},'حفظ');
-  const w=h('div',{class:'card'},h('p',{class:'muted'},'رصيد افتتاحي واحد لكل طرف أو صندوق أو عامل. جرد البضاعة الافتتاحي من المخزون والجرد.'),h('div',{class:'row'},field('النوع',kind),field('الجهة',ent),direction,field('المبلغ',amt),field('التاريخ',date)),status,save);
+  const w=h('div',{class:'mk-ops-form'},h('p',{class:'muted'},'رصيد افتتاحي واحد لكل طرف أو صندوق أو عامل. جرد البضاعة الافتتاحي من المخزون والجرد.'),controls(field('النوع',kind),field('الجهة',ent),direction,field('المبلغ',amt),field('التاريخ',date)),status,workActions(save));
   kind.addEventListener('change',fill);fill();return w;
 }
 

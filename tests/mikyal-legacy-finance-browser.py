@@ -59,13 +59,15 @@ def setup(b,origin,theme,role):
 
 def suite(b,origin,theme,out):
     c,p,calls,errors,sent,state=setup(b,origin,theme,'owner')
-    def tab(code):p.locator(f'[data-tab={code}]').click()
+    def shot(code):
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');p.evaluate('scrollTo(0,0);document.fonts.ready');p.screenshot(path=out/f'finance-{code}-{theme}.png',animations='disabled')
+    def tab(code):p.locator('#fin-choose').click();p.locator(f'[data-tab={code}]').click()
     def choose(field,value):p.locator('#'+field).select_option(value)
     def fill(field,value):p.locator('#'+field).fill(value)
     def click(field):p.locator('#'+field).click()
     def cleared(field):expect(p.locator('#'+field)).to_have_value('')
-    tab('expense');choose('exp-cat','operating');choose('exp-cash','cash');fill('exp-amount','30');fill('exp-notes','فاتورة تجريبية');click('save-expense');cleared('exp-amount')
-    tab('transfer');choose('tr-from','cash');choose('tr-to','cash');fill('tr-amount','20');fill('tr-fee','2');click('save-transfer');expect(p.get_by_text('اختر حسابين مختلفين')).to_be_visible();assert len(sent)==1
+    tab('expense');expect(p.locator('#exp-cat')).to_be_visible();shot('expense');choose('exp-cat','operating');choose('exp-cash','cash');fill('exp-amount','30');fill('exp-notes','فاتورة تجريبية');click('save-expense');cleared('exp-amount')
+    tab('transfer');expect(p.locator('#tr-from')).to_be_visible();choose('tr-from','cash');choose('tr-to','bank');expect(p.locator('#toasts .toast')).to_have_count(0,timeout=9000);shot('transfer');choose('tr-from','cash');choose('tr-to','cash');fill('tr-amount','20');fill('tr-fee','2');click('save-transfer');expect(p.get_by_text('اختر حسابين مختلفين')).to_be_visible();assert len(sent)==1
     choose('tr-to','bank');click('save-transfer');p.wait_for_function("async()=>(await(await import('/js/sync.js')).list()).some(x=>x.type==='transfer'&&x.status==='rejected')");expect(p.locator('#tr-amount')).to_have_value('20');click('save-transfer');cleared('tr-amount');assert sent[1]['op_id']!=sent[2]['op_id']
     tab('unitemized');choose('un-cash','cash');fill('un-amount','45');fill('un-desc','دفعة تجريبية');click('save-unitemized');cleared('un-amount')
     tab('settle');p.locator(f'[data-id="{UN}"]').click();click('rv-ok');expect(p.get_by_text('اكتب السبب',exact=True)).to_be_visible();fill('rv-reason',REASON);p.keyboard.press('Escape');assert len(sent)==4;p.locator(f'[data-id="{UN}"]').click();fill('rv-reason',REASON);click('rv-ok');expect(p.locator(f'[data-id="{UN}"]')).to_have_count(0);choose('un-status','settled');expect(p.get_by_text(REASON,exact=True)).to_be_visible()
@@ -73,7 +75,7 @@ def suite(b,origin,theme,out):
     tab('owners');choose('tx-entity',OWNER);choose('tx-type','capital_contribution');choose('tx-cash','bank');fill('tx-amount','250');click('save-tx');cleared('tx-amount')
     tab('discount');choose('ds-sup','supplier');fill('ds-amount','15');click('save-discount');cleared('ds-amount')
     tab('reverse');choose('rv-kind','expenses');expect(p.get_by_text('موزَّع على التكلفة: لا يُعكس')).to_be_visible();expect(p.locator(f'[data-id="{LANDED}"], [data-id="{REV}"]')).to_have_count(0)
-    p.locator(f'[data-id="{DOC}"]').click();fill('rv-reason',REASON);expect(p.locator('#toasts .toast')).to_have_count(0,timeout=9000);assert p.locator('#rv-ok').evaluate('''e=>{const L=k=>{const a=k.match(/[\\d.]+/g).slice(0,3).map(x=>Number(x)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2]};const c=getComputedStyle(e),l=[L(c.color),L(c.backgroundColor)].sort((x,y)=>y-x);return(l[0]+.05)/(l[1]+.05)}''')>=4.5; p.screenshot(path=out/f'legacy-finance-reversal-{theme}.png',animations='disabled');click('rv-ok');expect(p.locator('#rv-ok')).to_have_count(0);expect(p.locator(f'[data-id="{DOC}"]')).to_have_count(0)
+    p.locator(f'[data-id="{DOC}"]').click();fill('rv-reason',REASON);p.locator('dialog .mk-work-section-head').click();expect(p.locator('#toasts .toast')).to_have_count(0,timeout=9000);assert p.locator('#rv-ok').evaluate('''e=>{const L=k=>{const a=k.match(/[\\d.]+/g).slice(0,3).map(x=>Number(x)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2]};const c=getComputedStyle(e),l=[L(c.color),L(c.backgroundColor)].sort((x,y)=>y-x);return(l[0]+.05)/(l[1]+.05)}''')>=4.5; p.screenshot(path=out/f'legacy-finance-reversal-{theme}.png',animations='disabled');click('rv-ok');expect(p.locator('#rv-ok')).to_have_count(0);expect(p.locator(f'[data-id="{DOC}"]')).to_have_count(0)
     assert state['checks']==['expense','transfer','unitemized_sale','settle_unitemized','employee_tx','owner_tx','supplier_discount','reverse_document'];assert not errors,errors;c.close()
     for role in ['reverse','denied']:
         c,p,calls,errors,sent,state=setup(b,origin,theme,role);expect(p.locator('[data-tab=expense]')).to_have_count(0)
