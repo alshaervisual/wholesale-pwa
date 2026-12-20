@@ -46,10 +46,10 @@ export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunSh
   const dateControls=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut,run});
   return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,exportRows,print})),out);
 }
-export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exports,imageFeedback,out}){
+export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exportTrigger,out}){
   const dates=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange:reset});
   return [h('div',{class:'rdp-config noprint'},h('div',{class:'rdp-picker'},field(N('الطرف','Account'),party)),dates,
-    h('div',{class:'rdp-toolbar mse-actions'},run,exports),imageFeedback),out];
+    h('div',{class:'rdp-toolbar mse-actions'},run,exportTrigger)),out];
 }
 export {action as datedPaperAction};
 export function datedLineDetails({base,parts,unitCost,T}){

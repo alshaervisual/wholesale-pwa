@@ -2008,7 +2008,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   const control=(id,label,onclick,glyph,tone)=>paper?datedPaperAction(label,{id,onclick,glyph,tone}):h('button',{id,type:'button',class:id==='run-report'?'btn':'btn sm sec',onclick},label);
   const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:designed,issuer:result.issuer.name,brand:statementIdentity(T).brand,issuedBy:statementIdentity(T).issuedBy,issuerContact:issuerDetails(result.issuer,T).map(([label,value])=>label+' '+value).join('  ·  ')}));},'download');
   const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));},'download');
-  const printControl=control(paper?'exp-print':'exp-pdf',paper?N('طباعة','Print'):N('PDF / طباعة','PDF / Print'),print,'printer');
+  const printControl=control(paper?'exp-print':'exp-pdf',paper?N('طباعة','Print'):N('PDF / طباعة','PDF / Print'),()=>{closeExport();print();},'printer');
   const imageFeedback=h('p',{class:'mse-art-status',role:'status',hidden:true});
   const setImageFeedback=(ar,en,phase='info')=>{imageFeedback.hidden=!ar;imageFeedback.dataset.phase=phase;imageFeedback.textContent=ar?T(ar,en):'';};
   const stopImage=()=>{imageJob?.abort();imageJob=null;setImageFeedback('','');};
@@ -2052,7 +2052,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   shareSheet.addEventListener('close',()=>{if(!shareSheet.open){shareJob?.abort();shareJob=null;shareFile=null;}});
   async function openShare(){
     if(!canPaperExport()||shareSheet.open)return;
-    const bound=result,lang=currentLanguage(),name=fileName(),ctrl=new AbortController();shareJob=ctrl;
+    closeExport();const bound=result,lang=currentLanguage(),name=fileName(),ctrl=new AbortController();shareJob=ctrl;
     const same=()=>shareJob===ctrl&&shareSheet.open&&result===bound&&lang===currentLanguage()&&canPaperExport()&&!ctrl.signal.aborted;
     shareNote.textContent=T('جارٍ تجهيز PDF للمشاركة…','Preparing the PDF for sharing…');shareNative.hidden=true;shareNative.disabled=true;shareSave.hidden=true;sharePrint.hidden=true;
     shareSheet.lang=lang;shareSheet.dir=lang==='en'?'ltr':'rtl';shareSheet.showModal();
@@ -2068,10 +2068,21 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     }}
   }
   const share=control('exp-share',N('مشاركة','Share'),()=>void openShare(),'share-2');
-  const exportLabel=h('summary',{class:'rdp-action outline'},iconEl('download'),N('تصدير الكشف','Export statement'),iconEl('chevron-down'));
-  const exports=h('details',{class:'mse-export-menu',id:'statement-export-menu'},exportLabel,h('div',{class:'mse-export-options'},xls,csv,pdf,printControl,png,svg,share));
-  exports.addEventListener('keydown',event=>{if(event.key==='Escape'&&exports.open){event.preventDefault();exports.open=false;exportLabel.focus();}},{signal});
-  function syncExports(){const ready=!!canExport();for(const el of [xls,csv])el.disabled=!ready;printControl.disabled=share.disabled=!canPaperExport();for(const el of [pdf,png,svg])el.disabled=!canPaperExport()||!!imageJob;}
+  const closeExport=()=>{if(exportSheet.open)exportSheet.close();};
+  const openExport=()=>{if(!canExport()||exportSheet.open)return;exportSheet.showModal();exportTrigger.setAttribute('aria-expanded','true');};
+  const exportTrigger=control('statement-export-trigger',N('تصدير الكشف','Export statement'),openExport,'download','outline');
+  exportTrigger.setAttribute('aria-haspopup','dialog');exportTrigger.setAttribute('aria-controls','statement-export-menu');exportTrigger.setAttribute('aria-expanded','false');
+  const exportClose=control('statement-export-close',null,closeExport,'x','outline');
+  copy.attr(exportClose,'aria-label','إغلاق','Close');exportClose.setAttribute('autofocus','');
+  const exportSheet=h('dialog',{class:'mk-dock-menu mse-export-menu noprint',id:'statement-export-menu','aria-labelledby':'mse-export-title'},
+    h('header',{class:'mk-dock-menu-head'},h('h2',{id:'mse-export-title'},N('تصدير الكشف','Export statement')),exportClose),
+    h('div',{class:'mk-dock-menu-links mse-export-options'},xls,csv,pdf,printControl,png,svg,share),imageFeedback);
+  exportSheet.addEventListener('close',()=>{
+    if(!exportSheet.open){exportTrigger.setAttribute('aria-expanded','false');if(!shareSheet.open&&exportTrigger.isConnected&&!exportTrigger.disabled)exportTrigger.focus({preventScroll:true});}
+  },{signal});
+  exportSheet.addEventListener('click',e=>{if(e.target===exportSheet){const r=exportSheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeExport();}},{signal});
+  shareSheet.addEventListener('close',()=>{if(!shareSheet.open&&exportTrigger.isConnected&&!exportTrigger.disabled)exportTrigger.focus({preventScroll:true});},{signal});
+  function syncExports(){const ready=!!canExport();exportTrigger.disabled=!ready;for(const el of [xls,csv])el.disabled=!ready;printControl.disabled=share.disabled=!canPaperExport();for(const el of [pdf,png,svg])el.disabled=!canPaperExport()||!!imageJob;}
   const runBtn=control('run-report',N('عرض','Show statement'),()=>run(),'chart-bar','primary');
   const stateCopy={idle:['اختَر الطرف والفترة، واضغط عرض.','Choose an account and dates, then select Show statement.'],loading:['جارٍ تحميل كشف الحساب…','Loading statement…'],offline:['كشف الحساب المؤكّد يحتاج إنترنت.','Connect to the internet to verify the statement.'],denied:['ما عندك صلاحية لعرض كشف الحساب.','You do not have access to this account statement.'],invalidParty:['اختَر الطرف أولاً.','Choose an account first.'],invalidRange:['اختر فترة صحيحة.','Enter a valid date range.'],failed:['ما قدرنا نتحقق من كشف الحساب للفترة المختارة.','Could not verify the statement for the selected dates.']};
   function paint(){
@@ -2081,7 +2092,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     if(state==='ready'&&result){out.replaceChildren(...[paper?screenBalances():balances(),result.note?h('p',{class:paper?'rdp-statement-note':'muted',dir:'auto'},statementNote(result.note,currentLanguage())):null,paper?screenTable():tableData(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null].filter(Boolean));return;}
     out.replaceChildren(paper?datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state):h('p',{class:'muted',role:['failed','denied','invalidParty','invalidRange'].includes(state)?'alert':'status'},T(...stateCopy[state])));
   }
-  function reset(next='idle'){stopImage();closeShare();exports.open=false;request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
+  function reset(next='idle'){stopImage();closeShare();closeExport();request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
   async function run(){
     if(!usable())return;
     if(!navigator.onLine){reset('offline');return;}
@@ -2105,12 +2116,12 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     }catch{if(current(ctrl,id,range))reset('failed');}
   }
   const chips=h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();reset();}},N(ar,['Today','This week','This month','Last month','This year'][i]))));
-  if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),run:runBtn,exports,imageFeedback,out}),shareSheet);
+  if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),run:runBtn,exportTrigger,out}),exportSheet,shareSheet);
   else root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party),runBtn),h('div',{class:'row noprint mk-classic-statement-exports'},xls,csv,printControl),out);
   for(const field of [from,to,party])field.addEventListener('change',()=>reset(),{signal});
   window.addEventListener('offline',()=>reset('offline'),{signal});window.addEventListener('online',()=>reset(),{signal});
-  window.addEventListener('hashchange',()=>{stopImage();closeShare();life.abort();request?.abort();},{once:true,signal});
-  window.addEventListener('mikyal:language',()=>{if(root.isConnected){stopImage();closeShare();syncExports();}},{signal});
+  window.addEventListener('hashchange',()=>{stopImage();closeShare();closeExport();life.abort();request?.abort();},{once:true,signal});
+  window.addEventListener('mikyal:language',()=>{if(root.isConnected){stopImage();closeShare();closeExport();syncExports();}},{signal});
   window.addEventListener('syncstate',()=>{if(root.isConnected&&!allowed())reset('denied');},{signal});
   bind(paint);if(initialParty)setTimeout(()=>{if(usable())run();},0);else setTimeout(()=>{if(usable())paint();},0);return root;
 }
