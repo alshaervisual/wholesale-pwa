@@ -46,6 +46,17 @@ export async function replaceCatalog(rows, metadata, active) {
   await new Promise((res,rej)=>{t.oncomplete=res;t.onabort=()=>rej(t.error);t.onerror=()=>rej(t.error);});
   return true;
 }
+// An optimistic catalog row must land only in the snapshot it was composed for.
+export async function putScopedCatalog(store,row,business,user,active){
+  if(!CATALOG_STORES.includes(store)||row.business_id!==business||!user)throw Error('CATALOG_SCOPE_CHANGED');
+  const d=await db(),t=d.transaction(['kv',store],'readwrite');
+  return new Promise((resolve,reject)=>{
+    let saved=false;const req=t.objectStore('kv').get('mikyal_sale_access');
+    req.onsuccess=()=>{const m=req.result?.value;if(active()&&m?.business===business&&m.user===user){t.objectStore(store).put(row);saved=true;}};
+    t.oncomplete=()=>saved?resolve():reject(Error('CATALOG_SCOPE_CHANGED'));
+    t.onabort=()=>reject(t.error);t.onerror=()=>reject(t.error);
+  });
+}
 export async function scopedCatalog(business, user) {
   if(!business||!user)return CATALOG_STORES.map(()=>[]);
   const d=await db();const t=d.transaction(['kv',...CATALOG_STORES]);

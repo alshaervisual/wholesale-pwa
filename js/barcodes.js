@@ -8,25 +8,28 @@ import * as D from './idb.js';
 export const KIND_LABEL = { standard: 'باركود المصنع/عام', supplier: 'باركود مورد', internal: 'باركود داخلي' };
 
 // يعيد { status: 'ok'|'exists'|'conflict'|'queued', conflictOwner? }
-export async function addBarcode(unit, code, { kind = 'standard', supplier = null, note = null, source = 'manual' } = {}) {
+export async function addBarcode(unit, code, { kind = 'standard', supplier = null, note = null, source = 'manual', scope } = {}) {
   code = String(code || '').trim(); if (!code) return { status: 'empty' };
   const have = cat.barcodes.find(b => b.barcode === code);
   if (have && have.product_unit_id === unit.id) return { status: 'exists' };
   const id = uuid();
   const op = await SY.submit('barcode_add', { id, unit: unit.id, barcode: code, kind, supplier, note, source }, 'باركود ' + code);
+  if(scope&&!scope.active())throw Error('CATALOG_SCOPE_CHANGED');
   const st = op.result?.status;
-  if (have && have.product_unit_id !== unit.id) return { status: 'conflict', owner: cat.byId[have.product_id]?.name || 'صنف آخر' };
   if (st === 'conflict') return { status: 'conflict', owner: cat.byId[op.result.existing_product_id]?.name || 'صنف آخر' };
+  if(!st&&have&&have.product_unit_id!==unit.id)return {status:'conflict',owner:cat.byId[have.product_id]?.name||'صنف آخر'};
   if (op.status === 'processed' || op.status === 'pending' || op.status === 'sending') {
-    const row = { id, business_id: SY.state.business, product_id: unit.product_id, product_unit_id: unit.id, barcode: code, supplier_id: supplier, barcode_kind: kind, note };
-    await D.put('product_barcodes', row); cat.barcodes.push(row);
+    const row = { id:st?op.result?.id||id:id, business_id: SY.state.business, product_id: unit.product_id, product_unit_id: unit.id, barcode: code, supplier_id: supplier, barcode_kind: kind, note };
+    if(scope)await D.putScopedCatalog('product_barcodes',row,scope.business,scope.actor,scope.active);
+    else await D.put('product_barcodes',row);
+    if(!scope||scope.active())cat.barcodes.push(row);
     return { status: st || 'queued' };
   }
   throw new Error(op.error || 'تعذّر حفظ الباركود');
 }
 
 // ربط باركود غير معروف بصنف موجود (باركود مورد آخر لنفس المنتج دون إنشاء صنف مكرر)
-export function linkBarcodeModal(code, onDone) {
+export function linkBarcodeModal(code, onDone, opts={}) {
   let picked = null; const info = h('div', { class: 'u-hint', id: 'lk-info' }, 'اختر الصنف الذي يخصه هذا الباركود');
   const unitSel = sel([], '', { id: 'lk-unit' }); const kind = sel([['supplier', 'باركود مورد'], ['standard', 'باركود المصنع/عام']], 'supplier', { id: 'lk-kind' });
   const sup = sel([['', '— بلا مورد —'], ...cat.parties.filter(p => p.party_type !== 'customer').map(p => [p.id, p.name])], '', { id: 'lk-sup' });
@@ -35,10 +38,12 @@ export function linkBarcodeModal(code, onDone) {
     productPicker(pick, { compact: true, id: 'lk-search', placeholder: 'ابحث عن الصنف بالاسم' }), info,
     h('div', { class: 'row' }, field('الوحدة', unitSel), field('نوع الباركود', kind), field('المورد (اختياري)', sup)),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'lk-save', onclick: async () => {
+      if(opts.scope&&!opts.scope.active())return toast('تغيّر الحساب أو صلاحية إدارة الأصناف.','error');
       if (!picked) return toast('اختر الصنف أولاً', 'error'); const u = cat.unitById[unitSel.value]; if (!u) return toast('اختر الوحدة', 'error');
-      try { const r = await addBarcode(u, code, { kind: kind.value, supplier: sup.value || null, source: 'scan' }); m.close();
-        if (r.status === 'conflict') toast(`الباركود مستعمل لـ«${r.owner}» — سُجّل في «تعارض الباركودات» للمراجعة`, 'warn'); else toast('رُبط الباركود بالصنف «' + picked.name + '»', 'ok');
-        await loadCatalog(); onDone?.(picked, u); } catch (e) { toast(errText(e), 'error'); } } }, 'ربط'),
-      h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
+      const save=document.querySelector('#lk-save');if(save)save.disabled=true;
+      try { const r = await addBarcode(u, code, { kind: kind.value, supplier: sup.value || null, source: 'scan',scope:opts.scope }); m.close();
+        if (r.status === 'conflict') toast(`الباركود مستعمل لـ«${r.owner}» — سُجّل في «تعارض الباركودات» للمراجعة`, 'warn'); else toast(opts.scope?'انحفظ الربط عالجهاز. راجع المزامنة للتأكيد.':'رُبط الباركود بالصنف «'+picked.name+'»',opts.scope?'info':'ok');
+        await loadCatalog(); if(r.status!=='conflict'||!opts.scope)onDone?.(picked,u); } catch (e) { toast(errText(e), 'error'); } finally{if(save)save.disabled=false;} } }, 'ربط'),
+      h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))),{onClose:opts.onClose});
   return m;
 }

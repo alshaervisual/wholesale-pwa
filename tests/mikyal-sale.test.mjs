@@ -37,3 +37,10 @@ test('Uses scoped account IDs; rejects overpayment; supports split and on-accoun
   assert.equal(salePayments('partial',[{cash:'a',amount:'12.5'}],12.5,account).error,'partialCheck');
   assert.equal(salePayments('partial',[{cash:'a',amount:'0.1'},{cash:'b',amount:'0.2'}],12.5,account).paid,.3);
 });
+test('Catalog status restricts the exact sale line, including active no-sale',()=>{
+  for(const [status,is_active,allowed] of [['active',true,true],['no_purchase',true,true],['no_sale',true,false],['paused',true,false],['discontinued',false,false],['active',false,false]]){
+    const c={...catalog,byId:{p:{...product,status,is_active}}};
+    const r=saleDraft([l],'',c);
+    assert.equal(r.error,allowed?undefined:'notForSale',status);
+  }
+});

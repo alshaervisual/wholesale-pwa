@@ -301,7 +301,14 @@ async function route() {
       const [{ mountSale }, catalog, scope] = await Promise.all([mod, loadCatalog(), D.kvGet('mikyal_sale_access')]);
       if (epoch !== navigation) return;
       const actor = API.getSession()?.user?.id;
-      sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute });
+      const business=ctx.business, device=SY.state.device;
+      const manageCatalog=async(request,{active,changed,signal})=>{
+        const canWrite=()=>!!actor&&epoch===navigation&&ctx.business===business&&API.getSession()?.user?.id===actor&&device===SY.state.device&&active();
+        if(!canWrite())return;
+        const {saleCatalogEditor}=await import('./views.js');
+        if(canWrite())await saleCatalogEditor(request,{active:canWrite,changed,signal,scope:{actor,business,active:canWrite}});
+      };
+      sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute, manageCatalog });
     } catch {
       if (epoch === navigation) app.replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح فاتورة البيع. حدّث الصفحة وحاول مجددًا.'));
     } finally { if (epoch === navigation) initialRoute = false; }

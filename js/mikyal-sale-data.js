@@ -7,6 +7,7 @@ export function decimal(value, maxPlaces = 6) {
   const n = Number(s.replace(/,/g, ''));
   return Number.isFinite(n) && n <= 1e9 ? n : null;
 }
+export const sellable = p => !!p && p.is_active!==false && !['paused','discontinued','no_sale'].includes(p.status);
 const fixed = (v, places = 6) => Number(v.toFixed(places));
 export const paymentTotal = (rows = []) => fixed(rows.reduce((n, p) => n + p.amount, 0));
 export function dateValid(s) {
@@ -23,7 +24,8 @@ export function saleDraft(lines, target, catalog) {
     const p = products[line.product_id], u = units[line.unit_id];
     const qty = decimal(line.qty, 6), price = decimal(line.price, 6);
     const discount = line.discount === '' ? 0 : decimal(line.discount, 2);
-    if (!p || p.is_active === false || !u || u.is_active === false || u.product_id !== p.id || !(Number(u.conversion_to_base) > 0)) return { error: 'invalidUnit', line };
+    if(p&&!sellable(p))return {error:'notForSale',line};
+    if (!p || !u || u.is_active === false || u.product_id !== p.id || !(Number(u.conversion_to_base) > 0)) return { error: 'invalidUnit', line };
     if (!(qty > 0) || (p.allow_fractional === false && !Number.isInteger(fixed(qty * u.conversion_to_base)))) return { error: 'invalidQty', line };
     if (price === null) return { error: 'invalidPrice', line };
     const gross = qty * price;
