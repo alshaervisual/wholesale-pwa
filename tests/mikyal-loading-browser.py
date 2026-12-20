@@ -49,6 +49,18 @@ def capture(p,path):p.screenshot(path=OUT/path,animations='allow')
 try:
  with sync_playwright() as w:
   b=w.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+  for theme,lang in [('light','ar'),('dark','en')]:
+   flags.clear();c,p,err,outside=make(b,theme,lang,reduced=True,actor=False);held={}
+   def pause(r):held[r.request.url.split('?')[0]]=r
+   p.route('**/css/app.css',pause);p.route('**/js/app.js',pause);p.route('**/stub/auth/v1/token?*',pause)
+   p.goto(origin+'/index.html',wait_until='commit');launch=p.locator('#mk-launch');expect(launch).to_be_visible(timeout=4500)
+   p.wait_for_function("performance.getEntriesByName('first-contentful-paint').length===1",timeout=4500)
+   assert origin+'/css/app.css' in held and origin+'/js/app.js' in held,held
+   expect(p.locator('.mk-launch-static')).to_be_visible();expect(p.locator('.mk-intro-full')).to_be_visible();assert p.locator('#mk-intro-verse').get_attribute('data-playing') is None;capture(p,f'00-first-paint-{lang}-{theme}.png')
+   held.pop(origin+'/css/app.css').continue_();held.pop(origin+'/js/app.js').continue_();expect(p.locator('.mk-entry')).to_be_visible();expect(launch).to_be_hidden()
+   p.locator('#email').fill('test@example.invalid');p.locator('#pw').fill('fixture-only-password');p.locator('#loginbtn').click()
+   wait=p.locator('#mk-entry-progress');expect(wait).to_be_visible();expect(wait).to_contain_text('Checking your sign-in' if lang=='en' else 'التحقق من تسجيل الدخول');expect(p.locator('.mk-entry-form')).to_have_attribute('aria-busy','true');expect(p.locator('#loginbtn')).to_be_disabled()
+   capture(p,f'05-signing-in-{lang}-{theme}.png');held.pop(origin+'/stub/auth/v1/token').fulfill(status=400,content_type='application/json',body=json.dumps({'error_code':'invalid_credentials','msg':'synthetic sign-in failure'}));expect(wait).to_be_hidden();expect(p.locator('#loginbtn')).to_be_enabled();assert not err and not outside,(err,outside);c.close()
   for theme,lang in [('light','ar'),('dark','ar'),('light','en'),('dark','en')]:
    flags.clear();flags.update({'my_businesses':1.9,'/js/mikyal-register.js':1.1,'/js/views.js':.9})
    c,p,err,outside=make(b,theme,lang);p.goto(origin+'/index.html',wait_until='commit');launch=p.locator('#mk-launch');expect(launch).to_be_visible();expect(launch).to_contain_text('جارٍ التحميل' if lang=='ar' else 'Loading');expect(launch).to_have_attribute('data-animated','true');assert p.locator('html').get_attribute('dir')==('rtl' if lang=='ar' else 'ltr')
@@ -56,12 +68,12 @@ try:
    state=lambda:p.locator('.mk-launch-lottie svg g[transform]').evaluate_all('(els)=>els.map(el=>el.getAttribute("transform")).join("|")');layers=set()
    for i in range(5):layers.add(state());p.wait_for_timeout(50)
    assert len(layers)>1, f'animation did not move: {theme}/{lang}'
-   capture(p,f'01-startup-{lang}-{theme}.png');expect(launch).to_be_hidden();expect(p.locator('.mk-home-board')).to_be_visible()
+   verse=p.locator('#mk-intro-verse');full=verse.locator('.mk-intro-full').text_content();typed=verse.locator('.mk-intro-typed');expect(typed).to_have_text(full,timeout=1800);capture(p,f'01-startup-{lang}-{theme}.png');p.wait_for_function("([full])=>{const v=document.querySelector('#mk-intro-verse');const shown=v.querySelector('.mk-intro-typed').textContent;return !v.hidden&&shown.length>0&&shown.length<full.length}",arg=[full],timeout=2000);expect(verse).to_be_hidden();expect(launch).to_be_hidden();expect(p.locator('.mk-home-board')).to_be_visible();assert not p.locator('#app').evaluate('el=>el.inert')
    p.locator('.mk-mobile-dock a[href="#/sales/list"]:visible').click(); status=p.locator('#mk-route-status');expect(status).to_be_visible();expect(status).to_contain_text('فتح الفواتير' if lang=='ar' else 'Opening invoices');expect(p.locator('.mk-home-board')).to_be_visible();assert p.locator('#app').get_attribute('aria-busy')=='true'
-   if lang=='ar':capture(p,f'02-home-to-invoices-ar-{theme}.png')
+   capture(p,f'02-home-to-invoices-{lang}-{theme}.png')
    expect(p.locator('.mk-register')).to_be_visible();expect(status).to_be_hidden();assert p.locator('#app').get_attribute('aria-busy') is None
    p.locator('.mk-mobile-dock a[href="#/inventory"]:visible').click();expect(status).to_be_visible()
-   if lang=='ar':capture(p,f'03-invoices-to-inventory-ar-{theme}.png')
+   expect(p.locator('.mk-route-placeholder i')).to_have_count(4);capture(p,f'03-invoices-to-inventory-{lang}-{theme}.png')
    expect(p.locator('.mk-stock-board')).to_be_visible();expect(status).to_be_hidden();assert not err and not outside,(err,outside);c.close()
   for mode in ('reduced','player-unavailable'):
    flags.clear();flags.update({'my_businesses':1.25,'failPlayer':mode=='player-unavailable'});c,p,err,outside=make(b,'dark','ar',reduced=mode=='reduced')
@@ -69,5 +81,5 @@ try:
    expect(p.locator('.mk-launch-static')).to_be_visible();expect(p.locator('#mk-launch .mk-launch-status .mk-launch-ar:visible')).to_have_text('جارٍ التحميل…');capture(p,f'04-static-{mode}-dark.png');expect(p.locator('#mk-launch')).to_be_hidden();assert not err and not outside,(err,outside);c.close()
   flags.clear();flags.update({'my_businesses':.5,'failScope':True});c,p,err,outside=make(b,'light','ar');p.goto(origin+'/index.html',wait_until='commit');expect(p.locator('#mk-launch')).to_be_visible();expect(p.locator('.mk-entry')).to_be_visible();expect(p.locator('#mk-launch')).to_be_hidden();expect(p.locator('#toasts')).to_contain_text('synthetic backend unavailable');assert not err and not outside;c.close()
   assert not writes and not missing,(writes,missing)
- print('Verified AR/EN startup in light/dark, three moving layers, Home→Invoices and Invoices→Inventory loading, hidden after mount, static reduced-motion/player-failure fallback, and backend-error exit. Loopback only; no writes.')
+ print('Verified first paint while CSS/JS are held, AR/EN sign-in pending and failed recovery, AR/EN startup in light/dark, three moving layers, Home→Invoices and Invoices→Inventory loading, hidden after mount, static reduced-motion/player-failure fallback, and backend-error exit. Loopback only; no writes.')
 finally:server.shutdown()

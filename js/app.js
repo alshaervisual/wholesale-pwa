@@ -40,6 +40,15 @@ const routeStyles = () => routeStyleRequest ??= Promise.allSettled([...document.
   if (results.some(r => r.status === 'rejected')) { routeStyleRequest = undefined; throw Error('ROUTE_STYLE_UNAVAILABLE'); }
 });
 
+function coreStylesReady() {
+  return Promise.all([...document.querySelectorAll('[data-core-style]')].map(link => new Promise((resolve,reject)=>{
+    const expire=setTimeout(()=>settle(false),15000);
+    function done(){settle(link.dataset.ready==='yes');}
+    function settle(ok){clearTimeout(expire);link.removeEventListener('load',done);link.removeEventListener('error',done);if(ok)resolve();else reject(Error('CORE_STYLE_UNAVAILABLE'));}
+    if(link.dataset.ready) return done();
+    link.addEventListener('load',done,{once:true});link.addEventListener('error',done,{once:true});
+  })));
+}
 async function boot() {
   beginLaunch();
   try { await API.loadSession(); }
@@ -151,16 +160,17 @@ function renderLogin(mode='login', preserved=null) {
   const eye=h('button',{type:'button',class:'eye',id:'pw-eye','aria-label':t('إظهار كلمة المرور','Show password'),'aria-pressed':'false',onclick:()=>{const show=pw.type==='password';pw.type=show?'text':'password';eye.setAttribute('aria-pressed',String(show));eye.setAttribute('aria-label',show?t('إخفاء كلمة المرور','Hide password'):t('إظهار كلمة المرور','Show password'));eye.replaceChildren(icon(show?'eye-off':'eye'));}},icon('eye'));
   const buttonText=mode==='login'?t('دخول','Sign in'):t('إنشاء الحساب','Create account');
   const label=h('span',{class:'mk-entry-submit-label'},buttonText);
+  const pending=h('p',{class:'mk-entry-progress',role:'status',id:'mk-entry-progress',hidden:true},h('span',{class:'mk-route-mark','aria-hidden':'true'}),t('جارٍ التحقق من تسجيل الدخول…','Checking your sign-in…'));
   const failure=e=>e.offline?t('يلزم اتصال بالإنترنت لتسجيل الدخول','Sign-in requires an internet connection.'):lang==='en'?(e.code==='invalid_credentials'?'Wrong email or password.':'Could not complete the request. Check your details and try again.'):errText(e);
   let waiting=false;
   const f=h('form',{class:'mk-entry-form',onsubmit:async ev=>{
     ev.preventDefault();if(waiting)return;waiting=true;f.setAttribute('aria-busy','true');f.querySelectorAll('button').forEach(x=>x.disabled=true);
-    if(mode==='login')label.textContent=t('جارٍ تسجيل الدخول…','Signing in…');
+    if(mode==='login'){label.textContent=t('جارٍ تسجيل الدخول…','Signing in…');pending.hidden=false;}
     try {
       if(mode==='signup'){await API.signup(em.value,pw.value);renderLogin();return authToast(t('تم إنشاء الحساب. إن طُلب تأكيد البريد فأكّده ثم سجّل الدخول','Account created. If asked to confirm your email, do that before signing in.'),'ok');}
       await API.login(em.value,pw.value);clearAuthNotices();await boot();
     }catch(e){authToast(failure(e),'error');}
-    finally{waiting=false;label.textContent=buttonText;f.removeAttribute('aria-busy');f.querySelectorAll('button').forEach(x=>x.disabled=false);}
+    finally{waiting=false;pending.hidden=true;label.textContent=buttonText;f.removeAttribute('aria-busy');f.querySelectorAll('button').forEach(x=>x.disabled=false);}
   }},
     h('div',{class:'mk-entry-field'},h('label',{for:'email'},t('البريد الإلكتروني','Email address')),h('div',{class:'mk-entry-input'},icon('mail'),em)),
     h('div',{class:'mk-entry-field'},h('label',{for:'pw'},t('كلمة المرور','Password')),h('div',{class:'mk-entry-input'},icon('lock'),pw,eye)),
@@ -175,6 +185,7 @@ function renderLogin(mode='login', preserved=null) {
   $('#app').replaceChildren(entryShell(mode,f,lang,()=>{
     if(waiting)return;useLanguage(lang==='ar'?'en':'ar');clearAuthNotices();renderLogin(mode,{email:em.value,password:pw.value});$('.mk-entry-language')?.focus();
   }));
+  if(mode==='login') f.after(pending);
   finishLaunch();
 }
 function renderSetup() {
@@ -368,7 +379,7 @@ async function renderRoute(epoch) {
   if (!$('#main')) renderShell();
   markNavCurrent();
   const main = $('#main'); const routeName = current;
-  main.replaceChildren(h('div', { class: 'mk-route-placeholder', 'aria-hidden':'true' }));
+  main.replaceChildren(h('div',{class:'mk-route-placeholder','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i')));
   try {
     const [{ views }] = await Promise.all([import('./views.js'), readyForCatalog.then(loadCatalog)]);
     if (epoch !== navigation) return;
@@ -381,4 +392,4 @@ async function renderRoute(epoch) {
 export const refresh = route;
 export async function switchBusiness(id) { await D.kvSet('business_id', id); location.reload(); }
 export async function doLogout() { await API.logout(); await D.kvSet('business', null); location.hash = ''; location.reload(); }
-boot();
+coreStylesReady().then(boot,()=>window.dispatchEvent(new Event('mikyal:startup-error')));

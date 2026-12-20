@@ -26,10 +26,12 @@ try:
  with sync_playwright() as w:
   b=w.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);c=b.new_context(reduced_motion='reduce');p=c.new_page();
   p.goto(origin+'/index.html');p.wait_for_function('!!navigator.serviceWorker.controller');assert p.title()==OLD_NAME;assert p.evaluate("caches.has('mikyal-composite-count-c01')")
+  p.evaluate("caches.open('mikyal-purchase-draft-locale-c01')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
   assert p.evaluate("async v=>!(await caches.has('mikyal-composite-count-c01'))&&(await caches.has(v))",NEW)
+  if NEW!='mikyal-purchase-draft-locale-c01':assert not p.evaluate("caches.has('mikyal-purchase-draft-locale-c01')")
   # Check response texts in the activated cache before loading the new page. Same URL as the cached old shell.
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('index.html',location.href).href)).text()).includes('manifest.webmanifest?v=mikyal-mark-1')",NEW)
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('manifest.webmanifest?v=mikyal-mark-1',location.href).href)).json()).name",NEW)=='مكيال'

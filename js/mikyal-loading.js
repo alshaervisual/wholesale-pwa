@@ -2,6 +2,8 @@ const launch = () => document.getElementById('mk-launch');
 const routeStatus = () => document.getElementById('mk-route-status');
 const root = document.documentElement;
 const app = () => document.getElementById('app');
+// Keep focus out of a workspace already mounted behind the active launch intro.
+if(app()&&!launch()?.hidden)app().inert=true;
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let playerPromise, animation, version = 0;
 const words = {
@@ -36,7 +38,7 @@ function animate(){
     animation.addEventListener('DOMLoaded',shown);animation.addEventListener('data_failed',staticMark);
   }).catch(()=>{});
 }
-let animateTimer, slowTimer;
+let animateTimer, slowTimer, finishRequested=false;
 export function beginLaunch(){
   const node=launch();if(!node||node.hidden)return;
   clearTimeout(animateTimer);clearTimeout(slowTimer);
@@ -46,7 +48,10 @@ export function beginLaunch(){
 }
 export function finishLaunch(){
   const node=launch();if(!node||node.hidden)return;
-  node.hidden=true;node.removeAttribute('aria-busy');clearTimeout(animateTimer);clearTimeout(slowTimer);staticMark();
+  if(finishRequested)return;finishRequested=true;
+  void Promise.resolve(window.mikyalIntroReady).then(()=>{
+    node.hidden=true;node.removeAttribute('aria-busy');if(app())app().inert=false;clearTimeout(animateTimer);clearTimeout(slowTimer);staticMark();
+  });
 }
 export function beginRouteLoading(name){
   const node=routeStatus();if(!node)return;
