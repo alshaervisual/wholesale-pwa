@@ -1005,19 +1005,22 @@ async function inventory(ctx) {
     if(!business||!active())return h('div',{},top('المخزون'),h('p',{role:'alert'},'ما عندك صلاحية لقراءة أرصدة المخزون.'),h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
     return mountMikyalStock({ctx,business,active,canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canAdjust:canAdj,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click(),product:mode==='quick'?(pid||'invalid'):'',params:new URLSearchParams(q)});
   }
-  const modeCount=mode==='count',modeDamage=mode==='damage';
-  const links=h('nav',{class:'mk-ops-switch','aria-label':'أقسام المخزون'},...[['#/inventory','الأرصدة','package',false],...(canAdj?[['#/inventory/count','الجرد','clipboard-list',modeCount],['#/inventory/damage','التالف والفاقد','triangle-alert',modeDamage]]:[])].map(([href,label,glyph,current])=>h('a',{href,'aria-current':current?'page':null},iconEl(glyph),label)));
-  const body=(!modeCount&&!modeDamage)?stockTab(canCost,can(ctx.perms,'catalog.manage')):!canAdj?workPanel('الوصول مقيّد',null,'lock',h('p',{role:'alert'},'ليست لديك صلاحية الجرد والتالف')):modeCount?countTab(can(ctx.perms,'catalog.manage'),ctx):damageTab();
-  return workspace('المخزون',modeCount?'الجرد':modeDamage?'التالف والفاقد':'الأرصدة',modeCount?'عدّ البضاعة، واحفظ المسودة قبل الاعتماد.':modeDamage?'سجّل الصنف والكمية وسبب التالف أو الفاقد.':'راجع الأرصدة حسب المستودع.','package',links,body);
+  const modeCount=mode==='count',modeDamage=mode==='damage',copy=workspaceLocale(),{node:N,attr:A}=copy;
+  const links=A(h('nav',{class:'mk-ops-switch'},...[['#/inventory','الأرصدة','Balances','package',false],...(canAdj?[['#/inventory/count','الجرد','Stock count','clipboard-list',modeCount],['#/inventory/damage','التالف والفاقد','Damage and loss','triangle-alert',modeDamage]]:[])].map(([href,ar,en,glyph,current])=>h('a',{href,'aria-current':current?'page':null},iconEl(glyph),N(ar,en)))),'aria-label','أقسام المخزون','Inventory sections');
+  const body=(!modeCount&&!modeDamage)?stockTab(canCost,can(ctx.perms,'catalog.manage'),copy):!canAdj?workPanel(N('الوصول مقيّد','Access restricted'),null,'lock',h('p',{role:'alert'},N('ليست لديك صلاحية الجرد والتالف','You do not have access to stock counts or damage.'))):modeCount?countTab(can(ctx.perms,'catalog.manage'),ctx,copy):damageTab(copy);
+  const root=workspace(N('المخزون','Inventory'),modeCount?N('الجرد','Stock count'):modeDamage?N('التالف والفاقد','Damage and loss'):N('الأرصدة','Balances'),modeCount?N('عدّ البضاعة، واحفظ المسودة قبل الاعتماد.','Count your stock and save a draft before approving it.'):modeDamage?N('سجّل الصنف والكمية وسبب التالف أو الفاقد.','Enter the product, quantity and reason for damage or loss.'):N('راجع الأرصدة حسب المستودع.','Review balances by warehouse.'),'package',links,body);
+  root.classList.add('mk-classic-inventory');copy.mount(root);return root;
 }
-function stockTab(canCost, canCat = false) {
-  const wh = sel([['', 'كل المستودعات'], ...whOpts()], '', { id: 'stock-wh' }); const box = h('div');
-  const draw = async () => {
-    let costs = {}; if (canCost && navigator.onLine) { try { (await rpc('report_stock', { p_business: B(), p_warehouse: wh.value || null })).forEach(r => costs[r.product_id] = r); } catch {} }
-    const rows = cat.products.map(p => ({ p, qty: cat.warehouses.filter(w => !wh.value || w.id === wh.value).reduce((a, w) => a + stockOf(p.id, w.id), 0) }));
-    box.replaceChildren(dataTable([['الصنف', r => h('a', { href: '#', class: 'p360-link', onclick: e => { e.preventDefault(); product360(r.p.id, { canEdit: canCat }); } }, r.p.name)], ['الرصيد (وحدة أساسية)', r => fmt(r.qty, 3), 'num'], ['بالوحدات', r => unitsText(r.p.id, r.qty)], ...(canCost ? [['القيمة', r => costs[r.p.id] ? money(costs[r.p.id].value) : '—', 'num']] : [])], rows));
+function stockTab(canCost,canCat,copy) {
+  const {node:N,text:T,bind}=copy,wh=sel([['',N('كل المستودعات','All warehouses')],...whOpts()],'',{id:'stock-wh'}),box=h('div');
+  let ready=null,seq=0;
+  const paint=()=>{if(!ready)return;const {rows,costs}=ready;box.replaceChildren(dataTable([[T('الصنف','Product'),r=>h('a',{href:'#',class:'p360-link',onclick:e=>{e.preventDefault();product360(r.p.id,{canEdit:canCat});}},r.p.name)],[T('الرصيد (وحدة أساسية)','Balance (base units)'),r=>fmt(r.qty,3),'num'],[T('بالوحدات','By unit'),r=>unitsText(r.p.id,r.qty)],...(canCost?[[T('القيمة','Value'),r=>costs[r.p.id]?money(costs[r.p.id].value):T('غير متاح','Unavailable'),'num']]:[])],rows,{empty:T('لا توجد بيانات','No data.'),stack:true}));};
+  const draw=async()=>{
+    const job=++seq,biz=B(),id=wh.value;const costs={};if(canCost&&navigator.onLine){try{(await rpc('report_stock',{p_business:biz,p_warehouse:id||null})).forEach(r=>costs[r.product_id]=r);}catch{}}
+    if(seq!==job||biz!==B()||wh.value!==id)return;
+    ready={costs,rows:cat.products.map(p=>({p,qty:cat.warehouses.filter(w=>!id||w.id===id).reduce((a,w)=>a+stockOf(p.id,w.id),0)}))};paint();
   };
-  wh.addEventListener('change', draw); draw(); return h('div', {}, field('المستودع', wh), box);
+  wh.addEventListener('change',draw);bind(paint);void draw();return h('div',{},field(N('المستودع','Warehouse'),wh),box);
 }
 function unitsText(pid, q) { let left = q; const us = [...(cat.unitsOf[pid] || [])].sort((a, b) => b.conversion_to_base - a.conversion_to_base); const out = []; for (const u of us) { const n = Math.floor(left / u.conversion_to_base + 1e-9); if (n > 0 && u.conversion_to_base > 1) { out.push(`${n} ${u.unit_name}`); left -= n * u.conversion_to_base; } } if (left > 1e-9 || !out.length) out.push(`${fmt(left, 3)} ${baseUnit(pid)?.unit_name || ''}`); return out.join(' + '); }
 const diffText = (l, sys) => { if (l.qty === '' || l.qty == null) return ''; const d = num(l.qty) * (cat.unitById[l.unit_id]?.conversion_to_base || 1) - sys; return Math.abs(d) < 1e-9 ? 'مطابق' : (d > 0 ? '+' : '') + fmt(d, 3); };
@@ -1029,20 +1032,40 @@ function countStorage(business, actor) {
   const write=items=>{try{if(key)localStorage.setItem(key,JSON.stringify(items));}catch{ /* local storage unavailable */ }};
   return {all,put(id,st){const entries=all();entries[id]={...st,_savedAt:Date.now()};write(entries);},del(id){const entries=all();delete entries[id];write(entries);}};
 }
-async function cntSubmit(type, payload, label, okMsg, btn) {
-  if (btn) btn.disabled = true;
-  try { const op = await SY.submit(type, payload, label);
-    if (op.status === 'processed') toast(okMsg, 'ok'); else if (op.status === 'conflict' || op.status === 'rejected') toast('رُفضت العملية: ' + errText({ message: op.error || '' }), 'error'); else toast('حُفظت محلياً وستُرسل عند عودة الاتصال', 'info');
-    _cash = null; return op; } catch(e) { toast(errText(e),'error'); return {status:'rejected'}; } finally { if (btn) btn.disabled = false; }
+function inventoryError(e, fallback='Could not confirm this action. Check Device activity before trying again.'){
+  if(currentLanguage()!=='en')return errText(e);
+  const code=(e?.message||'').split(/[:\s]/)[0];
+  const known={DRAFT_NOT_EDITABLE:'This draft is no longer editable (approved or discarded).',DRAFT_NOT_FOUND:'The stock count draft was not found.',MOVED_AFTER_COUNT:'Stock moved after the count date. Review and confirm, or count again.',INVALID_QTY:'The quantity is invalid.',INVALID_UNIT:'This unit does not belong to the product.',OPENING_NOT_ALLOWED:'Opening count is not allowed because this product already has stock movements.',COST_REQUIRED:'Enter the base unit cost.',REASON_REQUIRED:'Enter a reason.',FRACTION_NOT_ALLOWED:'This product does not allow fractional quantities.',INSUFFICIENT_STOCK:'There is not enough stock for this product.'};
+  return Object.hasOwn(known,code)?known[code]:e?.offline?'Connect to the internet to finish this action.':fallback;
+}
+async function cntSubmit(type,payload,label,okMsg,copy){
+  const T=copy.text,Q=(text,kind)=>toast(text,kind,currentLanguage());
+  try{const op=await SY.submit(type,payload,label);
+    if(op.status==='processed')Q(T(...okMsg),'ok');
+    else if(op.status==='conflict'||op.status==='rejected')Q(T('رُفضت العملية: '+errText({message:op.error||''}),'Transaction not recorded. '+inventoryError({message:op.error},'Check Device activity for the reason.')),'error');
+    else Q(T('حُفظت محلياً وستُرسل عند عودة الاتصال','Saved on this device and waiting to sync.'),'info');
+    _cash=null;return op;
+  }catch(e){Q(inventoryError(e),'error');return {status:'rejected'};}
 }
 const scopeProducts = st => { const all = cat.products.filter(p => (cat.unitsOf[p.id] || []).length);
   if (st.scope_type === 'category') return all.filter(p => p.category_id === st.scope_ref);
   if (st.scope_type === 'supplier') return all.filter(p => (cat.psOf[p.id] || []).some(x => x.supplier_id === st.scope_ref));
   if (st.scope_type === 'all') return all; return []; };
-function countTab(canCat,ctx) {
+function countTab(canCat,ctx,copy) {
+  const {node:N,text:T,attr:A,bind}=copy,Q=(message,kind)=>toast(message,kind,currentLanguage());
+  let localeEditor=null;bind(()=>localeEditor?.());
+  const scopeDisplay=r=>{
+    const text=r.scope_label;
+    if(r.scope_type==='all'&&text==='كل الأصناف')return N('كل الأصناف','All products');
+    if(r.scope_type==='manual'&&text==='اختيار يدوي')return N('اختيار يدوي','Pick products manually');
+    const catScope=r.scope_type==='category',supScope=r.scope_type==='supplier';
+    const ref=r.scope_ref&&(catScope?cat.categories:supScope?cat.parties:[]).find(x=>x.id===r.scope_ref);
+    if(ref&&text===(catScope?'تصنيف: ':'مورد: ')+ref.name)return h('span',{},catScope?N('تصنيف: ','Category: '):N('مورد: ','Supplier: '),h('bdi',{},ref.name));
+    return text?h('bdi',{},text):N('نطاق الجرد','Count scope');
+  };
   const root = h('div',{class:'mk-ops-stack'}); const biz=B(),actor=getSession()?.user?.id,route=location.hash;
   const validScope=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&route===location.hash;
-  const active=()=>validScope()&&root.isConnected;
+  const active=()=>validScope()&&root.isConnected&&can(permsNow(),'inventory.adjust');
   const cntLocal=countStorage(biz,actor); let listRequest=0, openRequest=0;
   const currency=ctx.businesses.find(x=>x.id===biz)?.currency;
   const currencyOk=typeof currency==='string'&&/^[A-Z]{3}$/.test(currency);
@@ -1053,28 +1076,28 @@ function countTab(canCat,ctx) {
   const rowBase = (st, pid) => { const r = st.rows[pid]; if (!r) return null; let any = false, t = 0; for (const u of unitsOrdered(pid)) { const v = r.parts[u.id]; if (v !== undefined && v !== '') { any = true; t += num(v) * Number(u.conversion_to_base); } } return any ? Math.round(t * 1e6) / 1e6 : null; };
   const ensureRow = (st, p, pinned) => { if (!st.rows[p.id]) st.rows[p.id] = { parts: {}, disp: 'adjust_stock', cost: '', bc: {} }; const r = st.rows[p.id]; if (pinned) r.pinned = true; if (!st.order.includes(p.id)) { if (pinned) st.order.unshift(p.id); else st.order.push(p.id); } else if (pinned) { st.order = [p.id, ...st.order.filter(x => x !== p.id)]; } return r; };
   const home = async () => {
-    const listId=++listRequest; ++openRequest;
-    const scope = sel([['all', 'كل الأصناف'], ['category', 'حسب التصنيف'], ['supplier', 'حسب المورد'], ['manual', 'اختيار يدوي']], 'all', { id: 'cnt-scope' }); const ref = h('select', { id: 'cnt-ref', hidden: true });
-    const type = sel([['periodic', 'جرد دوري'], ['opening', 'جرد افتتاحي']], 'periodic', { id: 'count-type' }); const wh = sel(whOpts(),defaultWh(),{id:'wh'}); const date = dateInput();
+    localeEditor=null;const listId=++listRequest; ++openRequest;
+    const scope = sel([['all',N('كل الأصناف','All products')], ['category', N("حسب التصنيف","By category")], ['supplier', N("حسب المورد","By supplier")], ['manual',N('اختيار يدوي','Pick products manually')]], 'all', { id: 'cnt-scope' }); const ref = h('select', { id: 'cnt-ref', hidden: true });
+    const type = sel([['periodic', N("جرد دوري","Periodic count")], ['opening', N("جرد افتتاحي","Opening count")]], 'periodic', { id: 'count-type' }); const wh = sel(whOpts(),defaultWh(),{id:'wh'}); const date = financeDate(copy);
     const fillRef = () => { const k = scope.value; ref.hidden = !(k === 'category' || k === 'supplier'); ref.replaceChildren(...(k === 'category' ? cat.categories.map(c => [c.id, c.name]) : k === 'supplier' ? cat.parties.filter(x => x.party_type !== 'customer').map(x => [x.id, x.name]) : []).map(([v, t]) => h('option', { value: v }, t))); };
     scope.addEventListener('change', fillRef); fillRef();
-    const start = h('button', { class: 'btn', id: 'cnt-start', onclick: () => { if(!active()||!wh.value||!date.value)return toast('اختَر المستودع والتاريخ أولاً.','error'); const st = fresh(); st.type = type.value; st.wh = wh.value; st.date = date.value; st.scope_type = scope.value;
-      if (scope.value === 'category' || scope.value === 'supplier') { if (!ref.value) return toast('اختر ' + (scope.value === 'category' ? 'التصنيف' : 'المورد'), 'error'); st.scope_ref = ref.value; st.scope_label = (scope.value === 'category' ? 'تصنيف: ' : 'مورد: ') + ref.selectedOptions[0].textContent; } else st.scope_label = scope.value === 'all' ? 'كل الأصناف' : 'اختيار يدوي';
-      for (const p of scopeProducts(st)) ensureRow(st, p); if (scope.value !== 'manual' && !st.order.length) return toast('لا توجد أصناف في هذا النطاق', 'error'); cntLocal.put(st.id, st); edit(st); } }, 'ابدأ الجرد');
-    const draftsBox = h('div', { id: 'cnt-drafts' }, h('p', { class: 'muted' }, 'جارٍ تحميل المسودات…'));
+    const start = h('button', { class: 'btn', id: 'cnt-start', onclick: () => { if(!active()||!wh.value||!date.value)return Q(T("اختَر المستودع والتاريخ أولاً.","Choose a warehouse and date first."),'error'); const st = fresh(); st.type = type.value; st.wh = wh.value; st.date = date.value; st.scope_type = scope.value;
+      if (scope.value === 'category' || scope.value === 'supplier') { if (!ref.value) return Q(scope.value==='category'?T('اختر التصنيف','Choose a category.'):T('اختر المورد','Choose a supplier.'),'error'); st.scope_ref = ref.value; st.scope_label = (scope.value === 'category' ? 'تصنيف: ' : 'مورد: ') + ref.selectedOptions[0].textContent; } else st.scope_label = scope.value === 'all' ? 'كل الأصناف' : 'اختيار يدوي';
+      for (const p of scopeProducts(st)) ensureRow(st, p); if (scope.value !== 'manual' && !st.order.length) return Q(T("لا توجد أصناف في هذا النطاق","There are no products in this scope."), 'error'); cntLocal.put(st.id, st); edit(st); } }, N("ابدأ الجرد","Start count"));
+    const draftsBox = h('div', { id: 'cnt-drafts' }, h('p', { class: 'muted' }, N("جارٍ تحميل المسودات…","Loading drafts…")));
     const localBox=h('div',{id:'cnt-local-drafts'});
-    const refWrap=field('التصنيف أو المورد',ref);const toggleRef=()=>{refWrap.hidden=ref.hidden;};scope.addEventListener('change',toggleRef);toggleRef();
-    root.replaceChildren(workPanel('جرد جديد','حدّد نوع الجرد والمستودع والأصناف.','clipboard-list',controls(field('النوع',type),field('المستودع',wh),field('التاريخ',date),field('النطاق',scope),refWrap),workActions(start)),
-      h('div',{class:'mk-ops-drafts'},workPanel('على هذا الجهاز','مسودات محفوظة محلياً.','save',localBox),workPanel('على الخادم','مسودات غير مكتملة للمنشأة.','refresh-cw',draftsBox)));
-    const renderList=(box,list,local)=>box.replaceChildren(list.length?h('ul',{class:'mk-ops-list'},list.map(r=>h('li',{},h('div',{},h('strong',{},r.scope_label||'نطاق الجرد'),h('small',{},[whName(r.warehouse_id),r.date].filter(Boolean).join(' · ')),h('small',{},`${r.items??'غير متاح'} أصناف معدودة · آخر حفظ: ${String(r.updated_at||'').slice(0,10)||'غير متاح'}`)),((Date.now()-new Date(r.updated_at||Date.now()))/864e5>CNT_STALE_DAYS)?badge('قديمة','pending'):null,h('button',{class:'btn sec',dataset:{draft:r.id},onclick:()=>open(r.id,local)},'متابعة')))):h('p',{class:'muted'},'لا توجد مسودات'));
-    const local=Object.values(cntLocal.all()).map(x=>({id:x.id,date:x.date,warehouse_id:x.wh,scope_label:x.scope_label+(x._source==='server-snapshot'?' · نسخة من آخر حفظ على الخادم':''),items:x.order.filter(pid=>rowBase(x,pid)!==null).length,updated_at:new Date(x._savedAt).toISOString()})).sort((x,y)=>y.updated_at.localeCompare(x.updated_at));
+    const refWrap=field(N("التصنيف أو المورد","Category or supplier"),ref);const toggleRef=()=>{refWrap.hidden=ref.hidden;};scope.addEventListener('change',toggleRef);toggleRef();
+    root.replaceChildren(workPanel(N("جرد جديد","New count"),N("حدّد نوع الجرد والمستودع والأصناف.","Choose a count type, warehouse and products."),'clipboard-list',controls(field(N("النوع","Type"),type),field(N("المستودع","Warehouse"),wh),field(N("التاريخ","Date"),date),field(N("النطاق","Scope"),scope),refWrap),workActions(start)),
+      h('div',{class:'mk-ops-drafts'},workPanel(N("على هذا الجهاز","On this device"),N("مسودات محفوظة محلياً.","Drafts saved on this device."),'save',localBox),workPanel(N("على الخادم","On the server"),N("مسودات غير مكتملة للمنشأة.","Unfinished drafts for this business."),'refresh-cw',draftsBox)));
+    const renderList=(box,list,local)=>box.replaceChildren(list.length?h('ul',{class:'mk-ops-list'},list.map(r=>h('li',{},h('div',{},h('strong',{},scopeDisplay(r),r.snapshot?N(' · نسخة من آخر حفظ على الخادم',' · Copy of the last server save'):null),h('small',{},[whName(r.warehouse_id),r.date].filter(Boolean).join(' · ')),h('small',{},r.items==null?N('العدد غير متاح','Count unavailable'):N(`${r.items} أصناف معدودة`,`${r.items} products counted`),N(' · آخر حفظ: ',' · Last saved: '),String(r.updated_at||'').slice(0,10)||N('غير متاح','Unavailable'))),((Date.now()-new Date(r.updated_at||Date.now()))/864e5>CNT_STALE_DAYS)?badge(N('قديمة','Older draft'),'pending'):null,h('button',{class:'btn sec',dataset:{draft:r.id},onclick:()=>open(r.id,local)},N("متابعة","Continue"))))):h('p',{class:'muted'},N("لا توجد مسودات","No drafts.")));
+    const local=Object.values(cntLocal.all()).map(x=>({id:x.id,date:x.date,warehouse_id:x.wh,scope_label:x.scope_label,scope_type:x.scope_type,scope_ref:x.scope_ref,snapshot:x._source==='server-snapshot',items:x.order.filter(pid=>rowBase(x,pid)!==null).length,updated_at:new Date(x._savedAt).toISOString()})).sort((x,y)=>y.updated_at.localeCompare(x.updated_at));
     renderList(localBox,local,true);
     try{
       const rows=await rpc('list_stock_count_drafts',{p_business:biz,p_status:'draft'});
       if(listId!==listRequest||!validScope()||!draftsBox.isConnected)return;
       if(!Array.isArray(rows)||rows.some(r=>!validPartyAccountId(r.id)||r.status!=='draft'))throw Error('UNVERIFIED_DRAFTS');
       renderList(draftsBox,rows,false);
-    }catch(e){if(listId===listRequest&&validScope())draftsBox.replaceChildren(h('p',{role:'status',class:'muted'},e.offline?'لا اتصال بالخادم. المسودات المحلية ظاهرة بشكل منفصل.':'ما قدرنا نتحقق من مسودات الخادم. المسودات المحلية ظاهرة بشكل منفصل.'));}
+    }catch(e){if(listId===listRequest&&validScope())draftsBox.replaceChildren(h('p',{role:'status',class:'muted'},e.offline?N("لا اتصال بالخادم. المسودات المحلية ظاهرة بشكل منفصل.","The server is offline. Device drafts are listed separately."):N("ما قدرنا نتحقق من مسودات الخادم. المسودات المحلية ظاهرة بشكل منفصل.","Could not verify server drafts. Device drafts are listed separately.")));}
   };
   const open = async (id, local) => {
     if(!active())return;
@@ -1087,25 +1110,25 @@ function countTab(canCat,ctx) {
         st={id:d.id,type:d.type,wh:d.warehouse_id,date:d.date,scope_type:d.scope_type,scope_ref:d.scope_ref,scope_label:d.scope_label,notes:d.notes||'',order:[],rows:{},_source:'server-snapshot',_onServer:true};
         for(const p of scopeProducts(st))ensureRow(st,p);
         for(const it of d.items){const p=cat.byId[it.product_id];if(!p||!Array.isArray(it.parts)||it.parts.some(pt=>!unitsOrdered(p.id).some(u=>u.id===pt.unit_id)))throw Error('UNVERIFIED_DRAFT_ITEMS');ensureRow(st,p);const r=st.rows[p.id];r.disp=it.disposition;r.cost=it.unit_cost_base??'';for(const pt of it.parts)r.parts[pt.unit_id]=String(pt.qty);}
-      }catch(e){if(active())toast(errText(e),'error');return;}
+      }catch(e){if(active())Q(inventoryError(e),'error');return;}
     }
     if(!active()||!st||job!==openRequest)return;
     ++listRequest;
-    if(st.order.some(pid=>!cat.byId[pid]))return toast('ما قدرنا نطابق كل أصناف المسودة مع الكتالوج الحالي.','error');
+    if(st.order.some(pid=>!cat.byId[pid]))return Q(T("ما قدرنا نطابق كل أصناف المسودة مع الكتالوج الحالي.","Could not match every draft product to the current catalog."),'error');
     edit(st);
   };
   const edit = st => {
-    let running=false;
-    const tbody = h('div',{class:'mk-count-lines'}); const prog = h('b', { id: 'cnt-prog' }); const onlyLeft = h('input', { type: 'checkbox', id: 'cnt-left' }); const q = h('input', { id: 'cnt-q', placeholder: 'بحث في الأصناف', type: 'search' });
+    let running=false;const rowLocales=new Map();
+    const tbody = h('div',{class:'mk-count-lines'}); const prog = h('b', { id: 'cnt-prog' }); const onlyLeft = h('input', { type: 'checkbox', id: 'cnt-left' }); const q = A(h('input', { id: 'cnt-q', type: 'search' }),'placeholder','بحث في الأصناف','Search products');
     const counted = () => st.order.filter(pid => rowBase(st, pid) !== null).length;
     const estimates=h('p',{class:'mk-count-estimate-note',role:'status'});
     const approvalNote=h('p',{class:'mk-count-estimate-note',role:'status',hidden:true});
     const hasMark=()=>st.order.some(pid=>st.rows[pid]?.out);
     const figures=h('div',{class:'mk-count-value-figures'});
-    const totalsPanel=workPanel('قيمة البضاعة المعدودة','تقدير للمسودة، مش قيمة المخزون المؤكدة.','wallet',figures,estimates);
-    const refreshPrice=h('button',{type:'button',class:'btn sec',id:'cnt-value-refresh',onclick:()=>loadEstimate(true)},'تحديث الأسعار والرصيد');
+    const totalsPanel=workPanel(N("قيمة البضاعة المعدودة","Value of counted stock"),N("تقدير للمسودة، مش قيمة المخزون المؤكدة.","Draft estimate, not the verified value of inventory."),'wallet',figures,estimates);
+    const refreshPrice=h('button',{type:'button',class:'btn sec',id:'cnt-value-refresh',onclick:()=>loadEstimate(true)},N("تحديث الأسعار والرصيد","Refresh prices and balances"));
     totalsPanel.append(workActions(refreshPrice));
-    const sumText=n=>n===null||!currencyOk?'غير متاح':`${fmt(n,2)} ${currency}`;
+    const sumText=n=>n===null||!currencyOk?T("غير متاح","Unavailable"):`${fmt(n,2)} ${currency}`;
     const includeBuy=()=>canSeeCost()&&view.buyOK===true;
     const includeCost=()=>canSeeCost()&&view.costOK===true;
     let view={state:'idle',items:new Map(),costs:new Map()},loading=null,priceSheet=null,detailPaint=null,expires,scanPaint=null;
@@ -1122,10 +1145,10 @@ function countTab(canCat,ctx) {
       const prices=usable();
       const rows=st.order.map(pid=>{const u=currentRow(pid);return u?countValueLine(u.units,st.rows[pid].parts,average(pid)):null;});
       const t=countValueTotals(rows);
-      const summary=(key,heading,sub,show)=>h('div',{class:'mk-count-value-card',dataset:{value:key}},h('span',{},heading),h('strong',{},show?sumText(t[key].amount):'غير متاح'),h('small',{},show&&t[key].missing?`مجموع جزئي · ${t[key].missing} من الأصناف بدون سعر مؤكد`:sub));
-      figures.replaceChildren(summary('cost','بسعر تكلفة الشراء','متوسط التكلفة من رصيد هذا المستودع',prices&&includeCost()),summary('retail','بسعر البيع','أسعار البيع الافتراضية للوحدات المعدودة',prices));
+      const summary=(key,heading,sub,show)=>h('div',{class:'mk-count-value-card',dataset:{value:key}},h('span',{},heading),h('strong',{},show?sumText(t[key].amount):T("غير متاح","Unavailable")),h('small',{},show&&t[key].missing?T(`مجموع جزئي · ${t[key].missing} من الأصناف بدون سعر مؤكد`,`Partial total · ${t[key].missing} products without a verified price`):sub));
+      figures.replaceChildren(summary('cost',T("بسعر تكلفة الشراء","At purchase cost"),T("متوسط التكلفة من رصيد هذا المستودع","Average cost for this warehouse"),prices&&includeCost()),summary('retail',T("بسعر البيع","At sale price"),T("أسعار البيع الافتراضية للوحدات المعدودة","Default sale prices for the counted units"),prices));
       const pending=counted()-t.count;
-      estimates.textContent=st.type!=='periodic'?'تقدير القيمة هون للجرد الدوري فقط.':st.date!==today()?'ما منستخدم سعر اليوم لتقدير جرد بتاريخ ثاني.':!currencyOk?'عملة المنشأة غير مؤكدة.':view.state==='loading'?'جارٍ التحقق من رصيد المستودع والأسعار…':!navigator.onLine?'اتصل بالإنترنت لعرض قيم مؤكدة المصدر.':!prices?'حدّث الرصيد والأسعار عشان يظهر التقدير.':!counted()?'عدّ الأصناف أولاً.':`${counted()} من ${st.order.length} معدود${pending?' · '+pending+' تعذّر مطابقتها':''}${!includeCost()?' · تكلفة الشراء غير متاحة':''}`;
+      estimates.textContent=st.type!=='periodic'?T("تقدير القيمة هون للجرد الدوري فقط.","This value estimate is only for periodic counts."):st.date!==today()?T("ما منستخدم سعر اليوم لتقدير جرد بتاريخ ثاني.","Today's prices are not used to estimate a count from another date."):!currencyOk?T("عملة المنشأة غير مؤكدة.","Could not verify the business currency."):view.state==='loading'?T("جارٍ التحقق من رصيد المستودع والأسعار…","Checking warehouse balances and prices…"):!navigator.onLine?T("اتصل بالإنترنت لعرض قيم مؤكدة المصدر.","Connect to the internet to verify these values."):!prices?T("حدّث الرصيد والأسعار عشان يظهر التقدير.","Refresh balances and prices to see an estimate."):!counted()?T("عدّ الأصناف أولاً.","Count products first."):T(`${counted()} من ${st.order.length} معدود`,`${counted()} of ${st.order.length} counted`)+(pending?T(` · ${pending} تعذّر مطابقتها`,` · ${pending} could not be matched`):'')+(!includeCost()?T(' · تكلفة الشراء غير متاحة',' · Purchase cost unavailable'):'');
       refreshPrice.disabled=!!loading||st.type!=='periodic'||st.date!==today();
     }
     function loadEstimate(force=false){
@@ -1155,31 +1178,31 @@ function countTab(canCat,ctx) {
       if(!openEditor()||priceSheet)return;
       const r=st.rows[pid],p=cat.byId[pid];if(!r||!p)return;
       const stats=h('div',{class:'mk-count-price-body'});
-      const close=h('button',{type:'button',class:'btn',id:'cnt-value-close',onclick:()=>priceSheet.close()},'رجوع للجرد');
-      priceSheet=workSheet(p.name,r.out?'إحصائيات النفاد · تقدير':'أسعار الصنف أثناء الجرد','package',stats,workActions(close));
-      priceSheet.classList.add('mk-count-price-sheet');
+      const close=h('button',{type:'button',class:'btn',id:'cnt-value-close',onclick:()=>priceSheet.close()},N("رجوع للجرد","Back to count"));
+      priceSheet=workSheet(p.name,r.out?T('إحصائيات النفاد · تقدير','Stockout estimate'):T('أسعار الصنف أثناء الجرد','Product prices during count'),'package',stats,workActions(close),{locale:currentLanguage()});
+      priceSheet.classList.add('mk-count-price-sheet');priceSheet.dataset.out=String(!!r.out);
       root.querySelector(`[data-pid="${CSS.escape(pid)}"]`)?.scrollIntoView({block:'start'});
       const chosen=unitId||r.scanUnit||baseUnit(pid)?.id;
-      const override=numInput({kind:'money',value:r.estimatePrice??'',attrs:{id:'cnt-sold-price',placeholder:'من سعر البيع المسجّل',autocomplete:'off'},onValue:(_,i)=>{r.estimatePrice=i.value;refresh(true);paintStats();}});
-      const priceForm=field('سعر البيع للتقدير',override);priceForm.className='mk-count-price-override';priceForm.hidden=true;
+      const override=numInput({kind:'money',value:r.estimatePrice??'',attrs:{id:'cnt-sold-price',placeholder:T('من سعر البيع المسجّل','From recorded sale price'),autocomplete:'off'},onValue:(_,i)=>{r.estimatePrice=i.value;refresh(true);paintStats();}});
+      const priceForm=field(N("سعر البيع للتقدير","Sale price for estimate"),override);priceForm.className='mk-count-price-override';priceForm.hidden=true;
       const lines=h('div',{class:'mk-count-estimate-lines'});
-      const recorded=()=>canSeeCost()?h('a',{class:'btn sec mk-count-realized-link',href:'#/items/file/'+encodeURIComponent(pid)+'/overview'},'الربح المسجّل في ملف الصنف'):null;
+      const recorded=()=>canSeeCost()?h('a',{class:'btn sec mk-count-realized-link',href:'#/items/file/'+encodeURIComponent(pid)+'/overview'},T("الربح المسجّل في ملف الصنف","Recorded profit in the product profile")):null;
       function paintStats(){
         const x=currentRow(pid),base=x?.base,unit=x?.units.find(u=>u.id===chosen)||base;
-        if(!unit){priceForm.hidden=true;lines.replaceChildren(h('p',{class:'mk-count-estimate-note'},view.state==='loading'?'جارٍ التحقق من أسعار الصنف…':'الأسعار والرصيد المؤكد مش متاحين حالياً.'));return;}
+        if(!unit){priceForm.hidden=true;lines.replaceChildren(h('p',{class:'mk-count-estimate-note'},view.state==='loading'?T("جارٍ التحقق من أسعار الصنف…","Checking product prices…"):T("الأسعار والرصيد المؤكد مش متاحين حالياً.","Could not verify current prices and stock.")));return;}
         const buy=includeBuy()?previewNumber(unit.default_purchase_price):null;
         const sale=previewNumber(unit.default_sale_price),avg=previewNumber(average(pid));
         const cap=avg===null?null:avg*Number(unit.conversion_to_base);
-        const priceRows=metricRows([['الوحدة حسب الباركود',unit.unit_name],['شراء افتراضي',sumText(buy)],['بيع افتراضي',sumText(sale)],['متوسط التكلفة',sumText(cap)]]);
-        if(!r.out){priceForm.hidden=true;lines.replaceChildren(priceRows,h('p',{class:'mk-count-estimate-note'},'سعر الشراء الافتراضي غير متوسط تكلفة المخزون. لا تغيّر الأسعار من الجرد.'),...[recorded()].filter(Boolean));return;}
-        priceForm.hidden=false;priceForm.querySelector('label').textContent=`سعر البيع للتقدير (${base?.unit_name||'وحدة الأساس'})`;
+        const priceRows=metricRows([[T("الوحدة حسب الباركود","Unit for the barcode"),unit.unit_name],[T("شراء افتراضي","Default purchase price"),sumText(buy)],[T("بيع افتراضي","Default sale price"),sumText(sale)],[T("متوسط التكلفة","Average cost"),sumText(cap)]]);
+        if(!r.out){priceForm.hidden=true;lines.replaceChildren(priceRows,h('p',{class:'mk-count-estimate-note'},T("سعر الشراء الافتراضي غير متوسط تكلفة المخزون. لا تغيّر الأسعار من الجرد.","The default purchase price differs from the average inventory cost. Counting does not change prices.")),...[recorded()].filter(Boolean));return;}
+        priceForm.hidden=false;priceForm.querySelector('label').textContent=T('سعر البيع للتقدير','Sale price for estimate')+' ('+(base?.unit_name||T('وحدة الأساس','base unit'))+')';
         const saleBase=previewNumber(base?.default_sale_price);const typed=String(r.estimatePrice??'').trim();
         if(!typed&&document.activeElement!==override)override.value=saleBase===null?'':String(saleBase);
-        override.placeholder=saleBase===null?'اكتب سعر التقدير':String(saleBase);
-        const priceTip=typed?'سعر عدّلته لهالتقدير بس. ما بغيّر الكتالوج.':saleBase===null?'سعر البيع مش مسجّل. ممكن تكتب سعر للتقدير فقط.':'من سعر البيع الافتراضي؛ التعديل هون ما بغيّر الكتالوج.';
+        override.placeholder=saleBase===null?T("اكتب سعر التقدير","Enter an estimate price"):String(saleBase);
+        const priceTip=typed?T("سعر عدّلته لهالتقدير بس. ما بغيّر الكتالوج.","This change is for the estimate only. It does not change the catalog."):saleBase===null?T("سعر البيع مش مسجّل. ممكن تكتب سعر للتقدير فقط.","No sale price is recorded. Enter a price for the estimate only."):T("من سعر البيع الافتراضي؛ التعديل هون ما بغيّر الكتالوج.","Uses the default sale price. Editing it here does not change the catalog.");
         const est=stockoutEstimate({marked:r.out,counted:rowBase(st,pid),confirmed:x.qty,price:typed?previewNumber(typed):saleBase,averageCost:avg});
-        const profit=est&&est.profit!==null?sumText(est.profit):'غير متاح',loss=est&&est.loss!==null?sumText(est.loss):'غير متاح';
-        lines.replaceChildren(h('details',{class:'mk-ops-info mk-count-price-reference'},h('summary',{},'الأسعار المسجّلة للوحدة',iconEl('chevron-down')),priceRows),h('p',{class:'mk-count-estimate-note'},priceTip),metricRows([['مبيع تقديري (وحدة أساس)',est?fmt(est.quantity,3):'غير متاح'],['قيمة البيع التقديرية',sumText(est?.revenue??null)],['رأس المال (تكلفة الكمية)',sumText(est?.capital??null)],['الربح التقديري',profit],['الخسارة التقديرية',loss],['نسبة الربح من البيع',est?.margin==null?'غير متاح':`${fmt(est.margin,2)}%`]]),warning('من الرصيد المتبقي بالنظام بعد المبيعات المسجّلة. ما بنسجّل بيع جديد ولا قبض من هون.'),...[recorded()].filter(Boolean));
+        const profit=est&&est.profit!==null?sumText(est.profit):T("غير متاح","Unavailable"),loss=est&&est.loss!==null?sumText(est.loss):T("غير متاح","Unavailable");
+        lines.replaceChildren(h('details',{class:'mk-ops-info mk-count-price-reference'},h('summary',{},T("الأسعار المسجّلة للوحدة","Recorded prices for this unit"),iconEl('chevron-down')),priceRows),h('p',{class:'mk-count-estimate-note'},priceTip),metricRows([[T("مبيع تقديري (وحدة أساس)","Estimated sales (base units)"),est?fmt(est.quantity,3):T("غير متاح","Unavailable")],[T("قيمة البيع التقديرية","Estimated sale value"),sumText(est?.revenue??null)],[T("رأس المال (تكلفة الكمية)","Capital (cost of the quantity)"),sumText(est?.capital??null)],[T("الربح التقديري","Estimated profit"),profit],[T("الخسارة التقديرية","Estimated loss"),loss],[T("نسبة الربح من البيع","Profit margin"),est?.margin==null?T("غير متاح","Unavailable"):`${fmt(est.margin,2)}%`]]),warning(T("من الرصيد المتبقي بالنظام بعد المبيعات المسجّلة. ما بنسجّل بيع جديد ولا قبض من هون.","Based on remaining stock after recorded sales. This estimate does not record a sale or a receipt.")),...[recorded()].filter(Boolean));
         if(typed&&previewNumber(typed)===null)override.setAttribute('aria-invalid','true');else override.removeAttribute('aria-invalid');
       }
       detailPaint=paintStats;
@@ -1192,93 +1215,98 @@ function countTab(canCat,ctx) {
       if(!openEditor())return;
       const r=st.rows[pid],base=baseUnit(pid);if(!base)return;
       if(r.out){r.out=false;draw();refresh(true);return;}
-      if(Object.values(r.parts).some(v=>String(v).trim()&&previewNumber(v)!==0))return toast('في كمية معدودة لهالصنف. عدّل الكميات قبل ما تعلّمه نافد.','error');
+      if(Object.values(r.parts).some(v=>String(v).trim()&&previewNumber(v)!==0))return Q(T("في كمية معدودة لهالصنف. عدّل الكميات قبل ما تعلّمه نافد.","This product already has a counted quantity. Edit it before marking it out of stock."),'error');
       r.parts={[base.id]:'0'};r.out=true;draw();refresh(true);showCountItem(pid);
     }
-    const refresh = (edited=false) => { prog.textContent = `عُدّ ${counted()} من ${st.order.length}`; if(edited&&active()){st._source='device-draft';cntLocal.put(st.id,st);}
-      const local=hasMark();approvalNote.hidden=!local;approvalNote.textContent=local?'مسودة النفاد والتقدير بتنحفظ على هالجهاز فقط. الاعتماد لهالسطور بانتظار تثبيت طريقة التسجيل.':'';
-      saveBtn.textContent=local?'حفظ على الجهاز':'حفظ كمسودة';paintTotals(); };
+    const refresh = (edited=false) => { prog.textContent = T(`عُدّ ${counted()} من ${st.order.length}`,`Counted ${counted()} of ${st.order.length}`); if(edited&&active()){st._source='device-draft';cntLocal.put(st.id,st);}
+      const local=hasMark();approvalNote.hidden=!local;approvalNote.textContent=local?T("مسودة النفاد والتقدير بتنحفظ على هالجهاز فقط. الاعتماد لهالسطور بانتظار تثبيت طريقة التسجيل.","The stockout estimate stays on this device. These lines cannot be approved yet."):'';
+      saveBtn.textContent=local?T("حفظ على الجهاز","Save on this device"):T("حفظ كمسودة","Save draft");paintTotals(); };
     const drawRow = pid => { const p=cat.byId[pid],sys=stockOf(pid,st.wh),r=st.rows[pid];const tot=h('bdi',{class:'c-tot'}),diff=h('bdi',{class:'c-diff'});
-      const upd = (edited=false) => { const t = rowBase(st, pid); tot.textContent = t === null ? '' : fmt(t, 3); diff.textContent = t === null ? '' : (Math.abs(t - sys) < 1e-9 ? 'مطابق' : (t - sys > 0 ? '+' : '') + fmt(t - sys, 3)); if(edited)refresh(true); };
-      const outFlag=h('span',{class:'mk-count-out-flag',hidden:!r.out},'نافد');
-      const mark=h('button',{type:'button',class:'btn sec cnt-out','aria-pressed':!!r.out,onclick:()=>markOut(pid)},r.out?'شيل علامة النفاد':'نفد');
-      const detail=h('button',{type:'button',class:'btn sec cnt-item-prices',onclick:()=>showCountItem(pid)},r.out?'إحصائيات الصنف':'الأسعار');
+      const upd = (edited=false) => { const t = rowBase(st, pid); tot.textContent = t === null ? '' : fmt(t, 3); diff.textContent = t === null ? '' : (Math.abs(t - sys) < 1e-9 ? T("مطابق","Matches") : (t - sys > 0 ? '+' : '') + fmt(t - sys, 3)); if(edited)refresh(true); };
+      const outFlag=h('span',{class:'mk-count-out-flag',hidden:!r.out},T("نافد","Out of stock"));
+      const mark=h('button',{type:'button',class:'btn sec cnt-out','aria-pressed':!!r.out,onclick:()=>markOut(pid)},r.out?T("شيل علامة النفاد","Unmark stockout"):T("نفد","Out of stock"));
+      const detail=h('button',{type:'button',class:'btn sec cnt-item-prices',onclick:()=>showCountItem(pid)},r.out?T("إحصائيات الصنف","Product estimates"):T("الأسعار","Prices"));
       const scanInfo=lastScan?.pid===pid?h('div',{class:'mk-count-scan-prices'}):null;
-      if(scanInfo){scanPaint=()=>{const x=currentRow(pid),u=x?.units.find(v=>v.id===lastScan?.uid),local=unitsOrdered(pid).find(v=>v.id===lastScan?.uid);scanInfo.replaceChildren(h('strong',{},'الوحدة من الباركود: '+(u?.unit_name||local?.unit_name||'غير متاحة')),u?metricRows([['شراء افتراضي',sumText(includeBuy()?previewNumber(u.default_purchase_price):null)],['بيع افتراضي',sumText(previewNumber(u.default_sale_price))]]):h('small',{},view.state==='loading'?'جارٍ التحقق من السعر…':'السعر غير مؤكد حالياً'));};scanPaint();}
-      const inputs = h('div', { class: 'cnt-parts' }, unitsOrdered(pid).map(u => h('label', { class: 'cnt-part' }, h('span', {}, u.unit_name), r.pinned && !barcodesOfUnit(u.id).length ? h('input', { class: 'c-bc num', placeholder: 'باركود ' + u.unit_name, 'aria-label': 'باركود الوحدة', value: (r.bc || {})[u.id] || '', oninput: e => { (r.bc ||= {})[u.id] = e.target.value; refresh(true); } }) : null, r.pinned && barcodesOfUnit(u.id).length ? h('span', { class: 'num u-hint' }, barcodesOfUnit(u.id).join('، ')) : null, numInput({ kind: 'qty', value: r.parts[u.id] ?? '', attrs: { class: 'c-qty', 'aria-label': `${p.name} — ${u.unit_name}`, dataset: { unit: u.id } }, onValue: (_, i) => { r.parts[u.id] = i.value;if(r.out&&(rowBase(st,pid)!==0||Object.values(r.parts).some(v=>v!==''&&previewNumber(v)!==0))){r.out=false;outFlag.hidden=true;mark.textContent='نفد';mark.setAttribute('aria-pressed','false');detail.textContent='الأسعار';}upd(true); } }))));
-      const last=st.type==='opening'?field('تكلفة الوحدة الأساسية',h('input',{class:'c-cost num',type:'number',min:'0',step:'any',value:r.cost,placeholder:'التكلفة',oninput:e=>{r.cost=e.target.value;refresh(true);}})):
-        field('تصنيف الفرق',sel([['adjust_stock','نقص حقيقي (خسارة)'],['unitemized_sales','مبيعات غير مفصلة'],['informational','للعلم فقط']],r.disp,{class:'c-disp',onchange:e=>{r.disp=e.target.value;refresh(true);}}));
-      const remove=st.scope_type==='manual'?h('button',{type:'button',class:'btn bad','aria-label':'حذف',onclick:()=>{st.order=st.order.filter(x=>x!==pid);delete st.rows[pid];draw();refresh(true);}},iconEl('x')):null;
+      if(scanInfo){scanPaint=()=>{const x=currentRow(pid),u=x?.units.find(v=>v.id===lastScan?.uid),local=unitsOrdered(pid).find(v=>v.id===lastScan?.uid);scanInfo.replaceChildren(h('strong',{},T("الوحدة من الباركود: ","Unit from barcode: ")+(u?.unit_name||local?.unit_name||T("غير متاحة","Unavailable"))),u?metricRows([[T("شراء افتراضي","Default purchase price"),sumText(includeBuy()?previewNumber(u.default_purchase_price):null)],[T("بيع افتراضي","Default sale price"),sumText(previewNumber(u.default_sale_price))]]):h('small',{},view.state==='loading'?T("جارٍ التحقق من السعر…","Checking the price…"):T("السعر غير مؤكد حالياً","Price not verified")));};scanPaint();}
+      const inputs = h('div', { class: 'cnt-parts' }, unitsOrdered(pid).map(u => h('label', { class: 'cnt-part' }, h('span', {}, u.unit_name), r.pinned && !barcodesOfUnit(u.id).length ? A(A(h('input',{class:'c-bc num',value:(r.bc||{})[u.id]||'',oninput:e=>{(r.bc||={})[u.id]=e.target.value;refresh(true);}}),'placeholder','باركود '+u.unit_name,'Barcode for '+u.unit_name),'aria-label','باركود الوحدة','Unit barcode') : null, r.pinned && barcodesOfUnit(u.id).length ? h('span', { class: 'num u-hint' }, barcodesOfUnit(u.id).join('، ')) : null, numInput({ kind: 'qty', value: r.parts[u.id] ?? '', attrs: { class: 'c-qty', 'aria-label': `${p.name} — ${u.unit_name}`, dataset: { unit: u.id } }, onValue: (_, i) => { r.parts[u.id] = i.value;if(r.out&&(rowBase(st,pid)!==0||Object.values(r.parts).some(v=>v!==''&&previewNumber(v)!==0))){r.out=false;outFlag.hidden=true;mark.textContent=T("نفد","Out of stock");mark.setAttribute('aria-pressed','false');detail.textContent=T("الأسعار","Prices");}upd(true); } }))));
+      const last=st.type==='opening'?field(N("تكلفة الوحدة الأساسية","Base unit cost"),h('input',{class:'c-cost num',type:'number',min:'0',step:'any',value:r.cost,placeholder:T('التكلفة','Cost'),oninput:e=>{r.cost=e.target.value;refresh(true);}})):
+        field(N("تصنيف الفرق","Classify the difference"),sel([['adjust_stock',N("نقص حقيقي (خسارة)","Stock loss")],['unitemized_sales',N("مبيعات غير مفصلة","Unitemized sales")],['informational',N("للعلم فقط","Informational only")]],r.disp,{class:'c-disp',onchange:e=>{r.disp=e.target.value;refresh(true);}}));
+      const remove=st.scope_type==='manual'?h('button',{type:'button',class:'btn bad','aria-label':T('حذف','Remove product'),onclick:()=>{st.order=st.order.filter(x=>x!==pid);delete st.rows[pid];draw();refresh(true);}},iconEl('x')):null;
       const row=h('article',{class:'mk-count-line',dataset:{pid,line:String(st.order.indexOf(pid))}},h('header',{},h('strong',{},p.name),outFlag,remove),scanInfo,inputs,
-        h('dl',{class:'mk-work-metrics'},...[['رصيد النظام',fmt(sys,3)],['المجموع (أساسي)',tot],['الفرق (أساسي)',diff]].map(([label,value])=>h('div',{},h('dt',{},label),h('dd',{},value)))),st.type==='periodic'?workActions(detail,mark):null,last);upd();return row;};
-    const draw = () => { const nq = norm(q.value || ''); scanPaint=null;tbody.replaceChildren(...st.order.filter(pid => (!onlyLeft.checked || rowBase(st, pid) === null) && (!nq || norm(cat.byId[pid]?.name || '').includes(nq))).map(drawRow)); refresh(); };
+        h('dl',{class:'mk-work-metrics'},...[[N("رصيد النظام","Recorded stock"),fmt(sys,3)],[N("المجموع (أساسي)","Counted total (base)"),tot],[N("الفرق (أساسي)","Difference (base)"),diff]].map(([label,value])=>h('div',{},h('dt',{},label),h('dd',{},value)))),st.type==='periodic'?workActions(detail,mark):null,last);rowLocales.set(pid,()=>{upd();outFlag.textContent=T('نافد','Out of stock');mark.textContent=r.out?T('شيل علامة النفاد','Unmark stockout'):T('نفد','Out of stock');detail.textContent=r.out?T('إحصائيات الصنف','Product estimates'):T('الأسعار','Prices');remove?.setAttribute('aria-label',T('حذف','Remove product'));last.querySelector('.c-cost')?.setAttribute('placeholder',T('التكلفة','Cost'));});upd();return row;};
+    const draw = () => { const nq = norm(q.value || ''); rowLocales.clear();scanPaint=null;tbody.replaceChildren(...st.order.filter(pid => (!onlyLeft.checked || rowBase(st, pid) === null) && (!nq || norm(cat.byId[pid]?.name || '').includes(nq))).map(drawRow)); refresh(); };
     onlyLeft.addEventListener('change', draw); q.addEventListener('input', draw);
     const buildDoc = () => ({ id: st.id, date: st.date, warehouse_id: st.wh, type: st.type, scope_type: st.scope_type, scope_ref: st.scope_ref, scope_label: st.scope_label, notes: st.notes,
       items: st.order.filter(pid => rowBase(st, pid) !== null).map(pid => { const r = st.rows[pid]; return { product_id: pid, parts: unitsOrdered(pid).filter(u => r.parts[u.id] !== undefined && r.parts[u.id] !== '').map(u => ({ unit_id: u.id, qty: num(r.parts[u.id]) })), disposition: r.disp, ...(st.type === 'opening' && r.cost !== '' ? { unit_cost_base: num(r.cost) } : {}) }; }) });
-    const persistBcs = async () => { for (const pid of st.order) { const r = st.rows[pid]; for (const [uid_, v] of Object.entries(r?.bc || {})) { const u = cat.unitById[uid_]; if (v && v.trim() && u) { const err = await persistBarcode(u, v); if (err) { toast(err, 'error'); return false; } r.bc[uid_] = ''; } } } return true; };
+    const persistBcs = async () => { for (const pid of st.order) { const r = st.rows[pid]; for (const [uid_, v] of Object.entries(r?.bc || {})) { const u = cat.unitById[uid_]; if (v && v.trim() && u) { const err = await persistBarcode(u, v); if (err) { Q(currentLanguage()==='en'?'Could not save the barcode. Check its status in the catalog.':err,'error'); return false; } r.bc[uid_] = ''; } } } return true; };
     const use=async fn=>{
       if(running||!active())return;
       running=true;root.inert=true;
-      try{await fn();}catch(e){if(active())toast(errText(e),'error');}finally{running=false;root.inert=false;}
+      try{await fn();}catch(e){if(active())Q(inventoryError(e),'error');}finally{running=false;root.inert=false;}
     };
     const saveBtn=h('button',{type:'button',class:'btn sec',id:'cnt-save-draft',onclick:()=>use(async()=>{
-      if(hasMark()){st._source='device-draft';cntLocal.put(st.id,st);toast('انحفظت المسودة على هالجهاز.','info');return;}
+      if(hasMark()){st._source='device-draft';cntLocal.put(st.id,st);Q(T("انحفظت المسودة على هالجهاز.","Draft saved on this device."),'info');return;}
       if(!(await persistBcs())||!active())return;
-      const op=await cntSubmit('stock_count_save',buildDoc(),'مسودة جرد','حُفظت المسودة',null);
+      const op=await cntSubmit('stock_count_save',buildDoc(),'مسودة جرد',['حُفظت المسودة','Draft saved.'],copy);
       if(active()){if(op.status==='processed'){st._source='server-snapshot';st._onServer=true;st._queuedSave=false;}else if(['pending','queued','sending'].includes(op.status))st._queuedSave=true;cntLocal.put(st.id,st);}
-    })},'حفظ كمسودة');
+    })},N("حفظ كمسودة","Save draft"));
     const approve=h('button',{type:'button',class:'btn',id:'save-count',onclick:()=>use(async()=>{
-      if(!counted())return toast('اكتب الكمية المعدودة لصنف واحد على الأقل','error');
-      if(hasMark())return toast('علامة النفاد والتقدير في هالمعاينة محليين. احفظ المسودة؛ الاعتماد لهالسطور بانتظار تثبيت طريقة التسجيل.','error');
-      if(st.type==='opening'&&st.order.some(pid=>rowBase(st,pid)>0&&(String(st.rows[pid].cost).trim()===''||!Number.isFinite(Number(st.rows[pid].cost))||Number(st.rows[pid].cost)<0)))return toast('الجرد الافتتاحي يحتاج تكلفة الوحدة الأساسية لكل صنف كميته أكبر من صفر','error');
-      if(!navigator.onLine)return toast('الاعتماد يحتاج اتصالاً للتحقق من تحركات المخزون. يمكنك حفظ المسودة.','error');
+      if(!counted())return Q(T("اكتب الكمية المعدودة لصنف واحد على الأقل","Enter a counted quantity for at least one product."),'error');
+      if(hasMark())return Q(T("علامة النفاد والتقدير في هالمعاينة محليين. احفظ المسودة؛ الاعتماد لهالسطور بانتظار تثبيت طريقة التسجيل.","This stockout and estimate are local to the device. Save the draft; these lines cannot be approved yet."),'error');
+      if(st.type==='opening'&&st.order.some(pid=>rowBase(st,pid)>0&&(String(st.rows[pid].cost).trim()===''||!Number.isFinite(Number(st.rows[pid].cost))||Number(st.rows[pid].cost)<0)))return Q(T("الجرد الافتتاحي يحتاج تكلفة الوحدة الأساسية لكل صنف كميته أكبر من صفر","For an opening count, enter a base unit cost for every product with a quantity above zero."),'error');
+      if(!navigator.onLine)return Q(T("الاعتماد يحتاج اتصالاً للتحقق من تحركات المخزون. يمكنك حفظ المسودة.","Approval needs an internet connection to check stock movements. You can still save a draft."),'error');
       if(!(await persistBcs())||!active())return;
       const snapshot=buildDoc();
-      const sv=await cntSubmit('stock_count_save',snapshot,'مسودة جرد','حُفظت المسودة',null);
+      const sv=await cntSubmit('stock_count_save',snapshot,'مسودة جرد',['حُفظت المسودة','Draft saved.'],copy);
       if(!active())return;
       if(sv.status!=='processed'){if(['pending','queued','sending'].includes(sv.status)){st._queuedSave=true;cntLocal.put(st.id,st);}return;}
       st._source='server-snapshot';st._onServer=true;st._queuedSave=false;cntLocal.put(st.id,st);
       let ck;
-      try{ck=await rpc('stock_count_draft_check',{p_business:biz,p_id:st.id});}catch{if(active())toast('المسودة محفوظة، لكن تعذّر فحص التحركات. أعد التحقق قبل الاعتماد.','error');return;}
+      try{ck=await rpc('stock_count_draft_check',{p_business:biz,p_id:st.id});}catch{if(active())Q(T("المسودة محفوظة، لكن تعذّر فحص التحركات. أعد التحقق قبل الاعتماد.","The draft was saved, but stock movements could not be verified. Check again before approving."),'error');return;}
       if(!active())return;
       const expected=new Map(snapshot.items.map(i=>[i.product_id,rowBase(st,i.product_id)]));
       const checked=new Set(Array.isArray(ck?.items)?ck.items.map(i=>i.product_id):[]);
-      if(ck?.id!==st.id||ck.status!=='draft'||!Array.isArray(ck.items)||ck.items.length!==expected.size||checked.size!==expected.size||ck.items.some(i=>!expected.has(i.product_id)||!Number.isFinite(Number(i.counted_base))||i.counted_base==null||Math.abs(Number(i.counted_base)-expected.get(i.product_id))>0.000001||typeof i.moved_after!=='boolean'||typeof i.name!=='string'))return toast('لم نتأكد من كل الأصناف في المسودة. لم يُعتمد الجرد.','error');
+      if(ck?.id!==st.id||ck.status!=='draft'||!Array.isArray(ck.items)||ck.items.length!==expected.size||checked.size!==expected.size||ck.items.some(i=>!expected.has(i.product_id)||!Number.isFinite(Number(i.counted_base))||i.counted_base==null||Math.abs(Number(i.counted_base)-expected.get(i.product_id))>0.000001||typeof i.moved_after!=='boolean'||typeof i.name!=='string'))return Q(T("لم نتأكد من كل الأصناف في المسودة. لم يُعتمد الجرد.","Could not verify all products in the draft. The count was not approved."),'error');
       const moved=ck.items.filter(i=>i.moved_after).map(i=>i.name);
-      const notice=moved.length?warning(`أصناف تحركت بعد تاريخ الجرد: ${moved.join('، ')}. الفرق يُحسب من رصيد النظام بتاريخ الجرد.`):null;
-      if(!(await workConfirm('مراجعة اعتماد الجرد','الاعتماد يسجّل الفروق في المخزون والحسابات ولا يمكن حذفه.',notice,'اعتماد الجرد'))||!active())return;
-      if(!navigator.onLine)return toast('انقطع الاتصال قبل الاعتماد. المسودة محفوظة. أعد الفحص بعد عودة الاتصال.','error');
-      const op=await cntSubmit('stock_count_approve',{id:st.id,confirm_moved:moved.length>0},'اعتماد جرد','تم اعتماد الجرد',null);
+      const notice=moved.length?warning(h('span',{},T('أصناف تحركت بعد تاريخ الجرد: ','Products with movements after the count date: '),moved.map((name,i)=>h('span',{},i?T('، ',', '):null,h('bdi',{},name))),T('. الفرق يُحسب من رصيد النظام بتاريخ الجرد.','. Differences use the recorded balance as of the count date.'))):null;
+      if(!(await workConfirm(T("مراجعة اعتماد الجرد","Review count approval"),T("الاعتماد يسجّل الفروق في المخزون والحسابات ولا يمكن حذفه.","Approval records differences in inventory and the ledger. The approved count cannot be deleted."),notice,T('اعتماد الجرد','Approve count'),'triangle-alert',{locale:currentLanguage()}))||!active())return;
+      if(!navigator.onLine)return Q(T("انقطع الاتصال قبل الاعتماد. المسودة محفوظة. أعد الفحص بعد عودة الاتصال.","The connection dropped before approval. The draft is saved. Check again when online."),'error');
+      const op=await cntSubmit('stock_count_approve',{id:st.id,confirm_moved:moved.length>0},'اعتماد جرد',['تم اعتماد الجرد','Count approved.'],copy);
       if(active()&&op.status==='processed'){disposePreview();cntLocal.del(st.id);home();}
-    })},'اعتماد الجرد');
+    })},N("اعتماد الجرد","Approve count"));
     const discard=h('button',{type:'button',class:'btn bad sm',id:'cnt-discard',onclick:()=>use(async()=>{
-      if(!(await workConfirm('إلغاء المسودة','إلغاء المسودة لا يغيّر أرصدة المخزون.',null,'إلغاء المسودة'))||!active())return;
+      if(!(await workConfirm(T('إلغاء المسودة','Discard draft'),T("إلغاء المسودة لا يغيّر أرصدة المخزون.","Discarding this draft does not change inventory balances."),null,T('إلغاء المسودة','Discard draft'),'triangle-alert',{locale:currentLanguage()}))||!active())return;
       if(!st._onServer&&!st._queuedSave){disposePreview();cntLocal.del(st.id);home();return;}
-      const op=await cntSubmit('stock_count_discard',{id:st.id},'إلغاء مسودة جرد','أُلغيت المسودة',null);
+      const op=await cntSubmit('stock_count_discard',{id:st.id},'إلغاء مسودة جرد',['أُلغيت المسودة','Draft discarded.'],copy);
       if(active()&&op.status==='processed'){disposePreview();cntLocal.del(st.id);home();}
-    })},'إلغاء المسودة');
-    const back=h('button',{type:'button',class:'btn sec sm',id:'cnt-back',onclick:()=>{disposePreview();home();}},iconEl('left'),'رجوع');
-    const addP = (p, u) => { if (!(cat.unitsOf[p.id] || []).length) return toast('الصنف بلا وحدات', 'error'); onlyLeft.checked = false; q.value = ''; const row=ensureRow(st,p,true);const un=u||baseUnit(p.id);row.scanUnit=un?.id;if(u&&st.type==='periodic')lastScan={pid:p.id,uid:u.id};draw();refresh(true);if(u&&st.type==='periodic')loadEstimate(); setTimeout(() => root.querySelector(`[data-pid="${p.id}"] input[data-unit="${un?.id}"]`)?.focus(), 0); };
+    })},N("إلغاء المسودة","Discard draft"));
+    const back=h('button',{type:'button',class:'btn sec sm',id:'cnt-back',onclick:()=>{disposePreview();home();}},iconEl('left'),N("رجوع","Back"));
+    const addP = (p, u) => { if (!(cat.unitsOf[p.id] || []).length) return Q(T("الصنف بلا وحدات","This product has no units."), 'error'); onlyLeft.checked = false; q.value = ''; const row=ensureRow(st,p,true);const un=u||baseUnit(p.id);row.scanUnit=un?.id;if(u&&st.type==='periodic')lastScan={pid:p.id,uid:u.id};draw();refresh(true);if(u&&st.type==='periodic')loadEstimate(); setTimeout(() => root.querySelector(`[data-pid="${p.id}"] input[data-unit="${un?.id}"]`)?.focus(), 0); };
     const picker = h('div', { style: 'margin:10px 0' }, productPicker(addP, { compact:true,restyled:true,locale:currentLanguage,placeholder:'أضف صنفاً بالاسم أو الباركود',onNew: canCat ? n => productForm(null, np => addP(np), n) : null, onLink: canCat ? n => linkBarcodeModal(n, p => addP(p)) : null }));
-    const valueJump=h('button',{type:'button',class:'btn sec',id:'cnt-value-jump',onclick:()=>{totalsPanel.scrollIntoView({block:'start'});loadEstimate();}},'قيمة المعدود');
-    const notes = h('input', { id: 'cnt-notes', placeholder: 'ملاحظات (اختياري)', value: st.notes, oninput: e => { st.notes = e.target.value; refresh(true); } });
-    const old = st.date < today() ? h('p', { class: 'u-hint', id: 'cnt-asof' }, 'تاريخ الجرد سابق لليوم: الفرق المعروض تقريبي؛ يُحسب عند الاعتماد من رصيد النظام بتاريخ الجرد.') : null;
-    root.replaceChildren(workPanel(st.type==='opening'?'الجرد الافتتاحي':'عدّ البضاعة',`${whName(st.wh)} · ${st.date} · ${st.scope_label}`,'clipboard-list',
-      h('div',{class:'mk-count-status'},prog,st.type==='periodic'?valueJump:null,back),old,h('div',{class:'mk-count-controls'},q,h('label',{},onlyLeft,' غير المعدود فقط')),picker,tbody,
-      field('ملاحظات',notes),approvalNote,workActions(approve,saveBtn,discard)),st.type==='periodic'?totalsPanel:null);
+    const valueJump=h('button',{type:'button',class:'btn sec',id:'cnt-value-jump',onclick:()=>{totalsPanel.scrollIntoView({block:'start'});loadEstimate();}},N("قيمة المعدود","Counted value"));
+    const notes=A(h('input',{id:'cnt-notes',dir:'auto',value:st.notes,oninput:e=>{st.notes=e.target.value;refresh(true);}}),'placeholder','ملاحظات (اختياري)','Notes (optional)');
+    const old = st.date < today() ? h('p', { class: 'u-hint', id: 'cnt-asof' }, N("تاريخ الجرد سابق لليوم: الفرق المعروض تقريبي؛ يُحسب عند الاعتماد من رصيد النظام بتاريخ الجرد.","This count is dated in the past. The difference shown is an estimate; approval uses the recorded balance as of the count date.")) : null;
+    root.replaceChildren(workPanel(st.type==='opening'?N("الجرد الافتتاحي","Opening stock count"):N("عدّ البضاعة","Count stock"),h('span',{},h('bdi',{},whName(st.wh)),` · ${st.date} · `,scopeDisplay(st)),'clipboard-list',
+      h('div',{class:'mk-count-status'},prog,st.type==='periodic'?valueJump:null,back),old,h('div',{class:'mk-count-controls'},q,h('label',{},onlyLeft,N(" غير المعدود فقط"," Uncounted only"))),picker,tbody,
+      field(N("ملاحظات","Notes"),notes),approvalNote,workActions(approve,saveBtn,discard)),st.type==='periodic'?totalsPanel:null);
+    localeEditor=()=>{picker.firstElementChild?.refreshLocale?.();refresh();for(const apply of rowLocales.values())apply();scanPaint?.();if(priceSheet){const close=priceSheet.querySelector('.mk-ops-sheet-close');priceSheet.lang=currentLanguage();priceSheet.dir=priceSheet.lang==='en'?'ltr':'rtl';close.setAttribute('aria-label',T('إغلاق','Close'));priceSheet.querySelector('.mk-work-section-head p').textContent=priceSheet.dataset.out==='true'?T('إحصائيات النفاد · تقدير','Stockout estimate'):T('أسعار الصنف أثناء الجرد','Product prices during count');priceSheet.querySelector('#cnt-value-close').textContent=T('رجوع للجرد','Back to count');priceSheet.querySelector('label[for=cnt-sold-price]').textContent=T('سعر البيع للتقدير','Sale price for estimate');detailPaint?.();}};
     draw();
   };
   home(); return root;
 }
-function damageTab() {
-  const wh = sel(whOpts(),defaultWh(),{id:'wh'}); let prod = null; const info = h('p', { id: 'dmg-prod', class: 'muted' }, 'اختر الصنف'); const unit = h('select', { id: 'dmg-unit' });
-  const qty = numInput({ kind: 'qty', value: '', attrs: { id: 'dmg-qty' } }), reason = h('input', { id: 'dmg-reason', placeholder: 'السبب (مطلوب)' }), type = sel([['damage', 'تالف'], ['expiry', 'منتهي الصلاحية'], ['breakage', 'كسر'], ['theft', 'سرقة'], ['loss', 'فقد'], ['other', 'أخرى']], 'damage', { id: 'dmg-type' }), date = dateInput();
+function damageTab(copy) {
+  const {node:N,text:T,attr:A,bind}=copy,Q=(message,kind)=>toast(message,kind,currentLanguage());
+  const route=location.hash,biz=B(),actor=getSession()?.user?.id;
+  const wh = sel(whOpts(),defaultWh(),{id:'wh'}); let prod = null; const info = h('p', { id: 'dmg-prod', class: 'muted', dir:'auto' }, N('اختر الصنف','Choose a product')); const unit = h('select', { id: 'dmg-unit' });
+  const qty = numInput({ kind: 'qty', value: '', attrs: { id: 'dmg-qty' } }), reason = A(h('input',{id:'dmg-reason',dir:'auto'}),'placeholder','السبب (مطلوب)','Reason (required)'), type = sel([['damage', N('تالف','Damage')], ['expiry', N("منتهي الصلاحية","Expired")], ['breakage', N("كسر","Breakage")], ['theft', N("سرقة","Theft")], ['loss', N("فقد","Loss")], ['other', N("أخرى","Other")]], 'damage', { id: 'dmg-type' }), date = financeDate(copy);
   const pick = (p, u) => { prod = p; info.textContent = p.name; unit.replaceChildren(...(cat.unitsOf[p.id] || []).map(x => h('option', { value: x.id, selected: u ? x.id === u.id : x.is_base }, x.unit_name))); };
   const save = h('button', { class: 'btn', id: 'save-damage', onclick: async () => {
-    if (!prod || !(num(qty.value) > 0)) return toast('اختر الصنف والكمية', 'error'); if (reason.value.trim().length < 3) return toast('اكتب السبب', 'error');
-    const op = await submitDoc('damage', { date: date.value, warehouse_id: wh.value, product_id: prod.id, unit_id: unit.value, qty: num(qty.value), event_type: type.value, reason: reason.value.trim() }, 'تالف', 'تم تسجيل التالف', save); if (op.status === 'processed') { qty.value = ''; reason.value = ''; }
-  } }, 'تسجيل');
-  return workPanel('تسجيل تالف أو فاقد',null,'triangle-alert',productPicker(pick,{compact:true,restyled:true,locale:currentLanguage,placeholder:'ابحث عن صنف أو باركود'}),info,controls(field('المستودع',wh),field('الوحدة',unit),field('الكمية',qty),field('النوع',type)),field('التاريخ',date),field('السبب',reason),workActions(save));
+    if(SY.state.pullAccess?.business!==biz||!['inventory.adjust','sync.use'].every(p=>can(SY.state.pullAccess.permissions,p)))return Q(T('ليست لديك صلاحية الجرد والتالف','You do not have access to record damage or loss.'),'error');
+    if (!prod || !(num(qty.value) > 0)) return Q(T("اختر الصنف والكمية","Choose a product and enter a quantity."), 'error'); if (reason.value.trim().length < 3) return Q(T("اكتب السبب","Enter a reason."), 'error');
+    const op = await submitDoc('damage', { date: date.value, warehouse_id: wh.value, product_id: prod.id, unit_id: unit.value, qty: num(qty.value), event_type: type.value, reason: reason.value.trim() }, 'تالف', ['تم تسجيل التالف','Damage or loss recorded.'], save, {ok:()=>location.hash===route&&B()===biz&&getSession()?.user?.id===actor}); if (op.status === 'processed') { qty.value = ''; reason.value = ''; }
+  } }, N("تسجيل","Record"));
+  const picker=productPicker(pick,{compact:true,restyled:true,locale:currentLanguage,placeholder:'ابحث عن صنف أو باركود'});bind(()=>picker.refreshLocale());
+  return workPanel(N('تسجيل تالف أو فاقد','Record damage or loss'),null,'triangle-alert',picker,info,controls(field(N("المستودع","Warehouse"),wh),field(N("الوحدة","Unit"),unit),field(N("الكمية","Quantity"),qty),field(N("النوع","Type"),type)),field(N("التاريخ","Date"),date),field(N("السبب","Reason"),reason),workActions(save));
 }
 
 // ---------------- المال ----------------
