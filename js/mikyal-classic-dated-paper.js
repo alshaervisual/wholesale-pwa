@@ -8,17 +8,19 @@ import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 const kindInfo={
   cash:{title:['حركة الصناديق','Cash account activity'],description:['رصيد كل صندوق في بداية الفترة ونهايتها، والمبالغ الداخلة والخارجة.','Opening and closing balances, money in and money out by cash account for the selected period.']},
   expenses:{title:['المصاريف','Expenses'],description:['المصاريف حسب التصنيف في الفترة المحددة، وما يُضاف منها إلى تكلفة المخزون.','Expenses by category for the selected period, including categories added to stock cost.']},
+  summary:{title:['الملخص وصافي الربح','Summary and net profit'],description:['نتائج الفترة المحددة، مع الأرصدة الحالية وقيمة المخزون.','Results for the selected period, with current balances and inventory value.']},
+  profit:{title:['ربح الأصناف','Product profit'],description:['المبيعات والتكلفة والربح والهامش لكل صنف في الفترة المحددة.','Sales, cost, profit and margin by product for the selected period.']},
   counts:{title:['الجرد والتالف','Stock counts and damage'],description:['الجرد المسجّل وأحداث التالف في الفترة المحددة.','Posted stock counts and damage events in the selected period.']}};
 export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
 const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
 export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
-export function datedActions({N,bind,from,to,quickDates,onPeriodChange,run,exportRows,print,out}){
+export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
   const selected=h('bdi',{class:'rdp-period-value',id:'rdp-period-value'});
   const refresh=()=>{selected.textContent=purchaseRangeLabel(from.value,to.value,currentLanguage());};
   const filter=reportFilters({title:()=>currentLanguage()==='en'?'Date range':'الفترة',locale:currentLanguage,
     get:()=>({from:from.value,to:to.value}),defaults:filterDefault,quickDates,
-    onApply:next=>{const changed=next.from!==from.value||next.to!==to.value;from.value=next.from;to.value=next.to;refresh();if(changed)onPeriodChange();}});
+    onApply:(next,choice)=>{const changed=next.from!==from.value||next.to!==to.value;from.value=next.from;to.value=next.to;refresh();if(autoRunShortcut&&choice?.shortcut)run();else if(changed)onPeriodChange();}});
   const filterButton=filterAction(N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
   const controls=h('div',{class:'rdp-period-block'},h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);
   const exports=h('div',{class:'rdp-exports'},action('Excel',{id:'exp-xlsx',onclick:()=>exportRows('xlsx')}),action('CSV',{id:'exp-csv',onclick:()=>exportRows('csv')}),action(N('PDF / طباعة','PDF / Print'),{glyph:'printer',id:'exp-pdf',onclick:print}));
@@ -38,9 +40,14 @@ export function datedFinanceResults({label,metrics,table}){
       h('div',{class:'rdp-finance-metric'},h('dt',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(glyph)),title),h('dd',{},h('bdi',{dir:'ltr'},value))))),
     table);
 }
-export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[],details=null}){
-  const format=(value,i)=>typeof value==='number'?h('bdi',{dir:'ltr'},fmt(value,3)):value==null||value===''?'':h('bdi',{dir:i===primary?'auto':null},String(value));
-  const line=(cols,rowIndex)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)),h('div',{class:'rdp-name-copy'},format(value,i),details?.[rowIndex]||null))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',badges.includes(i)&&value===''?'rdp-empty-badge':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)&&value!==''?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
+export function datedPerformanceMetrics({heading,metrics,theme}){
+  return h('section',{class:'rdp-performance-section',dataset:{tone:theme}},heading?h('h2',{},heading):null,
+    h('dl',{class:'rdp-performance-values'},metrics.map(([title,value,glyph])=>
+      h('div',{},h('dt',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(glyph)),title),h('dd',{},h('bdi',{dir:'ltr'},value))))));
+}
+export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[],details=null,precision=3}){
+  const format=(value,i)=>typeof value==='number'?h('bdi',{dir:'ltr'},fmt(value,precision)):value==null||value===''?'':h('bdi',{dir:i===primary?'auto':null},String(value));
+  const line=(cols,rowIndex)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},kind?h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)):null,h('div',{class:'rdp-name-copy'},format(value,i),details?.[rowIndex]||null))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',badges.includes(i)&&value===''?'rdp-empty-badge':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)&&value!==''?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
   const table=h('div',{class:'rdp-table-shell'},h('table',{role:'table','aria-labelledby':titleId},h('thead',{role:'rowgroup'},h('tr',{role:'row'},labels.map(label=>h('th',{scope:'col',role:'columnheader'},label)))),h('tbody',{role:'rowgroup'},rows.map(line))));
   return h('section',{class:'rdp-table-part'},h('h2',{id:titleId},title),rows.length?table:datedNotice(empty,'empty'));
 }

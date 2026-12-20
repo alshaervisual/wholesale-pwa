@@ -368,7 +368,7 @@ async function renderRoute(epoch) {
     } finally {if(epoch===navigation)initialRoute=false;}
     return;
   }
-  if(current==='reports'&&sub==='classic'&&['counts','cash','expenses'].includes(docId?.split('?')[0])){
+  if(current==='reports'&&sub==='classic'&&['counts','cash','expenses','summary','profit'].includes(docId?.split('?')[0]||'summary')){
     try{
       const {classicDatedDestination}=await import('./views.js');if(epoch!==navigation)return;
       const content=classicDatedDestination(ctx,applyTheme);

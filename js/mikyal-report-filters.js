@@ -43,7 +43,7 @@ export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quic
     form.onsubmit=e=>{
       e.preventDefault();const next={...current,...Object.fromEntries([...boxes].map(([k,read])=>[k,read()]))};
       if(dated&&!statementRange(next.from,next.to)||extraDate&&!statementRange(next.f2,next.t2)){note.textContent=T('اختَر تاريخ بداية قبل أو نفس تاريخ النهاية.','The start date must be on or before the end date.');return;}
-      onApply(next);sheet.close();
+      onApply(next,{shortcut:!!form.querySelector('#filter-quick-dates')?.value});sheet.close();
     };
     if(!sheet.open)sheet.showModal();
   }

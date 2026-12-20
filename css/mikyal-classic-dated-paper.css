@@ -36,3 +36,17 @@
 @media print{.rdp-finance-metrics,.rdp-finance-metric{background:white!important;color:black!important;break-inside:avoid}.rdp-finance-metric :is(dt,dd){color:black!important}.rdp-finance-metric .rdp-mark{display:none}}
 
 @media screen and (max-width:999px){.rdp-finance-results td.rdp-empty-badge .rdp-field-name{display:none}}
+.rdp-performance-section{display:grid;gap:var(--s2);min-width:0}
+.rdp-performance-section h2{font-size:1.125rem;line-height:1.45;font-weight:740}
+.rdp-performance-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));overflow:hidden;margin:0;border:1px solid var(--rule);border-radius:var(--r-card);gap:1px;background:var(--rule)}
+.rdp-performance-values>div{background:var(--paper);padding:var(--s3) var(--s4);min-width:0;display:grid;align-content:start;gap:var(--s1)}
+.rdp-performance-values dt{display:flex;align-items:center;gap:var(--s2);line-height:1.35;font-size:.8125rem;font-weight:680;color:var(--dim)}
+.rdp-performance-values dd{margin:0;font-variant-numeric:tabular-nums;font-size:clamp(1.125rem,4vw,1.55rem);font-weight:770;color:var(--ink);overflow-wrap:anywhere}
+.rdp-performance .rdp-mark{width:30px;height:30px}.rdp-performance .rdp-mark svg{width:16px;height:16px}
+.rdp-performance-section[data-tone=hero] .rdp-performance-values{border-color:var(--hero-deep);background:linear-gradient(145deg,var(--hero),var(--hero-deep))}
+.rdp-performance-section[data-tone=hero] .rdp-performance-values>div{background:transparent;padding:var(--s4)}
+.rdp-performance-section[data-tone=hero] .rdp-performance-values dt{color:var(--hero-dim)}
+.rdp-performance-section[data-tone=hero] .rdp-performance-values dd{color:var(--hero-ink);font-size:clamp(1.5rem,5vw,2rem)}
+.rdp-performance-section[data-tone=hero] .rdp-mark{background:transparent;color:var(--hero-ink);border:1px solid var(--hero-rule)}
+@media screen and (max-width:550px){.rdp-performance-values{grid-template-columns:repeat(2,minmax(0,1fr))}.rdp-performance-values:has(>:nth-child(3):last-child)>div:first-child,.rdp-performance-values:has(>:only-child)>div{grid-column:1/-1}.rdp-performance-values>div{padding:var(--s2) var(--s3)}.mk-classic-dated-paper[data-report-key=summary] .rdp-table-shell tbody tr{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s2);align-items:center}.mk-classic-dated-paper[data-report-key=summary] .rdp-table-shell tbody th{grid-column:1}.mk-classic-dated-paper[data-report-key=summary] .rdp-table-shell .rdp-field-name{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
+@media print{.rdp-performance-section .rdp-performance-values,.rdp-performance-section .rdp-performance-values>div{background:white!important;color:black!important;break-inside:avoid}.rdp-performance-section .rdp-performance-values :is(dt,dd){color:black!important}.rdp-performance .rdp-mark{display:none}}
