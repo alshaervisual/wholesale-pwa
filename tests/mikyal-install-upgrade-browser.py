@@ -41,6 +41,7 @@ try:
   if NEW in ('mikyal-classic-finance-people-locale-c01','mikyal-classic-reports-locale-c01','mikyal-classic-inventory-entry-locale-c01','mikyal-classic-catalog-admin-locale-c01'):p.evaluate("caches.open('mikyal-classic-finance-controls-locale-c01')")
   if NEW in ('mikyal-classic-reports-locale-c01','mikyal-classic-inventory-entry-locale-c01','mikyal-classic-catalog-admin-locale-c01'):p.evaluate("caches.open('mikyal-classic-finance-people-locale-c01')")
   if NEW in ('mikyal-classic-inventory-entry-locale-c01','mikyal-classic-catalog-admin-locale-c01'):p.evaluate("caches.open('mikyal-classic-reports-locale-c01')")
+  if NEW=='mikyal-classic-products-locale-c01':p.evaluate("caches.open('mikyal-classic-catalog-admin-locale-c01')")
   if NEW=='mikyal-classic-catalog-admin-locale-c01':p.evaluate("caches.open('mikyal-classic-inventory-entry-locale-c01')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
@@ -71,6 +72,7 @@ try:
   if NEW in ('mikyal-classic-finance-people-locale-c01','mikyal-classic-reports-locale-c01','mikyal-classic-inventory-entry-locale-c01','mikyal-classic-catalog-admin-locale-c01'):assert not p.evaluate("caches.has('mikyal-classic-finance-controls-locale-c01')")
   if NEW in ('mikyal-classic-reports-locale-c01','mikyal-classic-inventory-entry-locale-c01','mikyal-classic-catalog-admin-locale-c01'):assert not p.evaluate("caches.has('mikyal-classic-finance-people-locale-c01')")
   if NEW in ('mikyal-classic-inventory-entry-locale-c01','mikyal-classic-catalog-admin-locale-c01'):assert not p.evaluate("caches.has('mikyal-classic-reports-locale-c01')")
+  if NEW=='mikyal-classic-products-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-catalog-admin-locale-c01')")
   if NEW=='mikyal-classic-catalog-admin-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-inventory-entry-locale-c01')")
   c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/index.html' and not old and cc is not None for path,old,cc in EVENTS),EVENTS
   b.close()

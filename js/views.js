@@ -629,17 +629,16 @@ async function items(ctx) {
   if(mode==='file'&&id){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(x=>x.id===biz),params=new URLSearchParams(q);
     const active=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&['sales.create','reports.view','reports.view_cost','inventory.adjust'].some(x=>can(ctx.perms,x));
-    if(!business||!active())return h('div',{},top(mkText('ملف الصنف','Product profile')),h('p',{role:'alert'},mkText('ما عندك صلاحية لقراءة ملف المخزون.','Your account cannot view this product profile.')),h('a',{href:'#/items'},mkText('إدارة الأصناف','Manage products (Arabic)')));
+    if(!business||!active())return h('div',{},top(mkText('ملف الصنف','Product profile')),h('p',{role:'alert'},mkText('ما عندك صلاحية لقراءة ملف المخزون.','Your account cannot view this product profile.')),h('a',{href:'#/items'},mkText('إدارة الأصناف','Manage products')));
     return mountProductProfile({ctx,business,id,active,view:['overview','moves','units','suppliers','refs'].includes(tab)?tab:'overview',initial:statementRange(params.get('from'),params.get('to')),canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canOpen:source=>active()&&(source==='sales_invoices'||can(ctx.perms,'purchases.create')),read:rpc,select:dbSelect,classic:()=>product360(id,{canEdit}),backHref:'#/inventory',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   const mayImport=()=>mayCatalog()&&mayFinance()&&can(permissions(),'inventory.adjust');
   const copy=workspaceLocale(),{node:N}=copy;
-  const older=(pane)=>h('div',{},h('p',{class:'mk-catalog-legacy-note muted',lang:'en',dir:'ltr'},'This catalog tool is still in Arabic.'),h('div',{lang:'ar',dir:'rtl'},pane));
   const count=cat.conflicts?.length?` (${cat.conflicts.length})`:'';
   const workTabs=tabs([['products',N('الأصناف','Products')],['parties',N('الزبائن والموردون','Customers and suppliers')],['accounts',N('الصناديق والبنوك','Cash and bank accounts')],['more',N('مستودعات وتصنيفات','Warehouses and categories')],['conflicts',N('تعارض الباركودات'+count,'Barcode conflicts'+count)],...(mayImport()?[['import',N('استيراد من شيت','Import from spreadsheet')]]:[])],'products',async t=>{
     if(t==='import')return mayImport()?sheetImport(copy,mayImport):h('p',{role:'alert'},N('ما عندك صلاحية للاستيراد.','Your account cannot import products.'));
-    if(t==='products')return older(productsTab(canEdit));
-    if(t==='conflicts')return older(await conflictsTab(can(ctx.perms,'users.manage')));
+    if(t==='products')return productsTab(canEdit,copy);
+    if(t==='conflicts')return await conflictsTab(can(ctx.perms,'users.manage'),copy);
     if(t==='parties')return partiesTab(mayCatalog(),editScope(mayCatalog),copy);
     if(t==='accounts')return accountsTab(editScope(mayFinance),ctx.businesses.find(x=>x.id===businessId),copy);
     return moreTab(editScope(mayCatalog),editScope(mayFinance),copy);
@@ -649,14 +648,17 @@ async function items(ctx) {
 const PSTATUS = [['active', 'فعّال'], ['paused', 'موقوف مؤقتاً'], ['no_sale', 'ممنوع البيع'], ['no_purchase', 'ممنوع الشراء'], ['discontinued', 'متوقف نهائياً']];
 const PSTATUS_VISIBLE = ['active', 'no_sale', 'no_purchase'];
 const PSTATUS_HINT = { active: 'يظهر في البيع والشراء وكل القوائم.', paused: 'يختفي من الفواتير والبحث مؤقتاً؛ تبقى حركاته وأرصدته.', no_sale: 'يمكن شراؤه واستلامه وجرده لكن لا يُباع.', no_purchase: 'يمكن بيعه حتى نفاد المخزون لكن لا يُشترى.', discontinued: 'لا يُباع ولا يُشترى؛ يبقى سجله وحركاته للمراجعة.' };
-const statusBadge = r => { const st = r.status || (r.is_active === false ? 'paused' : 'active'); return badge(PSTATUS.find(x => x[0] === st)?.[1] || st, st === 'active' ? 'processed' : 'pending'); };
-function productsTab(canEdit) {
+const statusBadge = (r,T=x=>x) => { const st = r.status || (r.is_active === false ? 'paused' : 'active'); return badge(T(PSTATUS.find(x => x[0] === st)?.[1] || st), st === 'active' ? 'processed' : 'pending'); };
+function productsTab(canEdit,copy) {
+  const {T}=catalogAdminLocale(copy);
   const biz=B(),actor=getSession()?.user?.id;
   const scanned=(code,visible)=>{if(!actor||B()!==biz||getSession()?.user?.id!==actor)return false;const hit=matchProductScan(code,false);if(hit.state!=='matched'||!visible.some(r=>r.id===hit.product.id))return false;product360(hit.product.id,{canEdit,canCost:false});return true;};
-  return manageList({ idp: 'plist', scanned, rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { status: r.is_active === false ? 'active' : 'paused', base_updated_at: r.updated_at }),
-    cols: [['الصنف', r => h('div', {}, h('a', { href: '#', class: 'p360-link', onclick: e => { e.preventDefault(); product360(r.id, { canEdit, canCost: false }); } }, r.name), r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => statusBadge(r)]] });
+  return manageList({ idp: 'plist', copy, scanned, rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { status: r.is_active === false ? 'active' : 'paused', base_updated_at: r.updated_at }),
+    cols: [['الصنف', r => h('div', {}, h('a', { href: '#', class: 'p360-link', onclick: e => { e.preventDefault(); product360(r.id, { canEdit, canCost: false }); } }, r.name), r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => statusBadge(r,T)]] });
 }
 function productForm(p, onSaved, presetName = '', opts = {}) {
+  const locale=currentLanguage(),copy=workspaceLocale(),{T}=catalogAdminLocale(copy);
+  const say=(ar,en)=>locale==='en'?en:ar;
   const sale=opts.sale,locked=new Set(opts.lockedUnits||[]),derived=!opts.inPurchase;
   const biz=B(),actor=getSession()?.user?.id;
   const allowed=()=>opts.canWrite?opts.canWrite():!derived||!!actor&&B()===biz&&getSession()?.user?.id===actor&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:[],'catalog.manage');
@@ -668,36 +670,36 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
   if (!units.length) units.push({ id: uuid(), unit_name: '', conversion_to_base: 1, is_base: true, default_sale_price: '', level_no: 1, barcodes: opts.presetBarcode ? [opts.presetBarcode] : [], _new: true});
   const name = h('input', { id: 'p-name', value: p.name, required: true, autocomplete: 'off' }), sku = h('input', { id: 'p-sku', value: p.sku || '', autocomplete: 'off' }), rl = numInput({ kind: 'qty', value: p.reorder_level_base || 0, attrs: { id: 'p-reorder' } });
   const offUnits = [];   // وحدات موجودة أُزيلت من النموذج → تُوقف عند الحفظ (تبقى في سجل الفواتير)
-  const frac = toggle('يقبل كسوراً في الوحدة الأساسية (مثل 0.5 كيلو)', { id: 'p-frac', checked: p.allow_fractional !== false }); const catSel = sel([['', '— بلا تصنيف —'], ...cat.categories.map(c => [c.id, c.name])], p.category_id || '', { id: 'p-cat' }); const brand = h('input', { id: 'p-brand', value: p.brand || '', autocomplete: 'off', placeholder: 'اختياري' }); const pnotes = notesField('p-notes', 'ملاحظات عن الصنف (اختياري)'); pnotes.value = p.notes || ''; const statusSel = sel(PSTATUS, p.status || (p.is_active === false ? 'paused' : 'active'), { id: 'p-status' }); const statusHint = h('div', { class: 'u-hint', id: 'p-status-hint' }, PSTATUS_HINT[statusSel.value]); statusSel.addEventListener('change', () => { statusHint.textContent = PSTATUS_HINT[statusSel.value]; }); const nameHint = hint();
-  name.addEventListener('input', () => { const n = norm(name.value); const x = n.length >= 2 && cat.allProducts.find(y => y.id !== p.id && norm(y.name) === n); nameHint.set(x ? 'يوجد صنف بنفس الاسم' + (x.is_active === false ? ' (موقوف: فعّله بدل إنشاء جديد)' : '') : '', x ? 'warn' : ''); });
+  const frac = toggle(T('يقبل كسوراً في الوحدة الأساسية (مثل 0.5 كيلو)'), { id: 'p-frac', checked: p.allow_fractional !== false }); const catSel = sel([['', T('— بلا تصنيف —')], ...cat.categories.map(c => [c.id, c.name])], p.category_id || '', { id: 'p-cat' }); const brand = h('input', { id: 'p-brand', value: p.brand || '', autocomplete: 'off', placeholder: T('اختياري') }); const pnotes = notesField('p-notes', T('ملاحظات عن الصنف (اختياري)')); pnotes.value = p.notes || ''; const statusSel = sel(PSTATUS.map(([key,label])=>[key,T(label)]), p.status || (p.is_active === false ? 'paused' : 'active'), { id: 'p-status' }); const statusHint = h('div', { class: 'u-hint', id: 'p-status-hint' }, T(PSTATUS_HINT[statusSel.value])); statusSel.addEventListener('change', () => { statusHint.textContent = T(PSTATUS_HINT[statusSel.value]); }); const nameHint = hint();
+  name.addEventListener('input', () => { const n = norm(name.value); const x = n.length >= 2 && cat.allProducts.find(y => y.id !== p.id && norm(y.name) === n); nameHint.set(x ? T('يوجد صنف بنفس الاسم') + (x.is_active === false ? T(' (موقوف: فعّله بدل إنشاء جديد)') : '') : '', x ? 'warn' : ''); });
   const supplierRows=sale?[]:(cat.psOf[p.id]||[]);
   const inactiveLinks=supplierRows.filter(x=>x.is_active===false).map(x=>({...x,is_default:false,_bc:''}));
   const links=supplierRows.filter(x=>x.is_active!==false).map(x=>({...x,_bc:''})); const supBox = h('div', { class: 'supbox'+(opts.inPurchase?' mp-product-rows':' mk-catalog-suppliers') });
-  const drawSup = () => supBox.replaceChildren(...(links.length ? links : inactiveLinks.length?[]:[null]).map((l, i) => { if (!l) return h('p', { class: 'muted' }, 'لا موردين مرتبطون بعد. اربط المورد لحفظ رمزه وباركوده وسعره الخاص (يظل لكل فاتورة سعرها المستقل).');
-    const unitOpts = [['', '— الوحدة الأساسية —'], ...units.filter(u=>!!u.unit_name.trim()).map(u => [u.id, u.unit_name])];
-    const sup = l._isNew ? sel([['', '— اختر المورد —'], ...cat.parties.filter(x=>x.party_type!=='customer'&&!inactiveLinks.some(v=>v.supplier_id===x.id)).map(x=>[x.id,x.name])], l.supplier_id || '', { class: 'ps-sup', onchange: e => { l.supplier_id = e.target.value; } }) : h('b', {}, cat.allParties.find(x => x.id === l.supplier_id)?.name || 'مورد');
+  const drawSup = () => supBox.replaceChildren(...(links.length ? links : inactiveLinks.length?[]:[null]).map((l, i) => { if (!l) return h('p', { class: 'muted' }, T('لا موردين مرتبطون بعد. اربط المورد لحفظ رمزه وباركوده وسعره الخاص (يظل لكل فاتورة سعرها المستقل).'));
+    const unitOpts = [['', T('— الوحدة الأساسية —')], ...units.filter(u=>!!u.unit_name.trim()).map(u => [u.id, u.unit_name])];
+    const sup = l._isNew ? sel([['', T('— اختر المورد —')], ...cat.parties.filter(x=>x.party_type!=='customer'&&!inactiveLinks.some(v=>v.supplier_id===x.id)).map(x=>[x.id,x.name])], l.supplier_id || '', { class: 'ps-sup', onchange: e => { l.supplier_id = e.target.value; } }) : h('b', {}, cat.allParties.find(x => x.id === l.supplier_id)?.name || T('مورد'));
     const price = numInput({ kind: 'money', value: l.contract_price ?? '', attrs: { class: 'ps-price' }, onValue: (v, inp) => { l.contract_price = inp.value.trim() === '' ? null : v; } });
-    const def = toggle('المورد الافتراضي', { checked: !!l.is_default, onchange: on => { if (on) links.forEach(x => { x.is_default = x === l; }); else l.is_default = false; drawSup(); } });
-    const info = h('div', { class: 'u-hint ps-info' }, l._isNew ? '' : 'يُحمَّل آخر سعر وتاريخ توريد…'); if (!sale && !l._isNew && navigator.onLine) rpc('product_supplier_summary', { p_business: B(), p_product: p.id }).then(r => { const x = (r || []).find(y => y.supplier_id === l.supplier_id); const lu = cat.unitById[x?.last_unit_id]; info.textContent = x?.last_supply_date ? `آخر سعر شراء: ${money(x.last_unit_price)} / ${lu?.unit_name || 'وحدة'} بتاريخ ${x.last_supply_date} — إجمالي المشترى ${fmt(x.total_qty_base, 3)} (أساسي) في ${x.invoice_count} فاتورة` : 'لا توريد مسجَّل من هذا المورد بعد'; }).catch(() => { info.textContent = ''; }); else if (!l._isNew) info.textContent = '';
+    const def = toggle(T('المورد الافتراضي'), { checked: !!l.is_default, onchange: on => { if (on) links.forEach(x => { x.is_default = x === l; }); else l.is_default = false; drawSup(); } });
+    const info = h('div', { class: 'u-hint ps-info' }, l._isNew ? '' : T('يُحمَّل آخر سعر وتاريخ توريد…')); if (!sale && !l._isNew && navigator.onLine) rpc('product_supplier_summary', { p_business: B(), p_product: p.id }).then(r => { const x = (r || []).find(y => y.supplier_id === l.supplier_id); const lu = cat.unitById[x?.last_unit_id]; info.textContent = x?.last_supply_date ? say(`آخر سعر شراء: ${money(x.last_unit_price)} / ${lu?.unit_name || 'وحدة'} بتاريخ ${x.last_supply_date} — إجمالي المشترى ${fmt(x.total_qty_base, 3)} (أساسي) في ${x.invoice_count} فاتورة`,`Last purchase: ${money(x.last_unit_price)} / ${lu?.unit_name || 'unit'} on ${x.last_supply_date}. Total purchased: ${fmt(x.total_qty_base,3)} base units in ${x.invoice_count} invoices.`) : T('لا توريد مسجَّل من هذا المورد بعد'); }).catch(() => { info.textContent = ''; }); else if (!l._isNew) info.textContent = '';
     const sku=h('input',{class:'ps-sku',value:l.supplier_sku||'',autocomplete:'off',dir:'ltr',oninput:e=>{l.supplier_sku=e.target.value;}});
     const unit=sel(unitOpts,l.preferred_unit_id||'',{class:'ps-unit',onchange:e=>{l.preferred_unit_id=e.target.value||null;}});
-    const barcode=h('input',{class:'ps-bc',dir:'ltr',inputmode:'numeric',placeholder:'اختياري',value:l._bc,oninput:e=>{l._bc=e.target.value;}});
-    const stop=h('button',{type:'button',class:'btn sm bad ps-del',onclick:()=>{if(l._isNew)links.splice(i,1);else{l.is_active=false;l._gone=true;links.splice(i,1);gone.push(l);inactiveLinks.push({...l,is_default:false});}drawSup();}},iconEl(l._isNew?'x':'lock'),l._isNew?'إزالة':'إيقاف الربط');
-    if(!derived)return h('section',{class:'card ps-row',dataset:{ps:l.id}},h('div',{class:'row'},sup),h('div',{class:'row'},field('رمز المنتج لدى المورد',sku),field('سعر شراء المورّد لهذه الوحدة',price),field('وحدة التسعير',unit),field('باركود المورد (اختياري)',barcode)),info,def,stop);
+    const barcode=h('input',{class:'ps-bc',dir:'ltr',inputmode:'numeric',placeholder:T('اختياري'),value:l._bc,oninput:e=>{l._bc=e.target.value;}});
+    const stop=h('button',{type:'button',class:'btn sm bad ps-del',onclick:()=>{if(l._isNew)links.splice(i,1);else{l.is_active=false;l._gone=true;links.splice(i,1);gone.push(l);inactiveLinks.push({...l,is_default:false});}drawSup();}},iconEl(l._isNew?'x':'lock'),l._isNew?T('إزالة'):T('إيقاف الربط'));
+    if(!derived)return h('section',{class:'card ps-row',dataset:{ps:l.id}},h('div',{class:'row'},sup),h('div',{class:'row'},field(T('رمز المنتج لدى المورد'),sku),field(T('سعر شراء المورّد لهذه الوحدة'),price),field(T('وحدة التسعير'),unit),field(T('باركود المورد (اختياري)'),barcode)),info,def,stop);
     const cell=field;
-    const unitCell=field('وحدة التسعير',unit);const unitWrap=h('span',{class:'mk-catalog-select'});unit.before(unitWrap);unitWrap.append(unit,iconEl('chevron-down'));
-    const supCell=l._isNew?field('اسم المورد',sup):sup;if(l._isNew){const wrap=h('span',{class:'mk-catalog-select'});sup.before(wrap);wrap.append(sup,iconEl('chevron-down'));}
+    const unitCell=field(T('وحدة التسعير'),unit);const unitWrap=h('span',{class:'mk-catalog-select'});unit.before(unitWrap);unitWrap.append(unit,iconEl('chevron-down'));
+    const supCell=l._isNew?field(T('اسم المورد'),sup):sup;if(l._isNew){const wrap=h('span',{class:'mk-catalog-select'});sup.before(wrap);wrap.append(sup,iconEl('chevron-down'));}
     return h('section',{class:'ps-row mk-catalog-vendor',dataset:{ps:l.id}},
-      h('header',{class:'mk-catalog-supplier-name'},h('span',{class:'mk-catalog-tile'},iconEl('users')),supCell,l.is_default?h('span',{class:'mk-catalog-chip'},iconEl('check'),'افتراضي'):null),
-      h('div',{class:'mk-vendor-grid'},cell('رمز المنتج لدى المورد',sku),cell('سعر المورد الخاص',price),unitCell,cell('باركود المورد',barcode)),
-      h('p',{class:'mk-vendor-caption'},'السعر المتفق عليه للوحدة المختارة؛ ما بغيّر سعر الشراء الافتراضي.'),
-      l._isNew?null:h('div',{class:'mk-catalog-history'},iconEl('receipt'),h('div',{},h('strong',{},'آخر شراء مسجّل'),info)),
+      h('header',{class:'mk-catalog-supplier-name'},h('span',{class:'mk-catalog-tile'},iconEl('users')),supCell,l.is_default?h('span',{class:'mk-catalog-chip'},iconEl('check'),T('افتراضي')):null),
+      h('div',{class:'mk-vendor-grid'},cell(T('رمز المنتج لدى المورد'),sku),cell(T('سعر المورد الخاص'),price),unitCell,cell(T('باركود المورد'),barcode)),
+      h('p',{class:'mk-vendor-caption'},T('السعر المتفق عليه للوحدة المختارة؛ ما بغيّر سعر الشراء الافتراضي.')),
+      l._isNew?null:h('div',{class:'mk-catalog-history'},iconEl('receipt'),h('div',{},h('strong',{},T('آخر شراء مسجّل')),info)),
       h('footer',{class:'mk-catalog-vendor-actions'},def,stop));
-  }),...inactiveLinks.map(l=>h('div',{class:derived?'ps-inactive mk-catalog-vendor':'card ps-inactive'},h('b',{},cat.allParties.find(x=>x.id===l.supplier_id)?.name||'مورد'),h('p',{class:'muted'},'الربط موقوف'),h('button',{type:'button',class:'btn sm sec ps-restore',onclick:()=>restoreSupplier(l)},derived?iconEl('undo-2'):null,'إعادة تفعيل الربط'))));
+  }),...inactiveLinks.map(l=>h('div',{class:derived?'ps-inactive mk-catalog-vendor':'card ps-inactive'},h('b',{},cat.allParties.find(x=>x.id===l.supplier_id)?.name||T('مورد')),h('p',{class:'muted'},T('الربط موقوف')),h('button',{type:'button',class:'btn sm sec ps-restore',onclick:()=>restoreSupplier(l)},derived?iconEl('undo-2'):null,T('إعادة تفعيل الربط')))));
   let gone=[];
   function restoreSupplier(row){const i=inactiveLinks.indexOf(row);if(i===-1)return;inactiveLinks.splice(i,1);gone=gone.filter(x=>x.id!==row.id);links.push({...row,is_active:true});drawSup();}
   drawSup();
-  const ubox = h('div', { class: 'ubox' });const unitSummary=h('div',{class:'mk-catalog-unit-index'}); const bcBox=h('div',{class:'mp-product-rows'}); const baseU = () => units.find(x => x.is_base); const priceHint = u => { const bu = baseU(); if (!u || u.is_base || !bu || !(num(u.conversion_to_base) > 0) || !(num(u.default_sale_price) > 0)) return ''; return `الوحدة الأساسية تعادل ${fmt(num(u.default_sale_price) / num(u.conversion_to_base), 3)} من سعر هذه الوحدة` + (num(bu.default_sale_price) > 0 && num(bu.default_sale_price) * num(u.conversion_to_base) < num(u.default_sale_price) ? ' — تنبيه: أرخص منها مفردة!' : ''); };
+  const ubox = h('div', { class: 'ubox' });const unitSummary=h('div',{class:'mk-catalog-unit-index'}); const bcBox=h('div',{class:'mp-product-rows'}); const baseU = () => units.find(x => x.is_base); const priceHint = u => { const bu = baseU(); if (!u || u.is_base || !bu || !(num(u.conversion_to_base) > 0) || !(num(u.default_sale_price) > 0)) return ''; return say(`الوحدة الأساسية تعادل ${fmt(num(u.default_sale_price) / num(u.conversion_to_base), 3)} من سعر هذه الوحدة`,`Price per base unit: ${fmt(num(u.default_sale_price) / num(u.conversion_to_base), 3)}`) + (num(bu.default_sale_price) > 0 && num(bu.default_sale_price) * num(u.conversion_to_base) < num(u.default_sale_price) ? T(' — تنبيه: أرخص منها مفردة!') : ''); };
   const ph = hint();
   // سلّم الوحدات: بطاقة لكل وحدة (الأكبر أولاً بصرياً). أسعار الشراء/البيع تُحسب تلقائياً للوحدات الأصغر من سعر الأكبر ما دامت لم تُكتب يدوياً.
   const hasV = v => v !== '' && v != null;
@@ -718,58 +720,58 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
       }
     }
     const bu = baseU();
-    for (const u of units) { const b = num(u.default_purchase_price), s = num(u.default_sale_price); u._r?.profit && (u._r.profit.textContent = b > 0 && s > 0 ? `الربح للوحدة: ${fmt(s - b, 2)} (${fmt((s - b) / b * 100, 1)}% من سعر الشراء)` + (s < b ? ' — تنبيه: البيع أقل من الشراء!' : '') : ''); u._r?.eq && (u._r.eq.textContent = !u.is_base && bu && convOf(u) > 0 ? `= ${fmt(convOf(u), 3)} ${bu.unit_name || 'وحدة أساسية'}` : ''); }
+    for (const u of units) { const b = num(u.default_purchase_price), s = num(u.default_sale_price); u._r?.profit && (u._r.profit.textContent = b > 0 && s > 0 ? say(`الربح للوحدة: ${fmt(s - b, 2)} (${fmt((s - b) / b * 100, 1)}% من سعر الشراء)`,`Profit per unit: ${fmt(s - b, 2)} (${fmt((s - b) / b * 100, 1)}% of purchase price)`) + (s < b ? T(' — تنبيه: البيع أقل من الشراء!') : '') : ''); u._r?.eq && (u._r.eq.textContent = !u.is_base && bu && convOf(u) > 0 ? `= ${fmt(convOf(u), 3)} ${bu.unit_name || say('وحدة أساسية','base unit')}` : ''); }
     if(derived){
       const activeEl=document.activeElement,retain=activeEl?.closest('.mk-catalog-unit-index');
-      if(!retain)unitSummary.replaceChildren(...units.map(u=>h('button',{class:'btn sec',type:'button',onclick:()=>{const target=u._r?.name;if(target){target.scrollIntoView({block:'center',behavior:'instant'});target.focus({preventScroll:true});}}},iconEl(u.is_base?'circle-check':'layers'),h('span',{},u.unit_name||'وحدة جديدة',h('small',{},u.is_base?'الأساسية':convOf(u)>1?`× ${fmt(convOf(u),3)}`:'المعامل غير محدّد')))));
+      if(!retain)unitSummary.replaceChildren(...units.map(u=>h('button',{class:'btn sec',type:'button',onclick:()=>{const target=u._r?.name;if(target){target.scrollIntoView({block:'center',behavior:'instant'});target.focus({preventScroll:true});}}},iconEl(u.is_base?'circle-check':'layers'),h('span',{},u.unit_name||T('وحدة جديدة'),h('small',{},u.is_base?T('الأساسية'):convOf(u)>1?`× ${fmt(convOf(u),3)}`:T('المعامل غير محدّد'))))));
     }
     ph.set(units.filter(x => !x.is_base).map(priceHint).filter(Boolean).join(' • '));
   };
-  const codeOk = (u, code) => { const t = cat.barcodes.find(b => b.barcode === code && b.product_unit_id !== u.id); if (t) return `الباركود ${code} مستعمل لصنف «${cat.byId[t.product_id]?.name || 'آخر'}»`; const o = units.find(x => x !== u && x.barcodes.includes(code)); return o ? 'نفس الباركود مكتوب لوحدة أخرى في هذا الصنف' : ''; };
+  const codeOk = (u, code) => { const t = cat.barcodes.find(b => b.barcode === code && b.product_unit_id !== u.id); if (t) return say(`الباركود ${code} مستعمل لصنف «${cat.byId[t.product_id]?.name || 'آخر'}»`, `Barcode ${code} is assigned to ${cat.byId[t.product_id]?.name || 'another product'}.`); const o = units.find(x => x !== u && x.barcodes.includes(code)); return o ? T('نفس الباركود مكتوب لوحدة أخرى في هذا الصنف') : ''; };
   const draw = () => {bcBox.replaceChildren();ubox.replaceChildren(...units.map((u, i) => {
-    u._r = {}; const bcIn = h('input', { class: 'u-bc num', placeholder: derived?'اكتب الباركود':'امسح بالكاميرا أو بالماسح أو اكتب', inputmode: 'numeric', autocomplete: 'off', dir: 'ltr', value: u.barcodes.join(','), 'aria-label': 'باركود ' + (u.unit_name || 'الوحدة'),
+    u._r = {}; const bcIn = h('input', { class: 'u-bc num', placeholder: derived?T('اكتب الباركود'):T('امسح بالكاميرا أو بالماسح أو اكتب'), inputmode: 'numeric', autocomplete: 'off', dir: 'ltr', value: u.barcodes.join(','), 'aria-label': T('باركود ') + (u.unit_name || 'الوحدة'),
       oninput: e => { u.barcodes = e.target.value.split(/[,،\s]+/).filter(Boolean); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const n = [...ubox.querySelectorAll('input')]; const k = n.indexOf(e.target); n[k + 1]?.focus(); } } });
-    const setCode = (code,internal=false) => { const err = codeOk(u, code); if (err) return toast(err, 'error'); if(internal)(u._internal??=new Set()).add(code); if(!u.barcodes.includes(code))u.barcodes.push(code); bcIn.value = u.barcodes.join(','); toast('تم تسجيل الباركود ' + code, 'ok'); };
+    const setCode = (code,internal=false) => { const err = codeOk(u, code); if (err) return toast(err, 'error'); if(internal)(u._internal??=new Set()).add(code); if(!u.barcodes.includes(code))u.barcodes.push(code); bcIn.value = u.barcodes.join(','); toast(T('تم تسجيل الباركود ') + code, 'ok'); };
     u._r.eq = h('div', { class: 'u-hint', 'aria-live': 'polite' }); u._r.profit = h('div', { class: 'u-hint u-profit' });
     const buyI = numInput({ kind: 'money', value: u.default_purchase_price ?? '', attrs: { class: 'u-buy' }, onValue: (_, inp) => { u._m.buy = inp.value.trim() !== ''; u.default_purchase_price = inp.value; recalc(); } });
     const saleI = numInput({ kind: 'money', value: u.default_sale_price ?? '', attrs: { class: 'u-price' }, onValue: (_, inp) => { u._m.sale = inp.value.trim() !== ''; u.default_sale_price = inp.value; recalc(); } });
     u._r.buy = buyI; u._r.sale = saleI;
-    const barcodeRow=field('باركود هذه الوحدة', h('div', { class: 'bc-row' }, bcIn, h('button', { type: 'button', class: 'btn sm sec u-scan', 'aria-label': 'مسح الباركود بالكاميرا', onclick: () => scanWithCamera(setCode,{show:barcodeSheet}) }, iconEl('scan-barcode')), h('button', { type: 'button', class: 'btn sm sec u-gen', 'aria-label': 'توليد باركود', onclick: () => { const used = [...cat.barcodes.map(b => b.barcode), ...units.flatMap(x => x.barcodes)]; setCode(genBarcode(used),true); } }, 'توليد')));
-    if(opts.inPurchase){const label=h('b',{},u.unit_name||(u.is_base?'الوحدة الأساسية':'وحدة أكبر'));u._r.bcLabel=label;bcBox.append(h('div',{class:'card'},label,barcodeRow));}
-    const unitName=h('input',{class:'u-name',placeholder:u.is_base?'مثال: حبة':'مثال: كرتونة',value:u.unit_name,oninput:e=>{u.unit_name=e.target.value;if(u._r.bcLabel)u._r.bcLabel.textContent=u.unit_name||(u.is_base?'الوحدة الأساسية':'وحدة أكبر');if(u._r.title&&!u.is_base)u._r.title.textContent=u.unit_name||'وحدة أكبر';recalc();},onchange:()=>drawSup()});u._r.name=unitName;
-    u._r.title=h('span',{},u.is_base?'الوحدة الأساسية':u.unit_name||'وحدة أكبر');
+    const barcodeRow=field(T('باركود هذه الوحدة'), h('div', { class: 'bc-row' }, bcIn, h('button', { type: 'button', class: 'btn sm sec u-scan', 'aria-label': T('مسح الباركود بالكاميرا'), onclick: () => scanWithCamera(setCode,{locale:()=>locale,show:video=>barcodeSheet(video,locale)}) }, iconEl('scan-barcode')), h('button', { type: 'button', class: 'btn sm sec u-gen', 'aria-label': T('توليد باركود'), onclick: () => { const used = [...cat.barcodes.map(b => b.barcode), ...units.flatMap(x => x.barcodes)]; setCode(genBarcode(used),true); } }, T('توليد'))));
+    if(opts.inPurchase){const label=h('b',{},u.unit_name||(u.is_base?T('الوحدة الأساسية'):T('وحدة أكبر')));u._r.bcLabel=label;bcBox.append(h('div',{class:'card'},label,barcodeRow));}
+    const unitName=h('input',{class:'u-name',placeholder:u.is_base?T('مثال: حبة'):T('مثال: كرتونة'),value:u.unit_name,oninput:e=>{u.unit_name=e.target.value;if(u._r.bcLabel)u._r.bcLabel.textContent=u.unit_name||(u.is_base?T('الوحدة الأساسية'):T('وحدة أكبر'));if(u._r.title&&!u.is_base)u._r.title.textContent=u.unit_name||T('وحدة أكبر');recalc();},onchange:()=>drawSup()});u._r.name=unitName;
+    u._r.title=h('span',{},u.is_base?T('الوحدة الأساسية'):u.unit_name||T('وحدة أكبر'));
     return h('div', { class: derived?'mk-catalog-unit card':'row card', dataset: { unit: i }, style: 'order:' + (-Math.round(num(u.conversion_to_base || 0) * 1000) || 0) },
-      h('div', { class: 'u-head' }, h('b',{},derived?iconEl('package'):null,u._r.title), u.is_base||locked.has(u.id)?null:h('button', {type:'button',class:'btn sm bad fix','aria-label':'حذف الوحدة', onclick: () => { const [gone1] = units.splice(i, 1); if (cat.units.some(x => x.id === gone1.id)) offUnits.push(gone1); draw(); recalc(); if(!sale){for(const l of [...links,...inactiveLinks])if(l.preferred_unit_id===gone1.id)l.preferred_unit_id=null;drawSup();} } }, iconEl('trash'))),
-      field('اسم الوحدة',unitName),
-      u.is_base ? null : field('عدد الوحدات الأساسية داخلها', numInput({ kind: 'qty', value: u.conversion_to_base, attrs:{class:'u-conv',placeholder:'مثال: 12',disabled:locked.has(u.id)}, onValue: (_, inp) => { u.conversion_to_base = inp.value; const cd = inp.closest('.card'); if (cd) cd.style.order = String(-Math.round(num(inp.value) * 1000) || 0); recalc(); } })), u.is_base ? null : u._r.eq,locked.has(u.id)?h('p',{class:'u-hint'},'ما بنغيّر عدد الوحدات لوحدة مستخدمة في هالمسوّدة.'):null,
-      sale?null:field(derived?'سعر الشراء الافتراضي':'سعر الشراء لهذه الوحدة',buyI), field(derived?'سعر البيع الافتراضي':'سعر البيع لهذه الوحدة',saleI), sale?null:u._r.profit,
+      h('div', { class: 'u-head' }, h('b',{},derived?iconEl('package'):null,u._r.title), u.is_base||locked.has(u.id)?null:h('button', {type:'button',class:'btn sm bad fix','aria-label':T('حذف الوحدة'), onclick: () => { const [gone1] = units.splice(i, 1); if (cat.units.some(x => x.id === gone1.id)) offUnits.push(gone1); draw(); recalc(); if(!sale){for(const l of [...links,...inactiveLinks])if(l.preferred_unit_id===gone1.id)l.preferred_unit_id=null;drawSup();} } }, iconEl('trash'))),
+      field(T('اسم الوحدة'),unitName),
+      u.is_base ? null : field(T('عدد الوحدات الأساسية داخلها'), numInput({ kind: 'qty', value: u.conversion_to_base, attrs:{class:'u-conv',placeholder:T('مثال: 12'),disabled:locked.has(u.id)}, onValue: (_, inp) => { u.conversion_to_base = inp.value; const cd = inp.closest('.card'); if (cd) cd.style.order = String(-Math.round(num(inp.value) * 1000) || 0); recalc(); } })), u.is_base ? null : u._r.eq,locked.has(u.id)?h('p',{class:'u-hint'},T('ما بنغيّر عدد الوحدات لوحدة مستخدمة في هالمسوّدة.')):null,
+      sale?null:field(derived?T('سعر الشراء الافتراضي'):T('سعر الشراء لهذه الوحدة'),buyI), field(derived?T('سعر البيع الافتراضي'):T('سعر البيع لهذه الوحدة'),saleI), sale?null:u._r.profit,
       opts.inPurchase?null:barcodeRow);
   }));};
   draw(); recalc();
   const pPrice = numInput({ kind: 'money', value: '', attrs: { id: 'p-buyprice' } }), pQty = numInput({ kind: 'qty', value: '', attrs: { id: 'p-buyqty' } });
-  const optional=[controls(field('الرمز (SKU)',sku),field('العلامة التجارية',brand)),field('التصنيف',catSel),field('حد إعادة الطلب (وحدة أساسية)',rl),frac,field('حالة الصنف',statusSel),statusHint];
-  const identity=[field('اسم الصنف',name),nameHint,opts.inPurchase?field('المواصفات والملاحظات (اختياري)',pnotes):null,opts.inPurchase?h('details',{class:'mp-product-more'},h('summary',{},'تفاصيل إضافية للصنف',iconEl('chevron-down')),optional):[optional,field('ملاحظات',pnotes)]];
-  const draftFields=opts.purchase?h('div',{class:'card mp-product-invoice'},h('h4',{},'لهذه الفاتورة فقط'),h('div',{class:'row'},field('سعر الشراء (لهذه الفاتورة)',pPrice),field('الكمية المشتراة الآن (بالوحدة الأساسية)',pQty))):null;
+  const optional=[controls(field(T('الرمز (SKU)'),sku),field(T('العلامة التجارية'),brand)),field(T('التصنيف'),catSel),field(T('حد إعادة الطلب (وحدة أساسية)'),rl),frac,field(T('حالة الصنف'),statusSel),statusHint];
+  const identity=[field(T('اسم الصنف'),name),nameHint,opts.inPurchase?field(T('المواصفات والملاحظات (اختياري)'),pnotes):null,opts.inPurchase?h('details',{class:'mp-product-more'},h('summary',{},T('تفاصيل إضافية للصنف'),iconEl('chevron-down')),optional):[optional,field(T('ملاحظات'),pnotes)]];
+  const draftFields=opts.purchase?h('div',{class:'card mp-product-invoice'},h('h4',{},T('لهذه الفاتورة فقط')),h('div',{class:'row'},field(T('سعر الشراء (لهذه الفاتورة)'),pPrice),field(T('الكمية المشتراة الآن (بالوحدة الأساسية)'),pQty))):null;
   // Existing levels, including inactive rows, are unique for this product in the database.
   const takeFreeLevel=()=>{const taken=new Set([...cat.units.filter(u=>u.product_id===p.id),...units].map(u=>Number(u.level_no)));for(let i=1;i<=12;i++)if(!taken.has(i))return i;return null;};
-  const addUnit=h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { const next=takeFreeLevel();if(next===null)return toast('ما في مكان لوحدة جديدة. الحد الأقصى 12 وحدة، وبتنحسب الوحدات الموقوفة لأنها محفوظة بسجل الفواتير.','error'); units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', default_purchase_price: '', level_no: next, barcodes: [], _new: true, _m: { buy: false, sale: false } }); draw(); recalc();if(derived)units.at(-1)?._r?.name?.focus(); else ubox.querySelector('.card:last-child .u-name')?.focus(); } }, derived?iconEl('plus'):null,'إضافة وحدة أكبر');
-  const addSupplier=h('button', { type: 'button', class: 'btn sm sec', id: 'add-supplier', onclick: () => { links.push({ id: uuid(), supplier_id: opts.inPurchase&&opts.supplierId&&![...links,...inactiveLinks].some(x=>x.supplier_id===opts.supplierId)?opts.supplierId:'', supplier_sku: '', contract_price: null, preferred_unit_id: null, is_default: false, is_active: true, _isNew: true, _bc: '' }); drawSup(); } }, derived?iconEl('plus'):null,'ربط مورد');
+  const addUnit=h('button', { type: 'button', class: 'btn sm sec', id: 'add-unit', onclick: () => { const next=takeFreeLevel();if(next===null)return toast(T('ما في مكان لوحدة جديدة. الحد الأقصى 12 وحدة، وبتنحسب الوحدات الموقوفة لأنها محفوظة بسجل الفواتير.'),'error'); units.push({ id: uuid(), unit_name: '', conversion_to_base: '', is_base: false, default_sale_price: '', default_purchase_price: '', level_no: next, barcodes: [], _new: true, _m: { buy: false, sale: false } }); draw(); recalc();if(derived)units.at(-1)?._r?.name?.focus(); else ubox.querySelector('.card:last-child .u-name')?.focus(); } }, derived?iconEl('plus'):null,T('إضافة وحدة أكبر'));
+  const addSupplier=h('button', { type: 'button', class: 'btn sm sec', id: 'add-supplier', onclick: () => { links.push({ id: uuid(), supplier_id: opts.inPurchase&&opts.supplierId&&![...links,...inactiveLinks].some(x=>x.supplier_id===opts.supplierId)?opts.supplierId:'', supplier_sku: '', contract_price: null, preferred_unit_id: null, is_default: false, is_active: true, _isNew: true, _bc: '' }); drawSup(); } }, derived?iconEl('plus'):null,T('ربط مورد'));
   let m;
   const inline=h('p',{class:'mk-catalog-error',role:'alert'});
   const issue=(text)=>{inline.textContent=text;toast(text,'error');};
   const saveProduct=h('button', { class:'btn',id:'save-product',onclick:async ev=>{
-      inline.textContent='';if(!allowed())return issue('تغيّر الحساب أو صلاحية إدارة الأصناف. ما حفظنا الصنف.');
-      if (!name.value.trim()) return issue('اكتب اسم الصنف');
-      if(sale&&isNew&&['paused','discontinued','no_sale'].includes(statusSel.value))return issue('اختَر حالة بتسمح بالبيع عشان تضيف الصنف للفاتورة.');
-      if(opts.purchase&&['paused','discontinued','no_purchase'].includes(statusSel.value))return issue('اختَر حالة بتسمح بالشراء عشان تضيف الصنف للفاتورة.');
+      inline.textContent='';if(!allowed())return issue(T('تغيّر الحساب أو صلاحية إدارة الأصناف. ما حفظنا الصنف.'));
+      if (!name.value.trim()) return issue(T('اكتب اسم الصنف'));
+      if(sale&&isNew&&['paused','discontinued','no_sale'].includes(statusSel.value))return issue(T('اختَر حالة بتسمح بالبيع عشان تضيف الصنف للفاتورة.'));
+      if(opts.purchase&&['paused','discontinued','no_purchase'].includes(statusSel.value))return issue(T('اختَر حالة بتسمح بالشراء عشان تضيف الصنف للفاتورة.'));
       for (const u of units.filter(x => x._new && !x.is_base && !x.unit_name.trim() && !String(x.conversion_to_base).trim() && !x.barcodes.length)) units.splice(units.indexOf(u), 1);
-      for (const u of units) { if (!u.unit_name.trim()) return issue('اسم الوحدة مطلوب'); if (!u.is_base && !(num(u.conversion_to_base) > 1)) return issue('الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية'); }
+      for (const u of units) { if (!u.unit_name.trim()) return issue(T('اسم الوحدة مطلوب')); if (!u.is_base && !(num(u.conversion_to_base) > 1)) return issue(T('الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية')); }
       { const used = []; for (const u of units) { u.barcodes = u.barcodes.map(x => String(x).trim()).filter(Boolean); used.push(...u.barcodes); } for (const u of units) if (!u.barcodes.length && !cat.barcodes.some(b => b.product_unit_id === u.id)) { const c = genBarcode(used); u.barcodes = [c]; (u._internal??=new Set()).add(c); used.push(c); } }   // باركود تلقائي لكل وحدة بلا باركود
       const clash = []; for (const u of units) for (const bc of u.barcodes) { const t = cat.barcodes.find(b => b.barcode === String(bc).trim() && b.product_unit_id !== u.id); if (t) clash.push([u, String(bc).trim(), cat.byId[t.product_id]?.name || 'آخر']); }
-      if(clash.length){const text='هذه الباركودات مستعملة لأصناف أخرى: '+clash.map(c=>`${c[1]} (${c[2]})`).join('، ');const detail='ينحفظ الصنف بدون الرموز المتعارضة، وبتظهر في تعارض الباركودات للمراجعة.';if(!(derived?await workConfirm('تعارض باركود',detail,warning(text),'متابعة الحفظ'):await confirmBox(text+'، '+detail)))return;}
-      const allBc = units.flatMap(u => u.barcodes.map(x => String(x).trim())); if (new Set(allBc).size !== allBc.length) return issue('باركود مكرر داخل نفس الصنف');
-      for (const l of links) if (l._isNew && !l.supplier_id) return issue('اختر المورد أو أزل السطر');
-      { const ids = links.map(l => l.supplier_id); if (new Set(ids).size !== ids.length) return issue('مورد مكرر في قائمة الموردين'); }
+      if(clash.length){const text=T('هذه الباركودات مستعملة لأصناف أخرى: ')+clash.map(c=>`${c[1]} (${c[2]})`).join('، ');const detail=T('ينحفظ الصنف بدون الرموز المتعارضة، وبتظهر في تعارض الباركودات للمراجعة.');if(!(derived?await workConfirm(T('تعارض باركود'),detail,warning(text),T('متابعة الحفظ'),'triangle-alert',{locale}):await confirmBox(text+'، '+detail)))return;}
+      const allBc = units.flatMap(u => u.barcodes.map(x => String(x).trim())); if (new Set(allBc).size !== allBc.length) return issue(T('باركود مكرر داخل نفس الصنف'));
+      for (const l of links) if (l._isNew && !l.supplier_id) return issue(T('اختر المورد أو أزل السطر'));
+      { const ids = links.map(l => l.supplier_id); if (new Set(ids).size !== ids.length) return issue(T('مورد مكرر في قائمة الموردين')); }
       const save=ev.currentTarget; save.disabled = true;
       try {
       must();
@@ -784,33 +786,35 @@ function productForm(p, onSaved, presetName = '', opts = {}) {
       for (const l of (sale?[]:[...gone, ...links.slice().sort((a, b) => (a.is_default ? 1 : 0) - (b.is_default ? 1 : 0))])) {   // الافتراضي أخيراً حتى لا يتعارض مع فهرس «افتراضي واحد»
         const row = { id: l.id, product_id: p.id, supplier_id: l.supplier_id, supplier_sku: (l.supplier_sku || '').trim() || null, preferred_unit_id: l.preferred_unit_id || null, contract_price: l.contract_price == null || l.contract_price === '' ? null : num(l.contract_price), is_default: !!l.is_default && l.is_active !== false, is_active: l.is_active !== false };
         await enqueue('upsert', { table: 'product_suppliers', row }, 'مورد الصنف'); await D.put('product_suppliers', { ...row, business_id: B() });
-        if ((l._bc || '').trim() && l.is_active !== false) { const un = units.find(x=>x.id===l.preferred_unit_id) || units.find(x => x.is_base) || units[0]; const r = await addBarcode({ id: un.id, product_id: p.id }, l._bc, { kind: 'supplier', supplier: l.supplier_id, source: 'manual' }); if (r.status === 'conflict') toast(`باركود المورد ${l._bc} مستعمل لصنف «${r.owner}» — سُجّل للمراجعة`, 'warn'); }
+        if ((l._bc || '').trim() && l.is_active !== false) { const un = units.find(x=>x.id===l.preferred_unit_id) || units.find(x => x.is_base) || units[0]; const r = await addBarcode({ id: un.id, product_id: p.id }, l._bc, { kind: 'supplier', supplier: l.supplier_id, source: 'manual' }); if (r.status === 'conflict') toast(say(`باركود المورد ${l._bc} مستعمل لصنف «${r.owner}» — سُجّل للمراجعة`, `Supplier barcode ${l._bc} is assigned to ${r.owner}. The conflict was logged for review.`), 'warn'); }
       }
       if (onSaved) {   // من داخل فاتورة: نحدّث الكتالوج المحلي فوراً دون إعادة رسم الصفحة (حتى دون اتصال)
         must();await scopedPut('products', { ...(cat.byId?.[p.id] || {}), id: p.id, business_id: B(), name: name.value.trim(), sku: sku.value.trim() || null, reorder_level_base: num(rl.value), allow_fractional: frac.input.checked, brand: brand.value.trim() || null, category_id: catSel.value || null, notes: pnotes.value.trim() || null, status: statusSel.value, is_active: PSTATUS_VISIBLE.includes(statusSel.value) });
         for (const u of offUnits) await scopedPut('product_units', { ...(cat.units.find(x => x.id === u.id) || {}), business_id:sale?.business||B(), is_active: false });
         for (const u of units) { await scopedPut('product_units', { ...(sale?(cat.unitById?.[u.id]||{}):{}), id: u.id, business_id: B(), product_id: p.id, unit_name: u.unit_name.trim(), level_no: u.level_no, conversion_to_base: u.is_base ? 1 : num(u.conversion_to_base), is_base: !!u.is_base, default_sale_price: u.default_sale_price === '' || u.default_sale_price == null ? null : num(u.default_sale_price), ...(sale?{}:{default_purchase_price:u.default_purchase_price===''||u.default_purchase_price==null?null:num(u.default_purchase_price)}), is_active: true });
           for (const bc of u.barcodes) if (!sale&&!opts.inPurchase&&!cat.barcodes.some(b => b.barcode === String(bc).trim())) await D.put('product_barcodes', { id: uuid(), business_id: B(), product_id: p.id, product_unit_id: u.id, barcode: String(bc).trim() }); }
-        await loadCatalog(); m.close(); toast((sale||opts.inPurchase)?'انحفظ الصنف عالجهاز. التأكيد بالخادم من سجلّ المزامنة.':'حُفظ الصنف',(sale||opts.inPurchase)?'info':'ok'); onSaved(cat.byId[p.id], opts.purchase ? { price: num(pPrice.value), qty: num(pQty.value) } : null); SY.flush(); return;
+        await loadCatalog(); m.close(); toast((sale||opts.inPurchase)?T('انحفظ الصنف عالجهاز. التأكيد بالخادم من سجلّ المزامنة.'):T('حُفظ الصنف'),(sale||opts.inPurchase)?'info':'ok'); onSaved(cat.byId[p.id], opts.purchase ? { price: num(pPrice.value), qty: num(pQty.value) } : null); SY.flush(); return;
       }
-      m.close(); toast('حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)', 'ok'); await flushThenRerender();
-    }catch(e){issue(errText(e));}finally{save.disabled=false;}
-    } }, iconEl('check'),opts.purchase?'احفظ وأضف للفاتورة':derived?'حفظ الصنف':'حفظ');
+      m.close(); toast(T('حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)'), 'ok'); await flushThenRerender();
+    }catch(e){issue(catalogProductError(e,'Could not save the product.'));}finally{save.disabled=false;}
+    } }, iconEl('check'),opts.purchase?T('احفظ وأضف للفاتورة'):derived?T('حفظ الصنف'):T('حفظ'));
   if(!derived){
-    m=modal(h('div',{class:'mp-product-panel'},h('header',{class:'mp-product-head'},h('h3',{id:'mp-product-title'},isNew?'صنف جديد':'تعديل صنف'),h('button',{type:'button',class:'mp-outline',onclick:()=>m.close()},'إلغاء')),identity,h('h4',{},'الوحدات الحالية'),ubox,ph,addUnit,h('h4',{},'الباركودات'),bcBox,h('h4',{},'المورد المرتبط بالصنف'),supBox,addSupplier,draftFields,h('div',{class:'row mp-product-actions',style:'margin-top:12px'},saveProduct)),{native:true,className:'mp-product-backdrop',labelledBy:'mp-product-title'});
+    m=modal(h('div',{class:'mp-product-panel'},h('header',{class:'mp-product-head'},h('h3',{id:'mp-product-title'},isNew?T('صنف جديد'):T('تعديل صنف')),h('button',{type:'button',class:'mp-outline',onclick:()=>m.close()},T('إلغاء'))),identity,h('h4',{},T('الوحدات الحالية')),ubox,ph,addUnit,h('h4',{},T('الباركودات')),bcBox,h('h4',{},T('المورد المرتبط بالصنف')),supBox,addSupplier,draftFields,h('div',{class:'row mp-product-actions',style:'margin-top:12px'},saveProduct)),{native:true,className:'mp-product-backdrop',labelledBy:'mp-product-title'});m.el.lang=locale;m.el.dir=locale==='en'?'ltr':'rtl';
   }else{
     const sec=(k,title,...nodes)=>h('section',{class:'mk-catalog-section',id:'ca-'+k},h('h3',{},title),...nodes);
-    const identityPanel=sec('item','بيانات الصنف',field('اسم الصنف',name),nameHint,h('details',{class:'mk-catalog-more'},h('summary',{},'التصنيف والحالة وتفاصيل إضافية',iconEl('chevron-down')),h('div',{class:'mk-ops-stack'},optional,field('ملاحظات',pnotes))));
-    const unitPanel=sec('units','الوحدات والباركود',h('p',{class:'mk-catalog-caption'},'رصيد واحد للصنف. كل وحدة إلها سعرها وباركودها.'),unitSummary,ubox,ph,workActions(addUnit));
-    const vendors=sale?null:sec('vendors','الموردون والأسعار الخاصة',supBox,workActions(addSupplier));
-    const sections=[['بيانات الصنف',identityPanel],['الوحدات',unitPanel],...vendors?[['الموردون',vendors]]:[]];
+    const identityPanel=sec('item',T('بيانات الصنف'),field(T('اسم الصنف'),name),nameHint,h('details',{class:'mk-catalog-more'},h('summary',{},T('التصنيف والحالة وتفاصيل إضافية'),iconEl('chevron-down')),h('div',{class:'mk-ops-stack'},optional,field(T('ملاحظات'),pnotes))));
+    const unitPanel=sec('units',T('الوحدات والباركود'),h('p',{class:'mk-catalog-caption'},T('رصيد واحد للصنف. كل وحدة إلها سعرها وباركودها.')),unitSummary,ubox,ph,workActions(addUnit));
+    const vendors=sale?null:sec('vendors',T('الموردون والأسعار الخاصة'),supBox,workActions(addSupplier));
+    const sections=[[T('بيانات الصنف'),identityPanel],[T('الوحدات'),unitPanel],...vendors?[[T('الموردون'),vendors]]:[]];
     const jump=(node)=>{scroller.scrollTop+=node.getBoundingClientRect().top-scroller.getBoundingClientRect().top-nav.offsetHeight-12;};
-    const nav=h('nav',{class:'mk-catalog-sections','aria-label':'أقسام تعديل الصنف'},sections.map(([label,node],i)=>h('button',{type:'button',class:i===0?'is-current':'',onclick:e=>{jump(node);for(const b of nav.children)b.classList.toggle('is-current',b===e.currentTarget);}},label)));
+    const nav=h('nav',{class:'mk-catalog-sections','aria-label':T('أقسام تعديل الصنف')},sections.map(([label,node],i)=>h('button',{type:'button',class:i===0?'is-current':'',onclick:e=>{jump(node);for(const b of nav.children)b.classList.toggle('is-current',b===e.currentTarget);}},label)));
     const scroller=h('div',{class:'mk-catalog-editor-content'},nav,identityPanel,unitPanel,vendors,draftFields);
     scroller.addEventListener('scroll',()=>{const stop=scroller.getBoundingClientRect().top+nav.offsetHeight+22;const i=sections.reduce((a,[,node],i)=>node.getBoundingClientRect().top<=stop?i:a,0);for(const [j,b] of [...nav.children].entries())b.classList.toggle('is-current',i===j);},{passive:true});
     const footer=h('div',{class:'mk-catalog-footer-inner'},inline,saveProduct);
-    const editor=catalogSheet(isNew?'صنف جديد':'تعديل صنف',sale?'من فاتورة البيع · الكميات والأسعار المدخلة ما بتتغير.':p.name||'كل وحدة مرتبطة بنفس الصنف والرصيد.',scroller,footer,{editor:true,kind:sale?'sale-item':'item',closeText:'إلغاء',onClose:opts.onClose});
+    const editor=catalogSheet(isNew?T('صنف جديد'):T('تعديل صنف'),sale?T('من فاتورة البيع · الكميات والأسعار المدخلة ما بتتغير.'):p.name||T('كل وحدة مرتبطة بنفس الصنف والرصيد.'),scroller,footer,{editor:true,kind:sale?'sale-item':'item',closeText:T('إلغاء'),onClose:opts.onClose});
     editor.querySelectorAll('select').forEach(control=>{if(control.closest('.mk-catalog-select'))return;const wrapper=h('span',{class:'mk-catalog-select'});control.before(wrapper);wrapper.append(control,iconEl('chevron-down'));});
+    editor.lang=locale;editor.dir=locale==='en'?'ltr':'rtl';
+    editor.querySelectorAll('#p-name,#p-brand,#p-notes,.u-name').forEach(i=>i.dir='auto');
     m={el:editor,close:()=>editor.close()};
   }
   name.focus({preventScroll:true});
@@ -832,29 +836,202 @@ export function saleCatalogEditor(request,{active,changed,scope,signal}) {
     signal?.addEventListener('abort',abort,{once:true});
   });
 }
-async function conflictsTab(isOwner) {
-  const body=h('div',{class:'mk-ops-stack'});const st=sel([['open','المفتوحة'],['all','الكل']],'open',{id:'cf-status',onchange:()=>load()});
-  const act=(c,action,note)=>guardOnline(async()=>{await rpc('resolve_barcode_conflict',{p_business:B(),p_conflict:c.id,p_action:action,p_note:note||null});await SY.pull();await loadCatalog();toast(action==='move_to_attempted'?'نُقل الباركود إلى الصنف الجديد':'تم الحل','ok');load();})();
+async function conflictsTab(isOwner,copy) {
+  const {T,N}=catalogAdminLocale(copy);
+  const body=h('div',{class:'mk-ops-stack'});const st=sel([['open',N('المفتوحة')],['all',N('الكل')]],'open',{id:'cf-status',onchange:()=>load()});
+  const act=async(c,action,note)=>{try{await rpc('resolve_barcode_conflict',{p_business:B(),p_conflict:c.id,p_action:action,p_note:note||null});await SY.pull();await loadCatalog();toast(action==='move_to_attempted'?T('نُقل الباركود إلى الصنف الجديد'):T('تم الحل'),'ok');load();}catch(e){toast(catalogProductError(e,'Could not resolve the conflict.'),'error');}};
   async function load(){
     let rows;try{rows=await rpc('list_barcode_conflicts',{p_business:B(),p_status:st.value});}
-    catch(e){body.replaceChildren(h('p',{class:'muted'},e.offline?'هذه الشاشة تحتاج اتصالاً بالإنترنت':errText(e)));return;}
+    catch(e){body.replaceChildren(h('p',{class:'muted'},e.offline?T('هذه الشاشة تحتاج اتصالاً بالإنترنت'):catalogProductError(e,'Could not load barcode conflicts.')));return;}
     body.replaceChildren(...(rows.length?rows.map(c=>{
-      const note=h('input',{class:'cf-note',placeholder:'ملاحظة (اختياري)'});
-      const caption=[String(c.created_at).slice(0,10),KIND_LABEL[c.attempted_kind],c.attempted_supplier].filter(Boolean).join(' · ');
-      const head=h('header',{class:'mk-catalog-conflict-head'},sectionHead('باركود '+c.barcode,caption,'barcode'),badge(({open:'مفتوح',kept_existing:'أُبقي الحالي',moved:'نُقل',dismissed:'تُجوهل'})[c.status]||c.status,c.status==='open'?'pending':'processed'));
-      const paths=metricRows([['مسجّل حالياً',[c.existing_product,c.existing_unit].filter(Boolean).join(' · ')||'غير متاح'],['محاولة تسجيله لـ',[c.attempted_product,c.attempted_unit].filter(Boolean).join(' · ')||'غير متاح']]);
-      const buttons=c.status==='open'&&isOwner?workActions(h('button',{type:'button',class:'btn sec cf-keep',onclick:()=>act(c,'keep_existing',note.value)},iconEl('check'),'إبقاء الحالي'),h('button',{type:'button',class:'btn sec cf-move',onclick:()=>{
-        const ok=h('button',{type:'button',class:'btn',id:'confirm-yes',onclick:()=>sheet.close('yes')},iconEl('check'),'تأكيد النقل');
-        const direction=h('div',{class:'mk-catalog-compare'},h('div',{},h('small',{},'من الصنف الحالي'),h('strong',{},c.existing_product),h('span',{},c.existing_unit)),h('div',{},h('small',{},'إلى الصنف الجديد'),h('strong',{},c.attempted_product),h('span',{},c.attempted_unit)));
-        const sheet=catalogSheet('نقل الباركود','لا تتغير الفواتير السابقة.',h('div',{class:'mk-catalog-sheet-content'},h('div',{class:'mk-catalog-code'},iconEl('barcode'),h('span',{},'الباركود'),h('bdi',{},c.barcode)),direction,warning('المسح القادم لهذا الباركود بيفتح الصنف الجديد.')),ok,{kind:'transfer',closeText:'إلغاء',onClose:r=>{if(r==='yes')act(c,'move_to_attempted',note.value);}});sheet.querySelector('.mk-catalog-close').focus();
-      }},iconEl('arrow-down-left'),'نقل الباركود'),h('button',{type:'button',class:'btn sec cf-dismiss',onclick:()=>act(c,'dismiss',note.value)},iconEl('x'),'تجاهل')):null;
-      return h('article',{class:'mk-work-panel cf-row',dataset:{cf:c.id}},head,paths,c.resolution_note?h('p',{class:'muted'},'ملاحظة: '+c.resolution_note):null,buttons?field('ملاحظة للحلّ',note):null,buttons);
-    }):[h('p',{class:'muted'},'لا توجد تعارضات.')]));
+      const note=h('input',{class:'cf-note',placeholder:T('ملاحظة (اختياري)')});
+      const caption=[String(c.created_at).slice(0,10),T(KIND_LABEL[c.attempted_kind]),c.attempted_supplier].filter(Boolean).join(' · ');
+      const head=h('header',{class:'mk-catalog-conflict-head'},sectionHead(T('باركود ')+c.barcode,caption,'barcode'),badge(({open:T('مفتوح'),kept_existing:T('أُبقي الحالي'),moved:T('نُقل'),dismissed:T('تُجوهل')})[c.status]||c.status,c.status==='open'?'pending':'processed'));
+      const paths=metricRows([[T('مسجّل حالياً'),[c.existing_product,c.existing_unit].filter(Boolean).join(' · ')||T('غير متاح')],[T('محاولة تسجيله لـ'),[c.attempted_product,c.attempted_unit].filter(Boolean).join(' · ')||T('غير متاح')]]);
+      const buttons=c.status==='open'&&isOwner?workActions(h('button',{type:'button',class:'btn sec cf-keep',onclick:()=>act(c,'keep_existing',note.value)},iconEl('check'),T('إبقاء الحالي')),h('button',{type:'button',class:'btn sec cf-move',onclick:()=>{
+        const ok=h('button',{type:'button',class:'btn',id:'confirm-yes',onclick:()=>sheet.close('yes')},iconEl('check'),T('تأكيد النقل'));
+        const direction=h('div',{class:'mk-catalog-compare'},h('div',{},h('small',{},T('من الصنف الحالي')),h('strong',{},c.existing_product),h('span',{},c.existing_unit)),h('div',{},h('small',{},T('إلى الصنف الجديد')),h('strong',{},c.attempted_product),h('span',{},c.attempted_unit)));
+        const sheet=catalogSheet(T('نقل الباركود'),T('لا تتغير الفواتير السابقة.'),h('div',{class:'mk-catalog-sheet-content'},h('div',{class:'mk-catalog-code'},iconEl('barcode'),h('span',{},T('الباركود')),h('bdi',{},c.barcode)),direction,warning(T('المسح القادم لهذا الباركود بيفتح الصنف الجديد.'))),ok,{kind:'transfer',closeText:T('إلغاء'),onClose:r=>{if(r==='yes')act(c,'move_to_attempted',note.value);}});const locale=currentLanguage();sheet.lang=locale;sheet.dir=locale==='en'?'ltr':'rtl';sheet.querySelector('.mk-catalog-close').focus();
+      }},iconEl('arrow-down-left'),T('نقل الباركود')),h('button',{type:'button',class:'btn sec cf-dismiss',onclick:()=>act(c,'dismiss',note.value)},iconEl('x'),T('تجاهل'))):null;
+      return h('article',{class:'mk-work-panel cf-row',dataset:{cf:c.id}},head,paths,c.resolution_note?h('p',{class:'muted'},T('ملاحظة: '),h('bdi',{},c.resolution_note)):null,buttons?field(T('ملاحظة للحلّ'),note):null,buttons);
+    }):[h('p',{class:'muted'},T('لا توجد تعارضات.'))]));
   }
-  await load();return workPanel('تعارض الباركودات',isOwner?'راجع الصنفين قبل ما تختار وين يضل الباركود.':'حلّ التعارض للمالك فقط.','barcode',field('الحالة',st),body);
+  await load();return workPanel(N('تعارض الباركودات'),isOwner?N('راجع الصنفين قبل ما تختار وين يضل الباركود.'):N('حلّ التعارض للمالك فقط.'),'barcode',field(N('الحالة'),st),body);
 }
 
 const CATALOG_ADMIN_EN=Object.freeze({
+  "تغيّر الحساب أو صلاحية إدارة الأصناف.": "The account or permission to manage products changed.",
+  "يقبل كسوراً في الوحدة الأساسية (مثل 0.5 كيلو)": "Allow fractional base units (for example, 0.5 kg)",
+  "— بلا تصنيف —": "No category",
+  "اختياري": "Optional",
+  "ملاحظات عن الصنف (اختياري)": "Product notes (optional)",
+  "يوجد صنف بنفس الاسم": "A product already has this name",
+  " (موقوف: فعّله بدل إنشاء جديد)": " (inactive: reactivate it instead of creating another)",
+  "لا موردين مرتبطون بعد. اربط المورد لحفظ رمزه وباركوده وسعره الخاص (يظل لكل فاتورة سعرها المستقل).": "No suppliers linked yet. Link a supplier to save their SKU, barcode and price. Each invoice keeps its own price.",
+  "— الوحدة الأساسية —": "Base unit",
+  "— اختر المورد —": "Select supplier",
+  "المورد الافتراضي": "Default supplier",
+  "يُحمَّل آخر سعر وتاريخ توريد…": "Loading the latest price and delivery date…",
+  "لا توريد مسجَّل من هذا المورد بعد": "No deliveries recorded for this supplier yet.",
+  "إزالة": "Remove",
+  "إيقاف الربط": "Deactivate link",
+  "رمز المنتج لدى المورد": "Supplier SKU",
+  "سعر شراء المورّد لهذه الوحدة": "Supplier purchase price for this unit",
+  "وحدة التسعير": "Pricing unit",
+  "باركود المورد (اختياري)": "Supplier barcode (optional)",
+  "اسم المورد": "Supplier name",
+  "افتراضي": "Default",
+  "سعر المورد الخاص": "Agreed supplier price",
+  "باركود المورد": "Supplier barcode",
+  "السعر المتفق عليه للوحدة المختارة؛ ما بغيّر سعر الشراء الافتراضي.": "The agreed price is for the selected unit. It does not change the default purchase price.",
+  "آخر شراء مسجّل": "Last recorded purchase",
+  "الربط موقوف": "Link inactive",
+  "إعادة تفعيل الربط": "Reactivate link",
+  " — تنبيه: أرخص منها مفردة!": ". Individual units are cheaper.",
+  " — تنبيه: البيع أقل من الشراء!": ". Sale price is below purchase price.",
+  "وحدة جديدة": "New unit",
+  "الأساسية": "Base unit",
+  "المعامل غير محدّد": "Conversion not set",
+  "نفس الباركود مكتوب لوحدة أخرى في هذا الصنف": "This barcode is already entered for another unit of this product.",
+  "اكتب الباركود": "Enter the barcode",
+  "امسح بالكاميرا أو بالماسح أو اكتب": "Scan with a camera or scanner, or type the barcode",
+  "تم تسجيل الباركود ": "Barcode entered: ",
+  "باركود هذه الوحدة": "Barcode for this unit",
+  "مسح الباركود بالكاميرا": "Scan barcode with camera",
+  "توليد باركود": "Generate barcode",
+  "توليد": "Generate",
+  "الوحدة الأساسية": "Base unit",
+  "وحدة أكبر": "Larger unit",
+  "مثال: حبة": "Example: piece",
+  "مثال: كرتونة": "Example: carton",
+  "حذف الوحدة": "Remove unit",
+  "اسم الوحدة": "Unit name",
+  "عدد الوحدات الأساسية داخلها": "Number of base units inside",
+  "مثال: 12": "Example: 12",
+  "ما بنغيّر عدد الوحدات لوحدة مستخدمة في هالمسوّدة.": "The conversion cannot change for a unit used in this draft.",
+  "سعر الشراء لهذه الوحدة": "Purchase price for this unit",
+  "سعر البيع الافتراضي": "Default sale price",
+  "سعر البيع لهذه الوحدة": "Sale price for this unit",
+  "الرمز (SKU)": "SKU",
+  "العلامة التجارية": "Brand",
+  "حد إعادة الطلب (وحدة أساسية)": "Reorder point (base units)",
+  "حالة الصنف": "Product status",
+  "اسم الصنف": "Product name",
+  "المواصفات والملاحظات (اختياري)": "Specifications and notes (optional)",
+  "تفاصيل إضافية للصنف": "Additional product details",
+  "لهذه الفاتورة فقط": "For this invoice only",
+  "سعر الشراء (لهذه الفاتورة)": "Purchase price (this invoice)",
+  "الكمية المشتراة الآن (بالوحدة الأساسية)": "Quantity purchased now (base units)",
+  "ما في مكان لوحدة جديدة. الحد الأقصى 12 وحدة، وبتنحسب الوحدات الموقوفة لأنها محفوظة بسجل الفواتير.": "This product has reached the 12-unit limit. Inactive units count because they are kept in invoice history.",
+  "إضافة وحدة أكبر": "Add larger unit",
+  "ربط مورد": "Link supplier",
+  "تغيّر الحساب أو صلاحية إدارة الأصناف. ما حفظنا الصنف.": "The account or product permission changed. The product was not saved.",
+  "اكتب اسم الصنف": "Enter the product name.",
+  "اختَر حالة بتسمح بالبيع عشان تضيف الصنف للفاتورة.": "Select a status that allows sales to add this product to the invoice.",
+  "اختَر حالة بتسمح بالشراء عشان تضيف الصنف للفاتورة.": "Select a status that allows purchases to add this product to the invoice.",
+  "اسم الوحدة مطلوب": "Enter a name for each unit.",
+  "الوحدة الأكبر يجب أن تساوي أكثر من وحدة أساسية": "A larger unit must contain more than one base unit.",
+  "هذه الباركودات مستعملة لأصناف أخرى: ": "These barcodes are already assigned to other products: ",
+  "ينحفظ الصنف بدون الرموز المتعارضة، وبتظهر في تعارض الباركودات للمراجعة.": "The product will be saved without the conflicting barcodes. Review them in Barcode conflicts.",
+  "تعارض باركود": "Barcode conflict",
+  "متابعة الحفظ": "Continue saving",
+  "باركود مكرر داخل نفس الصنف": "This product contains a duplicate barcode.",
+  "اختر المورد أو أزل السطر": "Select a supplier or remove the row.",
+  "مورد مكرر في قائمة الموردين": "This supplier is already linked.",
+  "انحفظ الصنف عالجهاز. التأكيد بالخادم من سجلّ المزامنة.": "Product saved on this device. Check the sync log to confirm it reached the server.",
+  "حُفظ الصنف": "Product saved.",
+  "حُفظ الصنف (يُرسل للخادم الآن أو عند الاتصال)": "Product saved. It will sync now or when you reconnect.",
+  "احفظ وأضف للفاتورة": "Save and add to invoice",
+  "حفظ الصنف": "Save product",
+  "الوحدات الحالية": "Current units",
+  "المورد المرتبط بالصنف": "Linked supplier",
+  "بيانات الصنف": "Product details",
+  "التصنيف والحالة وتفاصيل إضافية": "Category, status and more",
+  "الوحدات والباركود": "Units and barcodes",
+  "رصيد واحد للصنف. كل وحدة إلها سعرها وباركودها.": "All units share the same stock. Each has its own price and barcode.",
+  "الموردون والأسعار الخاصة": "Suppliers and agreed prices",
+  "الموردون": "Suppliers",
+  "أقسام تعديل الصنف": "Product editor sections",
+  "من فاتورة البيع · الكميات والأسعار المدخلة ما بتتغير.": "From the sales invoice. The quantities and prices on the invoice will not change.",
+  "كل وحدة مرتبطة بنفس الصنف والرصيد.": "All units belong to this product and share its stock.",
+  "يظهر في البيع والشراء وكل القوائم.": "Available for sales and purchases and visible in all lists.",
+  "يختفي من الفواتير والبحث مؤقتاً؛ تبقى حركاته وأرصدته.": "Temporarily hidden from invoices and search. Stock and movements are kept.",
+  "يمكن شراؤه واستلامه وجرده لكن لا يُباع.": "Can be purchased, received and counted, but not sold.",
+  "يمكن بيعه حتى نفاد المخزون لكن لا يُشترى.": "Can be sold until stock runs out, but not purchased.",
+  "لا يُباع ولا يُشترى؛ يبقى سجله وحركاته للمراجعة.": "Cannot be sold or purchased. History and movements remain available.",
+  "كل التصنيفات": "All categories",
+  "صنف جديد": "New product",
+  "الصنف": "Product",
+  "الوحدات": "Units",
+  "الباركود": "Barcode",
+  "باركود المصنع/عام": "Manufacturer / standard barcode",
+  "باركود مورد": "Supplier barcode",
+  "باركود داخلي": "Internal barcode",
+  "موقوف مؤقتاً": "Paused",
+  "ممنوع البيع": "Not for sale",
+  "ممنوع الشراء": "Not for purchase",
+  "متوقف نهائياً": "Discontinued",
+  "المفتوحة": "Open",
+  "الكل": "All",
+  "نُقل الباركود إلى الصنف الجديد": "Barcode moved to the new product.",
+  "تم الحل": "Conflict resolved.",
+  "هذه الشاشة تحتاج اتصالاً بالإنترنت": "Connect to the internet to use this screen.",
+  "ملاحظة (اختياري)": "Note (optional)",
+  "مفتوح": "Open",
+  "أُبقي الحالي": "Kept existing",
+  "نُقل": "Moved",
+  "تُجوهل": "Dismissed",
+  "مسجّل حالياً": "Currently assigned to",
+  "محاولة تسجيله لـ": "Attempted assignment",
+  "إبقاء الحالي": "Keep existing",
+  "تأكيد النقل": "Confirm move",
+  "من الصنف الحالي": "From the current product",
+  "إلى الصنف الجديد": "To the new product",
+  "نقل الباركود": "Move barcode",
+  "لا تتغير الفواتير السابقة.": "Past invoices stay unchanged.",
+  "المسح القادم لهذا الباركود بيفتح الصنف الجديد.": "Future scans of this barcode will open the new product.",
+  "تجاهل": "Dismiss",
+  "ملاحظة للحلّ": "Resolution note",
+  "لا توجد تعارضات.": "No conflicts.",
+  "تعارض الباركودات": "Barcode conflicts",
+  "راجع الصنفين قبل ما تختار وين يضل الباركود.": "Review both products before choosing where the barcode should stay.",
+  "حلّ التعارض للمالك فقط.": "Only the owner can resolve conflicts.",
+  "لا يوجد": "No data.",
+  "الرصيد": "Balance",
+  "بالوحدات": "By unit",
+  "لا رصيد في أي مستودع": "No stock in any warehouse.",
+  " (أساسية)": " (base unit)",
+  "تعادل": "Equivalent to",
+  "سعر البيع": "Sale price",
+  "سعر الشراء الافتراضي": "Default purchase price",
+  "عادي": "Standard",
+  "لا باركودات": "No barcodes.",
+  "جارٍ التحميل…": "Loading…",
+  "رمز ": "SKU ",
+  "الرصيد الكلي": "Total stock",
+  "حد إعادة الطلب": "Reorder point",
+  "الأرصدة بالمستودعات": "Stock by warehouse",
+  "الوحدات والأسعار": "Units and prices",
+  "الباركودات": "Barcodes",
+  "الموردون وآخر سعر شراء": "Suppliers and last purchase price",
+  "آخر الحركات (12 شهراً)": "Recent movements (12 months)",
+  "تعديل الصنف": "Edit product",
+  "تعديل صنف": "Edit product",
+  "تحتاج اتصالاً بالإنترنت": "Internet connection required.",
+  "رمز المورد": "Supplier SKU",
+  "السعر المتفق": "Agreed price",
+  "آخر سعر (للوحدة الأساسية)": "Last price (per base unit)",
+  "آخر توريد": "Last delivery",
+  "عدد الفواتير": "Invoice count",
+  "لا موردين مربوطين": "No linked suppliers.",
+  "التاريخ": "Date",
+  "الكمية": "Quantity",
+  "لا حركات": "No movements.",
+  "باركود ": "Barcode ",
+  "ملاحظة: ": "Note: ",
+  "المستودع": "Warehouse",
+  "الوحدة": "Unit",
+  "المورد": "Supplier",
   "الصناديق والبنوك": "Cash and bank accounts",
   "الزبائن والموردون": "Customers and suppliers",
   "الجهة الواحدة ممكن تكون زبون ومورد بنفس السجل.": "One account can be both a customer and a supplier.",
@@ -930,6 +1107,13 @@ const CATALOG_ADMIN_EN=Object.freeze({
   "عملة الحساب تبقى كما هي عند تعديل الاسم أو النوع.": "The currency stays the same when you edit the name or type.",
   "الحساب الجديد بعملة المنشأة. الدفع بين عملتين مش متاح من هالنموذج.": "The new account uses the business currency. This form does not support cross-currency payments."
 });
+function catalogProductError(error, fallback){
+  if(currentLanguage()!=='en')return error?.offline?'هذه الشاشة تحتاج اتصالاً بالإنترنت':errText(error);
+  if(error?.offline)return 'Connect to the internet and try again.';
+  const msg=String(error?.message||'');
+  if(/permission|denied/i.test(msg))return 'Your account does not have permission for this action.';
+  return fallback;
+}
 function catalogAdminLocale(copy){
   const tr=label=>Object.hasOwn(CATALOG_ADMIN_EN,label)?CATALOG_ADMIN_EN[label]:label;
   return {N:label=>copy?copy.node(label,tr(label)):label,T:label=>copy?copy.text(label,tr(label)):label,A:(node,key,label)=>copy?copy.attr(node,key,label,tr(label)):(node.setAttribute(key,label),node)};
@@ -1056,30 +1240,31 @@ function moreTab(catalog,finance,copy) {
 // ---------------- ملف الصنف 360° (قراءة فقط) ----------------
 const MV_AR = { opening: 'افتتاحي', purchase_receipt: 'شراء', sale_issue: 'بيع', customer_return: 'مرتجع بيع', purchase_return: 'مرتجع شراء', damage: 'تالف', stock_count_increase: 'جرد (زيادة)', stock_count_decrease: 'جرد (نقص)', transfer_in: 'تحويل وارد', transfer_out: 'تحويل صادر', reversal: 'عكس' };
 function product360(pid, { canEdit = false, canCost = false } = {}) {
+  const copy=workspaceLocale(),{T}=catalogAdminLocale(copy);
   const p = cat.byId?.[pid] || cat.allProducts.find(x => x.id === pid); if (!p) return;
   const units = cat.units.filter(u => u.product_id === pid && u.is_active !== false).sort((a, b) => a.level_no - b.level_no);
   const base = units.find(u => u.is_base) || units[0]; const tot = cat.warehouses.reduce((a, w) => a + stockOf(pid, w.id), 0);
-  const st = p.status || (p.is_active === false ? 'paused' : 'active');
   const sec = (title, body) => h('div', { class: 'card p360-sec' }, h('h4', {}, title), body);
-  const tbl = (cols, rows, empty) => dataTable(cols, rows, { empty: empty || 'لا يوجد', stack: true });
-  const stockBox = tbl([['المستودع', r => r.name], ['الرصيد', r => fmt(r.q, 3) + ' ' + (base?.unit_name || ''), 'num'], ['بالوحدات', r => unitsText(pid, r.q)]], cat.warehouses.map(w => ({ name: w.name, q: stockOf(pid, w.id) })).filter(r => r.q !== 0 || cat.warehouses.length === 1), 'لا رصيد في أي مستودع');
-  const unitsBox = tbl([['الوحدة', r => r.unit_name + (r.is_base ? ' (أساسية)' : '')], ['تعادل', r => fmt(r.conversion_to_base, 3) + ' ' + (base?.unit_name || ''), 'num'], ['سعر البيع', r => r.default_sale_price != null ? money(r.default_sale_price) : '—', 'num'], ['سعر الشراء الافتراضي', r => r.default_purchase_price != null ? money(r.default_purchase_price) : '—', 'num']], units);
+  const tbl = (cols, rows, empty) => dataTable(cols, rows, { empty: empty || T('لا يوجد'), stack: true });
+  const stockBox = tbl([[T('المستودع'), r => r.name], [T('الرصيد'), r => fmt(r.q, 3) + ' ' + (base?.unit_name || ''), 'num'], [T('بالوحدات'), r => unitsText(pid, r.q)]], cat.warehouses.map(w => ({ name: w.name, q: stockOf(pid, w.id) })).filter(r => r.q !== 0 || cat.warehouses.length === 1), T('لا رصيد في أي مستودع'));
+  const unitsBox = tbl([[T('الوحدة'), r => r.unit_name + (r.is_base ? T(' (أساسية)') : '')], [T('تعادل'), r => fmt(r.conversion_to_base, 3) + ' ' + (base?.unit_name || ''), 'num'], [T('سعر البيع'), r => r.default_sale_price != null ? money(r.default_sale_price) : '—', 'num'], [T('سعر الشراء الافتراضي'), r => r.default_purchase_price != null ? money(r.default_purchase_price) : '—', 'num']], units);
   const bcs = cat.barcodes.filter(b => units.some(u => u.id === b.product_unit_id) || b.product_id === pid);
-  const bcBox = tbl([['الباركود', r => h('span', { dir: 'ltr' }, r.barcode)], ['النوع', r => KIND_LABEL?.[r.barcode_kind] || r.barcode_kind || 'عادي'], ['الوحدة', r => cat.unitById[r.product_unit_id]?.unit_name || ''], ['المورد', r => r.supplier_id ? partyName(r.supplier_id) : '']], bcs, 'لا باركودات');
-  const supBox = h('div', {}, h('p', { class: 'muted' }, 'جارٍ التحميل…')); const mvBox = h('div', {}, h('p', { class: 'muted' }, 'جارٍ التحميل…'));
-  const m = modal(h('div', { class: 'p360', dataset: { p360: pid } },
-    h('h3', {}, p.name, ' ', statusBadge(p)), h('div', { class: 'u-hint' }, [p.brand, p.sku && 'رمز ' + p.sku, cat.catById?.[p.category_id]?.name].filter(Boolean).join(' • ')),
-    h('div', { class: 'kpis' }, kpi('الرصيد الكلي', fmt(tot, 3) + ' ' + (base?.unit_name || ''), tot <= 0 ? 'warn' : ''), kpi('حد إعادة الطلب', fmt(p.reorder_level_base || 0, 3))),
+  const bcBox = tbl([[T('الباركود'), r => h('span', { dir: 'ltr' }, r.barcode)], [T('النوع'), r => T(KIND_LABEL?.[r.barcode_kind]) || r.barcode_kind || T('عادي')], [T('الوحدة'), r => cat.unitById[r.product_unit_id]?.unit_name || ''], [T('المورد'), r => r.supplier_id ? partyName(r.supplier_id) : '']], bcs, T('لا باركودات'));
+  const supBox = h('div', {}, h('p', { class: 'muted' }, T('جارٍ التحميل…'))); const mvBox = h('div', {}, h('p', { class: 'muted' }, T('جارٍ التحميل…')));
+  const panel=h('div', { class: 'p360', dataset: { p360: pid } },
+    h('h3', {}, p.name, ' ', statusBadge(p,T)), h('div', { class: 'u-hint' }, [p.brand, p.sku && T('رمز ') + p.sku, cat.catById?.[p.category_id]?.name].filter(Boolean).join(' • ')),
+    h('div', { class: 'kpis' }, kpi(T('الرصيد الكلي'), fmt(tot, 3) + ' ' + (base?.unit_name || ''), tot <= 0 ? 'warn' : ''), kpi(T('حد إعادة الطلب'), fmt(p.reorder_level_base || 0, 3))),
     h('div', { class: 'u-hint' }, unitsText(pid, tot)),
-    sec('الأرصدة بالمستودعات', stockBox), sec('الوحدات والأسعار', unitsBox), sec('الباركودات', bcBox), sec('الموردون وآخر سعر شراء', supBox), sec('آخر الحركات (12 شهراً)', mvBox),
-    p.notes ? sec('ملاحظات', h('p', {}, p.notes)) : null,
-    h('div', { class: 'row' }, canEdit ? h('button', { class: 'btn sec', id: 'p360-edit', onclick: () => { m.close(); productForm(p); } }, 'تعديل الصنف') : null, h('button', { class: 'btn ghost', onclick: () => m.close() }, 'إغلاق'))));
-  if (!navigator.onLine) { supBox.replaceChildren(h('p', { class: 'muted' }, 'تحتاج اتصالاً بالإنترنت')); mvBox.replaceChildren(h('p', { class: 'muted' }, 'تحتاج اتصالاً بالإنترنت')); return m; }
-  rpc('product_supplier_summary', { p_business: B(), p_product: pid }).then(rows => supBox.replaceChildren(tbl([['المورد', r => r.supplier + (r.is_default ? ' ★' : '')], ['رمز المورد', r => r.supplier_sku || '', 'num'], ['السعر المتفق', r => r.contract_price != null ? money(r.contract_price) : '—', 'num'], ['آخر سعر (للوحدة الأساسية)', r => r.last_price_per_base != null ? money(r.last_price_per_base) : '—', 'num'], ['آخر توريد', r => r.last_supply_date || '—'], ['عدد الفواتير', r => String(r.invoice_count || 0), 'num']], rows, 'لا موردين مربوطين'))).catch(e => supBox.replaceChildren(h('p', { class: 'muted' }, errText(e))));
+    sec(T('الأرصدة بالمستودعات'), stockBox), sec(T('الوحدات والأسعار'), unitsBox), sec(T('الباركودات'), bcBox), sec(T('الموردون وآخر سعر شراء'), supBox), sec(T('آخر الحركات (12 شهراً)'), mvBox),
+    p.notes ? sec(T('ملاحظات'), h('p', {dir:'auto'}, p.notes)) : null,
+    h('div', { class: 'row' }, canEdit ? h('button', { class: 'btn sec', id: 'p360-edit', onclick: () => { m.close(); productForm(p); } }, T('تعديل الصنف')) : null, h('button', { class: 'btn ghost', onclick: () => m.close() }, T('إغلاق'))));
+  const m=modal(panel);copy.mount(panel);
+  if (!navigator.onLine) { supBox.replaceChildren(h('p', { class: 'muted' }, T('تحتاج اتصالاً بالإنترنت'))); mvBox.replaceChildren(h('p', { class: 'muted' }, T('تحتاج اتصالاً بالإنترنت'))); return m; }
+  rpc('product_supplier_summary', { p_business: B(), p_product: pid }).then(rows => supBox.replaceChildren(tbl([[T('المورد'), r => r.supplier + (r.is_default ? ' ★' : '')], [T('رمز المورد'), r => r.supplier_sku || '', 'num'], [T('السعر المتفق'), r => r.contract_price != null ? money(r.contract_price) : '—', 'num'], [T('آخر سعر (للوحدة الأساسية)'), r => r.last_price_per_base != null ? money(r.last_price_per_base) : '—', 'num'], [T('آخر توريد'), r => r.last_supply_date || '—'], [T('عدد الفواتير'), r => String(r.invoice_count || 0), 'num']], rows, T('لا موردين مربوطين')))).catch(e => supBox.replaceChildren(h('p', { class: 'muted' }, catalogProductError(e,'Could not load this section.'))));
   const to = today(); const from = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
   rpc('report_item_movement', { p_business: B(), p_product: pid, p_from: from, p_to: to }).then(r => { const rows = (r.rows || []).slice().reverse(); const sum = t => (r.rows || []).filter(x => t.includes(x.type)).reduce((a, x) => a + Math.abs(Number(x.qty)), 0);
-    mvBox.replaceChildren(h('div', { class: 'u-hint' }, `مشترى: ${fmt(sum(['purchase_receipt']), 3)} • مباع: ${fmt(sum(['sale_issue']), 3)} • مرتجع بيع: ${fmt(sum(['customer_return']), 3)} • مرتجع شراء: ${fmt(sum(['purchase_return']), 3)}`), tbl([['التاريخ', x => x.date], ['النوع', x => MV_AR[x.type] || x.type], ['الكمية', x => (Number(x.qty) > 0 ? '+' : '') + fmt(x.qty, 3), 'num']], rows.slice(0, 15), 'لا حركات'));
-  }).catch(e => mvBox.replaceChildren(h('p', { class: 'muted' }, errText(e))));
+    mvBox.replaceChildren(h('div', { class: 'u-hint' }, [['مشترى: ','Purchased: ','purchase_receipt'],['مباع: ','Sold: ','sale_issue'],['مرتجع بيع: ','Sales returns: ','customer_return'],['مرتجع شراء: ','Purchase returns: ','purchase_return']].map(([ar,en,key])=>mkText(ar,en)+fmt(sum([key]),3)).join(' • ')), tbl([[T('التاريخ'), x => x.date], [T('النوع'), x => mkText(MV_AR[x.type]||x.type,CLASSIC_MOVEMENT_TYPES[x.type]?.[1]||x.type)], [T('الكمية'), x => (Number(x.qty) > 0 ? '+' : '') + fmt(x.qty, 3), 'num']], rows.slice(0, 15), T('لا حركات')));
+  }).catch(e => mvBox.replaceChildren(h('p', { class: 'muted' }, catalogProductError(e,'Could not load this section.'))));
   return m;
 }
 

@@ -6,6 +6,7 @@ import { field, sel, productPicker } from './ui.js';
 import { iconEl } from './icons.js';
 import * as SY from './sync.js';
 import * as D from './idb.js';
+import { currentLanguage } from './mikyal-more.js';
 
 export const KIND_LABEL = { standard: 'باركود المصنع/عام', supplier: 'باركود مورد', internal: 'باركود داخلي' };
 
@@ -32,24 +33,26 @@ export async function addBarcode(unit, code, { kind = 'standard', supplier = nul
 
 // ربط باركود غير معروف بصنف موجود (باركود مورد آخر لنفس المنتج دون إنشاء صنف مكرر)
 export function linkBarcodeModal(code, onDone, opts={}) {
-  let picked = null; const info = h('div', { class: 'u-hint', id: 'lk-info' }, 'اختر الصنف الذي يخصه هذا الباركود');
-  const unitSel = sel([], '', { id: 'lk-unit' }); const kind = sel([['supplier', 'باركود مورد'], ['standard', 'باركود المصنع/عام']], 'supplier', { id: 'lk-kind' });
-  const sup = sel([['', '— بلا مورد —'], ...cat.parties.filter(p => p.party_type !== 'customer').map(p => [p.id, p.name])], '', { id: 'lk-sup' });
-  const pick = (p, u) => { picked = p; const us = cat.unitsOf[p.id] || []; unitSel.replaceChildren(...us.map(x => h('option', { value: x.id }, x.unit_name))); unitSel.value = (u || us.find(x => x.is_base) || us[0])?.id; info.textContent = 'الصنف: ' + p.name; };
+  const locale=currentLanguage(),T=(ar,en)=>locale==='en'?en:ar;
+  let picked = null; const info = h('div', { class: 'u-hint', id: 'lk-info' }, T('اختر الصنف الذي يخصه هذا الباركود','Choose the product for this barcode.'));
+  const unitSel = sel([], '', { id: 'lk-unit' }); const kind = sel([['supplier', T('باركود مورد','Supplier barcode')], ['standard', T('باركود المصنع/عام','Manufacturer / standard barcode')]], 'supplier', { id: 'lk-kind' });
+  const sup = sel([['', T('— بلا مورد —','No supplier')], ...cat.parties.filter(p => p.party_type !== 'customer').map(p => [p.id, p.name])], '', { id: 'lk-sup' });
+  const pick = (p, u) => { picked = p; const us = cat.unitsOf[p.id] || []; unitSel.replaceChildren(...us.map(x => h('option', { value: x.id }, x.unit_name))); unitSel.value = (u || us.find(x => x.is_base) || us[0])?.id; info.textContent = T('الصنف: ','Product: ') + p.name; };
   const error=h('p',{role:'alert',class:'mk-link-error'});
   const report=message=>{error.textContent=message;toast(message,'error');};
   const labeled=(name,select)=>{const node=field(name,select),wrapper=h('span',{class:'mk-catalog-select'});select.before(wrapper);wrapper.append(select,iconEl('chevron-down'));return node;};
-  const content=h('div',{class:'mk-catalog-sheet-content mk-link-body'},h('div',{class:'mk-catalog-code'},iconEl('barcode'),h('span',{},'الباركود'),h('bdi',{},code)),
-    h('div',{class:'mk-catalog-find'},h('label',{for:'lk-search'},'ابحث عن الصنف'),productPicker(pick,{compact:true,restyled:true,id:'lk-search',placeholder:'اسم الصنف أو رمزه'})),info,h('div',{class:'mk-vendor-grid'},labeled('الوحدة',unitSel),labeled('نوع الباركود',kind),labeled('المورد (اختياري)',sup)),error);
+  const content=h('div',{class:'mk-catalog-sheet-content mk-link-body'},h('div',{class:'mk-catalog-code'},iconEl('barcode'),h('span',{},T('الباركود','Barcode')),h('bdi',{},code)),
+    h('div',{class:'mk-catalog-find'},h('label',{for:'lk-search'},T('ابحث عن الصنف','Search for a product')),productPicker(pick,{compact:true,restyled:true,id:'lk-search',locale:()=>locale,placeholder:T('اسم الصنف أو رمزه','Product name or SKU')})),info,h('div',{class:'mk-vendor-grid'},labeled(T('الوحدة','Unit'),unitSel),labeled(T('نوع الباركود','Barcode type'),kind),labeled(T('المورد (اختياري)','Supplier (optional)'),sup)),error);
   const btn=h('button',{type:'button',class:'btn',id:'lk-save',onclick:async()=>{
-      if(opts.scope&&!opts.scope.active())return report('تغيّر الحساب أو صلاحية إدارة الأصناف.');
-      if (!picked) return report('اختر الصنف أولاً'); const u = cat.unitById[unitSel.value]; if (!u) return report('اختر الوحدة');
+      if(opts.scope&&!opts.scope.active())return report(T('تغيّر الحساب أو صلاحية إدارة الأصناف.','The account or permission to manage products changed.'));
+      if (!picked) return report(T('اختر الصنف أولاً','Choose a product first.')); const u = cat.unitById[unitSel.value]; if (!u) return report(T('اختر الوحدة','Choose a unit.'));
       if(btn.disabled)return;btn.disabled=true;error.textContent='';
       try { const r = await addBarcode(u, code, { kind: kind.value, supplier: sup.value || null, source: 'scan',scope:opts.scope }); sheet.close();
-        if (r.status === 'conflict') toast(`الباركود مستعمل لـ«${r.owner}» — سُجّل في «تعارض الباركودات» للمراجعة`, 'warn'); else toast(opts.scope?'انحفظ الربط عالجهاز. راجع المزامنة للتأكيد.':'رُبط الباركود بالصنف «'+picked.name+'»',opts.scope?'info':'ok');
-        await loadCatalog(); if(r.status!=='conflict'||!opts.scope)onDone?.(picked,u); } catch (e) { report(errText(e)); } finally{btn.disabled=false;}
-  }},iconEl('check'),'ربط الباركود');
-  const sheet=catalogSheet('ربط الباركود بصنف موجود','اختَر الصنف ووحدته. ما بننشئ صنف ثاني.',content,btn,{kind:'link',closeText:'إلغاء',onClose:opts.onClose});
+        if (r.status === 'conflict') toast(T(`الباركود مستعمل لـ«${r.owner}» — سُجّل في «تعارض الباركودات» للمراجعة`,`This barcode is assigned to ${r.owner}. It was logged under Barcode conflicts.`), 'warn'); else toast(opts.scope?T('انحفظ الربط عالجهاز. راجع المزامنة للتأكيد.','Link saved on this device. Check the sync log to confirm it reached the server.'):T('رُبط الباركود بالصنف «'+picked.name+'»','Barcode linked to '+picked.name+'.'),opts.scope?'info':'ok');
+        await loadCatalog(); if(r.status!=='conflict'||!opts.scope)onDone?.(picked,u); } catch (e) { report(T(errText(e),'Could not link the barcode.')); } finally{btn.disabled=false;}
+  }},iconEl('check'),T('ربط الباركود','Link barcode'));
+  const sheet=catalogSheet(T('ربط الباركود بصنف موجود','Link barcode to an existing product'),T('اختَر الصنف ووحدته. ما بننشئ صنف ثاني.','Select a product and unit. No new product will be created.'),content,btn,{kind:'link',closeText:T('إلغاء','Cancel'),onClose:opts.onClose});
+  sheet.lang=locale;sheet.dir=locale==='en'?'ltr':'rtl';
   sheet.classList.add('mk-barcode-link');
   return {el:sheet,close:()=>sheet.close()};
 }
