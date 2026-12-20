@@ -1,6 +1,6 @@
 import {fmt} from './util.js';
 import {mikyalMark} from './mikyal-pilot-ui.js';
-import {statementIdentity} from './mikyal-statement-export-paper.js';
+import {statementIdentity,statementPattern,issuerDetails} from './mikyal-statement-export-paper.js';
 import {encodeCanvas,readyPaperFont,pdfFromPages} from './mikyal-copy-paper.js';
 
 const W=880, M=38, I=W-2*M, maxSvg=100_000, maxCanvas=4096;
@@ -43,9 +43,14 @@ function layout(model){
   const brandW=49,brandX=left(0,brandW),{brand,description,issuedBy}=statementIdentity(T);rect(brandX,27,brandW,brandW,C.brand,'none',13);shapes.push({type:'logo',x:brandX+10,y:37,paths:marks});
   txt(brand,at(63,330,start),48,23,700);const descLines=lines(description,325,13);
   block(descLines,at(63,325,start),72,13,19,400,C.dim,start,dir);
-  const issueX=at(I-367,367,end),issuerLines=lines(issuer,365,16,700);
-  txt(issuedBy,issueX,45,13,700,C.dim,end);block(issuerLines,issueX,69,16,20,700,C.brand,end,firstDirection(issuer,dir));
-  let y=Math.max(92,72+(descLines.length-1)*19+17,69+(issuerLines.length-1)*20+18);rect(M,y,I,1,C.rule);y+=54;
+  const issueX=at(I-367,367,end),issuerLines=lines(issuer.name,365,16,700);
+  txt(issuedBy,issueX,45,13,700,C.dim,end);block(issuerLines,issueX,69,16,20,700,C.brand,end,firstDirection(issuer.name,dir));
+  let issueY=69+(issuerLines.length-1)*20;
+  for(const [label,value,nativeDir] of issuerDetails(issuer,T)){
+    const v=label+' '+(nativeDir==='ltr'?'\u2066'+value+'\u2069':value),seq=lines(v,365,13);
+    issueY+=16;block(seq,issueX,issueY,13,17,400,C.dim,end,dir);issueY+=(seq.length-1)*17;
+  }
+  let y=Math.max(92,72+(descLines.length-1)*19+17,issueY+18);rect(M,y,I,1,C.rule);y+=54;
   txt(T('كشف الحساب','Account statement'),at(0,I,start),y,37,700);y+=38;
   const settings=[{w:250,label:T('الطرف','Account'),val:account},{w:362,label:T('الفترة','Period'),val:'\u2066'+range.from+'\u2069 '+T('إلى','to')+' \u2066'+range.to+'\u2069',direction:dir},{w:162,label:T('العملة','Currency'),val:company.currency,direction:'ltr'}];
   let offset=0,metaHeight=0;for(const {w,label,val,direction} of settings){
@@ -71,7 +76,7 @@ function layout(model){
   function row(data,heading=false){
     if(y>maxSvg)throw Error('STATEMENT_IMAGE_TOO_LONG');
     const wrap=cells.map(({w},i)=>lines(data[i],w,heading?14:15,heading||i===4?700:400));
-    const height=17+Math.max(...wrap.map(l=>l.length))*21;rect(M,y,I,height,heading?C.head:C.paper);
+    const height=17+Math.max(...wrap.map(l=>l.length))*21;rect(M,y,I,height,heading?C.head:'none');
     cells.forEach(({offset,w,align},i)=>block(wrap[i],at(offset,w,align),y+24,heading?14:15,21,heading||i===4?700:400,i===4&&!heading?C.brand:heading?C.dim:C.ink,align,heading?dir:i===1?firstDirection(data[i],dir):'ltr'));
     y+=height;rect(M,y-1,I,1,C.rule);
   }
@@ -90,6 +95,13 @@ function drawCanvas(scene,{paperHeight=scene.height,maxRate=2.5}={}){
   const rate=Math.min(maxRate,maxCanvas/height,maxCanvas/W),canvas=document.createElement('canvas');
   canvas.width=Math.round(W*rate);canvas.height=Math.round(height*rate);const c=canvas.getContext('2d');if(!c)throw Error('STATEMENT_IMAGE_UNAVAILABLE');
   c.scale(canvas.width/W,canvas.height/height);c.fillStyle=C.paper;c.fillRect(0,0,W,height);
+  const weave=statementPattern;
+  const strokes=weave.strokes.map(([color,width,d])=>[color,width,new Path2D(d)]);
+  c.lineJoin='round';c.lineCap='round';
+  for(let y=0;y<height;y+=weave.height){for(let x=0;x<W;x+=weave.width){
+    c.save();c.translate(x,y);for(const [color,width,path] of strokes){c.strokeStyle=color;c.lineWidth=width;c.stroke(path);}c.restore();
+  }}
+  c.lineWidth=1;
   for(const s of shapes){
     if(s.type==='text'){c.font=font(s.size,s.weight);c.textBaseline='alphabetic';c.textAlign=s.align;c.direction=s.direction;c.fillStyle=s.fill;c.fillText(s.value,s.x,s.y);}
     if(s.type==='rect'){c.beginPath();if(s.r)c.roundRect(s.x,s.y,s.w,s.h,s.r);else c.rect(s.x,s.y,s.w,s.h);if(s.fill!=='none'){c.fillStyle=s.fill;c.fill();}if(s.stroke!=='none'){c.strokeStyle=s.stroke;c.stroke();}}
@@ -114,7 +126,9 @@ async function svg(scene,signal){
     const anchor=(s.align==='right')===(s.direction==='rtl')?'start':'end';
     return `<text x="${s.x}" y="${s.y}" font-size="${s.size}" font-weight="${s.weight}" fill="${s.fill}" text-anchor="${anchor}" direction="${s.direction}" unicode-bidi="embed">${esc(s.value)}</text>`;
   }).join('');
-  const doc=`<svg xmlns="http://www.w3.org/2000/svg" xml:lang="${lang}" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" role="img" aria-labelledby="statement-title"><title id="statement-title">${esc(title)}</title><metadata>${esc(licenses.join('\n\n'))}</metadata><style>${css.join('')}</style><rect width="${W}" height="${height}" fill="${C.paper}"/><g font-family="${esc(face)}">${body}</g></svg>`;
+  const weave=statementPattern;
+  const pattern=`<defs><pattern id="mse-pattern" width="${weave.width}" height="${weave.height}" patternUnits="userSpaceOnUse">${weave.strokes.map(([stroke,width,d])=>`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}</pattern></defs>`;
+  const doc=`<svg xmlns="http://www.w3.org/2000/svg" xml:lang="${lang}" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" role="img" aria-labelledby="statement-title"><title id="statement-title">${esc(title)}</title><metadata>${esc(licenses.join('\n\n'))}</metadata><style>${css.join('')}</style><rect width="${W}" height="${height}" fill="${C.paper}"/>${pattern}<rect width="${W}" height="${height}" fill="url(#mse-pattern)" aria-hidden="true"/><g font-family="${esc(face)}">${body}</g></svg>`;
   return new Blob([doc],{type:'image/svg+xml;charset=utf-8'});
 }
 

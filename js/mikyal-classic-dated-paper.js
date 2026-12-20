@@ -46,12 +46,10 @@ export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunSh
   const dateControls=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut,run});
   return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,exportRows,print})),out);
 }
-export function classicStatementControls({N,bind,party,from,to,quickDates,reset,buttons,imageButtons,imageLabel,imageFeedback,share,out}){
+export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exports,imageFeedback,out}){
   const dates=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange:reset});
-  const [run,xls,csv,pdf]=buttons;
-  const img=h('div',{class:'mse-art-buttons',role:'group','aria-labelledby':'mse-art-label'},h('span',{id:'mse-art-label'},imageLabel),imageButtons);
   return [h('div',{class:'rdp-config noprint'},h('div',{class:'rdp-picker'},field(N('الطرف','Account'),party)),dates,
-    h('div',{class:'rdp-toolbar mse-actions'},run,h('div',{class:'rdp-exports'},xls,csv,pdf),h('div',{class:'mse-output-actions'},img,share)),imageFeedback),out];
+    h('div',{class:'rdp-toolbar mse-actions'},run,exports),imageFeedback),out];
 }
 export {action as datedPaperAction};
 export function datedLineDetails({base,parts,unitCost,T}){

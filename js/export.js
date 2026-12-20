@@ -17,7 +17,7 @@ function zip(files) {   // طريقة التخزين (STORE)
 }
 const esc = s => String(s ?? '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
-export function toXlsx(rows, sheet = 'تقرير', {rtl = true, statement = false, issuer, brand, issuedBy} = {}) {
+export function toXlsx(rows, sheet = 'تقرير', {rtl = true, statement = false, issuer, brand, issuedBy, issuerContact} = {}) {
   const style=(ri,ci)=>statement?(ri===0?' s="1"':ci===1?' s="2"':''):'';
   const sd = rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => typeof v === 'number' && Number.isFinite(v)
     ? `<c r="${col(ci)}${ri + 1}"${style(ri,ci)}><v>${v}</v></c>` : `<c r="${col(ci)}${ri + 1}"${style(ri,ci)} t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('') + '</row>').join('');
@@ -25,7 +25,9 @@ export function toXlsx(rows, sheet = 'تقرير', {rtl = true, statement = fals
   const sheetPr=statement?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'';
   const page=statement?'<pageMargins left="0.32" right="0.32" top="0.42" bottom="0.42" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>':'';
   const pane=statement?'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>':'';
-  const heading=statement&&issuer?'<headerFooter><oddHeader>'+esc('&'+(rtl?'R':'L')+String(brand||'').replaceAll('&','&&')+'&'+(rtl?'L':'R')+String(issuedBy||'').replaceAll('&','&&')+' '+String(issuer).replaceAll('&','&&'))+'</oddHeader></headerFooter>':'';
+  const hf=value=>esc(String(value||'').replace(/\s+/gu,' ').replaceAll('&','&&'));
+  const contact=issuerContact?'<oddFooter>&amp;C'+hf(Array.from(issuerContact).slice(0,110).join(''))+'</oddFooter>':'';
+  const heading=statement&&issuer?'<headerFooter><oddHeader>&amp;'+(rtl?'R':'L')+hf(brand)+'&amp;'+(rtl?'L':'R')+hf(issuedBy)+' '+hf(issuer)+'</oddHeader>'+contact+'</headerFooter>':'';
   const stylePart=statement?'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>':'';
   const styleRel=statement?'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>':'';
   const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF006452"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
