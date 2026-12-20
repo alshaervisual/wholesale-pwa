@@ -502,7 +502,7 @@ async function items(ctx) {
   if(mode==='file'&&id){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(x=>x.id===biz),params=new URLSearchParams(q);
     const active=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&['sales.create','reports.view','reports.view_cost','inventory.adjust'].some(x=>can(ctx.perms,x));
-    if(!business||!active())return h('div',{},top('ملف الصنف'),h('p',{role:'alert'},'ما عندك صلاحية لقراءة ملف المخزون.'),h('a',{href:'#/items'},'إدارة الأصناف'));
+    if(!business||!active())return h('div',{},top(mkText('ملف الصنف','Product profile')),h('p',{role:'alert'},mkText('ما عندك صلاحية لقراءة ملف المخزون.','Your account cannot view this product profile.')),h('a',{href:'#/items'},mkText('إدارة الأصناف','Manage products (Arabic)')));
     return mountProductProfile({ctx,business,id,active,view:['overview','moves','units','suppliers','refs'].includes(tab)?tab:'overview',initial:statementRange(params.get('from'),params.get('to')),canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canOpen:source=>active()&&(source==='sales_invoices'||can(ctx.perms,'purchases.create')),read:rpc,select:dbSelect,classic:()=>product360(id,{canEdit}),backHref:'#/inventory',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   const workTabs=tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ['conflicts', 'تعارض الباركودات' + (cat.conflicts?.length ? ` (${cat.conflicts.length})` : '')], ...(canEdit && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {

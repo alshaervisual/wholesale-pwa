@@ -115,3 +115,9 @@ body:has(.mk-purchase){background:var(--ground)}
 .mk-inventory-report .mp-inv-report-row .mp-bill-who>:is(strong,small){white-space:normal;overflow-wrap:anywhere}
 .mk-inventory-report .mp-inv-report-classic{max-inline-size:100%;white-space:normal}
 .mk-inventory-report .mp-metrics>div{display:grid;grid-row:span 2;grid-template-rows:subgrid}
+
+.mk-product-profile:dir(ltr) .mp-sp-back svg{transform:none}
+.mk-product-profile .mp-profile-row .mp-bill-who{min-width:0}
+.mk-product-profile .mp-profile-row .mp-bill-who>:is(strong,small){white-space:normal;overflow-wrap:anywhere}
+.mk-product-profile .mp-metrics>div{display:grid;grid-row:span 2;grid-template-rows:subgrid}
+.mk-product-profile .mp-profile-tabs a{text-align:center;overflow-wrap:anywhere}
