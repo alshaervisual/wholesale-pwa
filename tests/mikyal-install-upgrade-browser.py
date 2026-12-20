@@ -2,9 +2,9 @@
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from functools import partial
-import threading
+import re,threading
 from playwright.sync_api import sync_playwright,expect
-ROOT=Path(__file__).resolve().parents[1]; NEW='mikyal-install-refresh-c01'; STATE={'old':True}; EVENTS=[]
+ROOT=Path(__file__).resolve().parents[1]; NEW=re.search(r"const V = '([^']+)'",(ROOT/'sw.js').read_text())[1]; STATE={'old':True}; EVENTS=[]
 OLD_NAME='اسم التطبيق القديم'
 OLD_INDEX=f'''<!doctype html><meta charset="utf-8"><title>{OLD_NAME}</title><link rel="manifest" href="manifest.webmanifest"><script>navigator.serviceWorker.register('sw.js');</script><h1>{OLD_NAME}</h1>'''.encode()
 OLD_WORKER=b'''const V='mikyal-composite-count-c01';self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(['./','index.html','manifest.webmanifest'])).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.mode==='navigate')e.respondWith(fetch(e.request).catch(()=>caches.open(V).then(c=>c.match(new URL('index.html',location.href).href))));});'''
