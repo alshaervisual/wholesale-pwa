@@ -2318,7 +2318,7 @@ async function invoicesClassic({biz,allowed,initialKind}) {
     if(!active())return;scanning?.abort();scanning=new AbortController();scanWithCamera(go,{signal:scanning.signal,locale:currentLanguage,show:v=>barcodeSheet(v,currentLanguage()),error:m=>toast(m,'error',currentLanguage())});
   }},iconEl('scan-barcode')),'aria-label','مسح باركود الفاتورة بالكاميرا','Scan invoice barcode'):null;
   root.append(workspaceHeading(N('الفواتير','Invoices'),N('كاشف الفواتير','Classic invoice finder'),N('ابحث برقم الفاتورة أو الباركود أو اسم الطرف.','Search by invoice number, barcode, customer or supplier.'),'receipt'),h('div',{class:'mk-work-actions'},classicLink),kindTabs,
-    h('div',{class:'mk-work-panel mk-classic-finder-panel'},h('p',{class:'mk-catalog-legacy-note muted',lang:'en',dir:'ltr'},'Some classic invoice actions are still in Arabic.'),h('div',{class:'mk-work-fields'},field(N('بحث','Search'),q),cam),h('div',{class:'mk-work-fields mk-classic-finder-filters'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الحالة','Payment state'),status)),sum,box));
+    h('div',{class:'mk-work-panel mk-classic-finder-panel'},h('div',{class:'mk-work-fields'},field(N('بحث','Search'),q),cam),h('div',{class:'mk-work-fields mk-classic-finder-filters'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الحالة','Payment state'),status)),sum,box));
   bind(draw);copy.mount(root);return root;
 }
 

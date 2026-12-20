@@ -586,8 +586,6 @@ input[type="search"]::-webkit-search-cancel-button{
 .mk-settings-workspace #store-card>.mk-settings-store-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-block-start:10px}
 .mk-settings-workspace .mk-settings-store-actions>.tg{flex:1 1 180px}
 
-.mk-catalog-legacy-note{display:none}
-.mk-catalog-workspace[lang=en] .mk-catalog-legacy-note{display:block}
 
 :root[data-theme=dark] .mk-workspace.mk-catalog-workspace .tabs button.on{color:var(--brand)}
 .mk-workspace #si-done{color:var(--ok);overflow-wrap:anywhere}
@@ -612,7 +610,6 @@ input[type="search"]::-webkit-search-cancel-button{
 
 :is(.mk-classic-sync,#server-log,#audit-log) .tw :is(th,td){text-align:start}
 
-.mk-classic-finder[lang=en] .mk-catalog-legacy-note{display:block}
 .mk-classic-finder .mk-classic-finder-panel{display:grid;gap:10px}
 .mk-classic-finder #fnd-sum:empty{display:none}
 .mk-classic-finder #fnd-sum>dl{width:100%;margin:0}
