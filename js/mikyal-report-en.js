@@ -34,7 +34,7 @@ export const reportEnglish=Object.freeze({
   "مرتبطة بالمخزون": "Inventory-related",
   "تشغيلية": "Operating",
   "معاينة وتصدير": "Preview and export",
-  "التقرير القديم والتصدير": "Classic report and export (Arabic)",
+  "التقرير القديم والتصدير": "Classic report and export",
   "لقطة حالية": "Current snapshot",
   "التصفية": "Filter",
   "الترتيب بالاسم": "Sort by name",
