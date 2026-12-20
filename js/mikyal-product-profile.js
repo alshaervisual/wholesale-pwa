@@ -1,3 +1,4 @@
+import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} from './mikyal-report-filters.js';
 import {h,monthStart,today} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
@@ -39,12 +40,20 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
   const title=h('header',{class:'mp-head'}),body=h('div',{class:'mp-profile-content'}),rail=h('aside',{class:'mp-profile-rail'}),tabs=h('nav',{class:'mp-tabs mp-profile-tabs','aria-label':'أقسام ملف الصنف'});
   const period=h('dialog',{class:'mp-picker-sheet mp-register-period mp-profile-period',dir:'rtl','aria-labelledby':'mp-profile-period-title'}),from=h('input',{type:'date',id:'mp-profile-from',required:true}),to=h('input',{type:'date',id:'mp-profile-to',required:true}),warning=h('p',{role:'alert',class:'mp-register-error'});
-  const when=()=>h('div',{class:'mp-stock-window'},h('span',{class:'muted'},validProductRangeLabel(range)),act('الفترة',()=>{from.value=range.from;to.value=range.to;warning.textContent='';period.showModal();period.dispatchEvent(new Event('profileperiod'));},'calendar'));
+  let moveType='',moveOrder='newest',movementSnapshot=null,movementAt=0,exporting=false;
+  const movePicker=reportFilters({get:()=>({...range,moveType,moveOrder}),defaults:()=>({...filterDefault(),moveType:'',moveOrder:'newest'}),
+    dimensions:()=>[['moveType','نوع الحركة',[['','كل الحركات'],...[...new Set((movement?.rows||[]).map(r=>r.type))].map(t=>[t,types[t]||t])]],['moveOrder','الترتيب',[['newest','الأحدث أولاً'],['oldest','الأقدم أولاً']]]],
+    onApply:next=>{range={from:next.from,to:next.to};moveType=next.moveType;moveOrder=next.moveOrder;window.history.replaceState(window.history.state,'',href(view));load();}});
+  const fresh=()=>movementSnapshot&&frame.isConnected&&current()&&canCost()&&navigator.onLine&&Date.now()-movementAt<120000;
+  const exp=filterAction('معاينة وتصدير',async()=>{if(!fresh()||exporting)return;const doc=movementSnapshot;exporting=true;
+    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&movementSnapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&movementSnapshot===doc,signal});}finally{exporting=false;}
+  },'report-export','download');exp.disabled=true;
+  const when=()=>h('div',{class:'mp-stock-window'},h('span',{class:'muted'},validProductRangeLabel(range)),view==='moves'?h('div',{class:'mp-report-export-actions'},filterAction('تصفية وفرز',movePicker.open,'report-filters'),exp):act('الفترة',()=>{from.value=range.from;to.value=range.to;warning.textContent='';period.showModal();period.dispatchEvent(new Event('profileperiod'));},'calendar'));
   const dateField=(label,node)=>{const caption=h('small',{class:'mp-period-date'});const dial=()=>caption.textContent=statementRange(node.value,node.value)?periodDate.format(new Date(node.value+'T12:00:00Z')):'';node.addEventListener('input',dial);node.addEventListener('change',dial);period.addEventListener('focusin',dial);period.addEventListener('profileperiod',dial);return h('label',{for:node.id},label,node,caption);};
-  period.append(h('header',{},h('h2',{id:'mp-profile-period-title'},'الفترة'),act('إلغاء',()=>period.close())),h('form',{class:'mp-period-fields',onsubmit:e=>{e.preventDefault();const next=statementRange(from.value,to.value);if(!next){warning.textContent='اختَر تاريخي بداية ونهاية بالترتيب الصحيح.';return;}range=next;history.replaceState(history.state,'',href(view));period.close();load();}},h('p',{class:'muted'},'حدّد بداية ونهاية الفترة اللي بدك تعرضها.'),h('div',{class:'mp-profile-period-pair'},dateField('من',from),dateField('إلى',to)),warning,h('button',{type:'submit',class:'btn mp-primary'},'تطبيق')));
+  period.append(h('header',{},h('h2',{id:'mp-profile-period-title'},'الفترة'),act('إلغاء',()=>period.close())),h('form',{class:'mp-period-fields',onsubmit:e=>{e.preventDefault();const next=statementRange(from.value,to.value);if(!next){warning.textContent='اختَر تاريخي بداية ونهاية بالترتيب الصحيح.';return;}range=next;window.history.replaceState(window.history.state,'',href(view));period.close();load();}},h('p',{class:'muted'},'حدّد بداية ونهاية الفترة اللي بدك تعرضها.'),h('div',{class:'mp-profile-period-pair'},dateField('من',from),dateField('إلى',to)),warning,h('button',{type:'submit',class:'btn mp-primary'},'تطبيق')));
   const history=h('dialog',{class:'mp-picker-sheet mp-stock-tools',dir:'rtl','aria-labelledby':'mp-profile-history-title'}),historyBody=h('div',{role:'status'});
   history.append(h('header',{},h('h2',{id:'mp-profile-history-title'},'تاريخ مراجعة فاتورة البيع'),act('إغلاق',()=>history.close())),historyBody);
-  const frame=h('div',{class:'mk-purchase mk-product-profile',dir:'rtl'},brand,h('div',{class:'mp-body'},title,tabs,body),rail,h('div',{class:'mp-dock'},nav),more,period,history);
+  const frame=h('div',{class:'mk-purchase mk-product-profile',dir:'rtl'},brand,h('div',{class:'mp-body'},title,tabs,body),rail,h('div',{class:'mp-dock'},nav),more,period,history,movePicker.sheet);
   const simple=(label,tryAgain=false)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},label),tryAgain?act('أعد التحميل',load):null);
   async function openHistory(doc){
     if(!current()||!canOpen('sales_invoices'))return;
@@ -74,14 +83,18 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
       body.replaceChildren(skeleton('المورد المرتبط بالصنف',[shown,h('p',{class:'muted'},'إجمالي المورد مش محصور بفترة الأداء أعلاه.')]),skeleton('المستندات المرتبطة',list([line('فواتير مرتبطة بحركة الصنف','المراجع اللي تسمح فيها الصلاحية',null,'receipt',href('refs'))])),act('إدارة موردي الصنف',classic));return;
     }
     if(!can||!movement){body.replaceChildren(when(),simple(can?'ما قدرنا نتحقق من حركات الفترة.':'حركة الصنف تحتاج صلاحية تقارير التكلفة.',can));return;}
-    const movementRows=movement.rows.map(r=>{const meta=refs.get(r.source+':'+r.source_id);return line(types[r.type]||r.type,[r.date,' · ',meta?mark(meta.doc_no):'حركة مخزون'],qty(r.qty,true),meta?'receipt':'package',meta?docTables[r.source].path+meta.id:null);});
-    if(view==='moves'){body.replaceChildren(when(),metrics([row('الرصيد أول الفترة',qty(movement.opening)),row('الرصيد آخر الفترة',qty(movement.closing))]),skeleton('الحركات المؤكدة',movementRows.length?list(movementRows):simple('ما في حركات مسجّلة لهالفترة.')),note('الحركات تشمل كل المستودعات. رصيد آخر الفترة مش بالضرورة رصيد اليوم.'),refsPartial?simple('بعض مراجع المستندات ما كانت متاحة. الحركات لسه معروضة.',true):document.createDocumentFragment());return;}
+    const shown=movement.rows.filter(r=>!moveType||r.type===moveType);if(moveOrder==='oldest')shown.reverse();
+    const movementRows=shown.map(r=>{const meta=refs.get(r.source+':'+r.source_id);return line(types[r.type]||r.type,[r.date,' · ',meta?mark(meta.doc_no):'حركة مخزون'],qty(r.qty,true),meta?'receipt':'package',meta?docTables[r.source].path+meta.id:null);});
+    if(view==='moves'){
+      const unit=item.base?.unit_name||'وحدة أساس';
+      movementSnapshot={title:'حركة الصنف: '+item.name,business:business.name,name:'product-movement-'+range.from+'-'+range.to,scope:[`الفترة: ${filterDateLabel(range)}`,`نوع الحركة: ${moveType?(types[moveType]||moveType):'كل الحركات'}`,`الوحدة: ${unit}`,'كل المستودعات'],totals:[['الرصيد الكامل أول الفترة',movement.opening],['الرصيد الكامل آخر الفترة',movement.closing]],columns:['التاريخ','نوع الحركة','الكمية بالوحدة الأساسية','المستند'],rows:shown.map(r=>[r.date,types[r.type]||r.type,r.qty,refs.get(r.source+':'+r.source_id)?.doc_no||''])};movementAt=Date.now();exp.disabled=false;
+      body.replaceChildren(when(),metrics([row('الرصيد أول الفترة',qty(movement.opening)),row('الرصيد آخر الفترة',qty(movement.closing))]),moveType?filterChip('نوع الحركة',types[moveType]||moveType):document.createDocumentFragment(),skeleton('الحركات المؤكدة',movementRows.length?list(movementRows):simple(moveType?'ما في حركات مطابقة للتصفية.':'ما في حركات مسجّلة لهالفترة.')),note('الحركات تشمل كل المستودعات. رصيد آخر الفترة مش بالضرورة رصيد اليوم.'),refsPartial?simple('بعض مراجع المستندات ما كانت متاحة. الحركات لسه معروضة.',true):document.createDocumentFragment());return;}
     const linked=[...refs.values()].map(r=>line(docTables[r.table].name,[r.date,' · ',mark(r.doc_no)],null,'receipt',docTables[r.table].path+r.id));
     const sales=[...refs.values()].filter(r=>r.table==='sales_invoices');
     body.replaceChildren(linked.length?list(linked):simple('ما في مراجع فواتير مؤكدة ومتاحة لهالفترة.'),...(sales.length? [list(sales.map(doc=>h('button',{class:'mp-archive-row mp-profile-row mp-profile-history',type:'button',onclick:()=>openHistory(doc)},h('span',{class:'mp-bill-mark'},icon('file-text')),h('span',{class:'mp-bill-who'},h('strong',{},'تاريخ مراجعة فاتورة البيع'),h('small',{},mark(doc.doc_no))))))]:[]),note('المراجع تخص حركات الصنف بالفترة، مش فهرس لكل الفواتير. فتح المستند حسب صلاحية نوعه.'),refsPartial?simple('بعض المراجع تعذّر التحقق منها.',true):document.createDocumentFragment());
   }
   async function load(){
-    req?.abort();const r=new AbortController();req=r;item=null;refs=new Map();refsPartial=false;stockVal=null;profit=null;profitState='busy';movement=null;suppliers=null;
+    req?.abort();const r=new AbortController();req=r;item=null;refs=new Map();refsPartial=false;stockVal=null;profit=null;movementSnapshot=null;exp.disabled=true;profitState='busy';movement=null;suppliers=null;
     if(!current(r))return;if(!navigator.onLine){kind='offline';draw();return;}kind='loading';draw();
     const opts={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(12000)])};const base={p_business:business.id};const window={...base,p_from:range.from,p_to:range.to};
     try{
@@ -101,5 +114,5 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
     }catch{if(current(r)){kind=navigator.onLine?'error':'offline';draw();}}
   }
   window.addEventListener('online',load,{signal});window.addEventListener('offline',load,{signal});
-  frame.stockBoard={dispose(){life.abort();req?.abort();if(more.open)more.close();if(period.open)period.close();if(history.open)history.close();}};load();return frame;
+  frame.stockBoard={dispose(){life.abort();req?.abort();if(more.open)more.close();if(period.open)period.close();if(history.open)history.close();if(movePicker.sheet.open)movePicker.sheet.close();}};load();return frame;
 }

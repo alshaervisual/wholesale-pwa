@@ -96,7 +96,7 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
             pid=q['id'][0][4:-1];part='c4959ea7-cc03-4919-9484-99028f08ac3b' if k=='purchase_invoices' else '750bab42-0986-40b6-b720-921127f33715';
             if k=='payments':
                 incoming=pid=='3748caac-411d-4524-9db2-12ed468851fe';party='750bab42-0986-40b6-b720-921127f33715' if incoming else 'c4959ea7-cc03-4919-9484-99028f08ac3b';assert q['party_id']==['eq.'+party] and 'payments_cash_account_id_business_id_fkey' in q['select'][0],q
-                reply=[{'id':pid,'business_id':BIZ,'party_id':party,'doc_no':'REC-0012' if incoming else 'PAY-0105','direction':'in' if incoming else 'out','cash_accounts':{'name':'الصندوق الرئيسي'}}]
+                reply=[{'id':pid,'business_id':BIZ,'party_id':party,'doc_no':'REC-0012' if incoming else 'PAY-0105','direction':'in' if incoming else 'out','ledger':'customer' if incoming else 'supplier','reversal_of':None,'cash_accounts':{'name':'الصندوق الرئيسي'}}]
             else:
                 col='supplier_id' if k=='purchase_invoices' else 'customer_id';assert q[col]==['eq.'+part],q
                 reply=[{'id':pid,'business_id':BIZ,col:part,'doc_no':'P-00322' if k=='purchase_invoices' else 'S-01042','status':'posted'}]

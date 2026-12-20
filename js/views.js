@@ -10,6 +10,7 @@ import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-
 import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
 import { mountInvoiceFinder, kinds as correctionKinds, findPath } from './mikyal-invoice-finder.js';
 import { mountOperationLogs } from './mikyal-operation-logs.js';
+import { mountSupplierReport } from './mikyal-report-supplier.js';
 import { mountReportsBoard, reportPages } from './mikyal-reports-board.js';
 import { mountInventoryReport } from './mikyal-inventory-reports.js';
 import { mountProductProfile } from './mikyal-product-profile.js';
@@ -1047,10 +1048,15 @@ async function reports(ctx) {
   const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor;
   const permitted=key=>active()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,key);
   const business=ctx.businesses.find(x=>x.id===biz);
+  if(view==='supplier-purchases'||view==='supplier-payments'){
+    const active=()=>permitted('reports.view');
+    if(!business||!active())return workspace('التقارير','الموردون','ما عندك صلاحية لعرض التقرير.','lock',h('a',{class:'btn sec',href:'#/reports'},'رجوع للتقارير'));
+    return mountSupplierReport({ctx,business,active,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:view==='supplier-purchases'?'purchase':'payment',select:dbSelect,params,canOpen:()=>permitted('purchases.create')});
+  }
   if(view==='classic'){
     const requested=REPORTS.some(([key])=>partyId===key)?partyId:'summary';const allowed=({summary:'reports.view_cost',compare:'reports.view_cost',profit:'reports.view_cost',stock:'reports.view_cost',debts:'reports.view',statement:'reports.view',cash:'reports.view',expenses:'reports.view',counts:'reports.view_cost',people:'finance.manage',item:'reports.view_cost',integrity:'reports.view_cost'});
     const filtered=REPORTS.filter(([key])=>permitted(allowed[key]));
-    return h('div',{},top('التقارير القديمة',h('a',{href:'#/reports',class:'btn sec'},'التقارير الجديدة')),filtered.length?tabs(filtered,filtered.some(([key])=>key===requested)?requested:filtered[0][0],async k=>reportTab(k)):h('p',{role:'alert'},'لا توجد تقارير متاحة لهالصلاحية.'));
+    return h('div',{},top('التقارير القديمة',h('a',{href:'#/reports',class:'btn sec'},'التقارير الجديدة')),filtered.length?tabs(filtered,filtered.some(([key])=>key===requested)?requested:filtered[0][0],async k=>reportTab(k,null,k===requested?{...statementRange(params.get('from'),params.get('to')),second:statementRange(params.get('f2'),params.get('t2'))}:null)):h('p',{role:'alert'},'لا توجد تقارير متاحة لهالصلاحية.'));
   }
   if(!business||!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('التقارير'),h('p',{role:'alert'},'ما قدرنا نتحقق من بيانات المنشأة للتقارير.'));
   return mountReportsBoard({ctx,business,active,permitted,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click(),view:Object.hasOwn(reportPages,view)||view==='report-unavailable'?view:'',params});
@@ -1062,7 +1068,7 @@ function reportTab(k, initialParty, initialPeriod) {
   const extra = h('div'); let party, prod, f2, t2;
   if (k === 'statement') { const opts=partyOpts(['customer', 'supplier', 'both']);if(initialParty&&!opts.some(([id])=>id===initialParty.id))opts.push([initialParty.id,initialParty.name]);party=sel(opts,initialParty?.id||'',{id:'r-party'});extra.append(field('الطرف',party)); }
   if (k === 'item') { prod = sel(cat.products.map(p => [p.id, p.name]), '', { id: 'r-prod' }); extra.append(field('الصنف', prod)); }
-  if (k === 'compare') { f2 = h('input', { type: 'date', id: 'r-from2' }); t2 = h('input', { type: 'date', id: 'r-to2' }); extra.append(h('div', { class: 'row' }, field('من (الثانية)', f2), field('إلى (الثانية)', t2))); }
+  if (k === 'compare') { f2 = h('input', { type: 'date', id: 'r-from2', value:initialPeriod?.second?.from }); t2 = h('input', { type: 'date', id: 'r-to2', value:initialPeriod?.second?.to }); extra.append(h('div', { class: 'row' }, field('من (الثانية)', f2), field('إلى (الثانية)', t2))); }
   const SUM = [['net_sales', 'صافي المبيعات'], ['cogs', 'تكلفة البضاعة المباعة (FIFO + تسويات المواصلات)'], ['gross_profit', 'مجمل الربح'], ['damage_and_count_loss', 'تالف وفروق جرد'], ['operating_expenses', 'مصاريف تشغيلية'], ['salaries', 'رواتب'], ['transfer_fees', 'عمولات تحويل'], ['supplier_discounts', 'خصومات موردين'], ['supplier_return_difference', 'فروق مرتجعات الموردين'], ['net_profit', 'صافي الربح'], ['purchases', 'المشتريات'], ['unitemized_pending_amount', 'مبيعات غير مفصلة معلّقة'], ['unitemized_cost_from_count', 'تكلفتها من الجرد'], ['unitemized_estimated_profit', 'ربحها التقديري (غير داخل في صافي الربح)'], ['stock_value_now', 'قيمة المخزون الآن'], ['receivables', 'ديون الزبائن'], ['payables', 'ديون الموردين'], ['cash_total', 'إجمالي الصناديق']];
   const run = guardOnline(async () => {
     const A = { p_business: B() }; const per = { ...A, p_from: from.value, p_to: to.value }; out.replaceChildren(h('p', { class: 'muted' }, 'جارٍ الحساب من قاعدة البيانات…'));

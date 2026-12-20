@@ -50,7 +50,7 @@ try:
    for k,needle in spec:
     route(k);expect(content).to_contain_text(needle);expect(content).not_to_contain_text('999,999');grab(k)
     if k=='comparison':
-     page.get_by_role('button',name='الفترة',exact=True).click();sheet=page.get_by_role('dialog',name='فترات المقارنة');expect(sheet).to_be_visible();grab('comparison-period',True);sheet.locator('#mp-report-f2').fill('2026-11-20');sheet.get_by_role('button',name='تطبيق').click();expect(sheet.get_by_role('alert')).to_contain_text('بالترتيب');sheet.get_by_role('button',name='إلغاء').click()
+     page.get_by_role('button',name='تصفية وفرز',exact=True).click();sheet=page.get_by_role('dialog',name='تصفية وفرز');expect(sheet).to_be_visible();grab('comparison-period',True);sheet.locator('#filter-f2').fill('2026-11-20');sheet.get_by_role('button',name='تطبيق').click();expect(sheet.get_by_role('alert')).to_contain_text('تاريخ بداية');sheet.get_by_role('button',name='إلغاء').click()
     if k=='cash':
      page.locator('#mp-report-cash').select_option(second);expect(content).to_contain_text('عملة الصندوق مختلفة');expect(content).not_to_contain_text('9,850.00 ILS');page.locator('#mp-report-cash').select_option(first);expect(content).to_contain_text('9,850.00 ILS')
     if k=='integrity':expect(page.get_by_role('button',name='الفترة')).to_have_count(0)
