@@ -2419,12 +2419,11 @@ async function invoices(ctx){
 async function invoicesClassic({biz,allowed,initialKind,ctx,business}) {
   const copy=workspaceLocale(),{node:N,text:T,attr:A,bind}=copy,initialHash=location.hash,life=new AbortController();
   let root;
-  let kind=initialKind,rows=[],state='loading',report=null,request,invoiceRequest,scanning;
+  let kind=initialKind,paymentState='all',rows=[],state='loading',report=null,request,invoiceRequest,scanning;
   const active=()=>!life.signal.aborted&&location.hash===initialHash&&allowed(kind);
   const q=h('input',{id:'fnd-q',type:'search',autocomplete:'off',enterkeyhint:'search',dir:'auto'});
   A(q,'placeholder','رقم، باركود أو اسم','No., barcode or name');
   const from=h('input',{type:'date',id:'fnd-from',value:new Date(Date.now()-90*864e5).toISOString().slice(0,10)}),to=h('input',{type:'date',id:'fnd-to',value:today()});
-  const status=sel([['all',N('كل الحالات','All payment states')],['open',N('عليها متبقي','Balance remaining')],['partial',N('دفع جزئي','Partly unpaid')],['debt',N('آجلة (بلا دفع)','Full amount unpaid')],['paid',N('مدفوعة بالكامل','Paid in full')]],'all',{id:'fnd-status'});
   const box=h('div',{id:'fnd-list','aria-live':'polite'}),sum=h('div',{id:'fnd-sum'});
   const classicLink=finderAction(N('كاشف الفواتير الجديد','New invoice finder'),{href:findPath(kind),kind:'mcf-outline'});
   const st=r=>{const total=Number(r.total),outstanding=Number(r.outstanding);return outstanding<=0.005?'paid':outstanding>=total-0.005?'debt':'partial';};
@@ -2441,7 +2440,7 @@ async function invoicesClassic({biz,allowed,initialKind,ctx,business}) {
       sum.replaceChildren();const msg=state==='loading'?T('جارٍ التحميل…','Loading invoices…'):state==='offline'?T('الكاشف يحتاج اتصالاً','Connect to the internet to find invoices.'):T('ما قدرنا نقرأ الفواتير.','Could not read the invoices.');
       box.replaceChildren(finderNotice(msg,state,report?h('small',{class:'mk-log-original'},T('تفاصيل الخادم: ','Server details: '),logDirection(report)):null));return;
     }
-    const text=norm(q.value),f=status.value;
+    const text=norm(q.value),f=paymentState;
     const list=rows.filter(r=>(!text||norm(r.doc_no).includes(text)||norm(r.party||'').includes(text))&&(f==='all'||(f==='open'?st(r)!=='paid':st(r)===f)));
     const total=list.reduce((a,r)=>a+Number(r.total),0),out=list.reduce((a,r)=>a+Number(r.outstanding),0);
     sum.replaceChildren(classicFinderTotals({T,count:list.length,total:money(total),remaining:money(out)}));
@@ -2467,14 +2466,14 @@ async function invoicesClassic({biz,allowed,initialKind,ctx,business}) {
   const signal=life.signal;
   window.addEventListener('hashchange',()=>{life.abort();request?.abort();invoiceRequest?.abort();scanning?.abort();},{once:true,signal});
   window.addEventListener('offline',load,{signal});window.addEventListener('online',load,{signal});
-  q.addEventListener('input',draw,{signal});status.addEventListener('change',draw,{signal});from.addEventListener('change',load,{signal});to.addEventListener('change',load,{signal});
+  q.addEventListener('input',draw,{signal});from.addEventListener('change',load,{signal});to.addEventListener('change',load,{signal});
   q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void go(q.value);}},{signal});
   const onKind=k=>{invoiceRequest?.abort();scanning?.abort();kind=k;classicLink.href=findPath(kind);void load();};
   const cam=cameraSupported()?A(finderAction('',{id:'fnd-cam',kind:'mcf-icon',glyph:'scan-barcode',click:()=>{
     if(!active())return;scanning?.abort();scanning=new AbortController();scanWithCamera(go,{signal:scanning.signal,locale:currentLanguage,show:v=>barcodeSheet(v,currentLanguage()),error:m=>toast(m,'error',currentLanguage())});
   }}),'aria-label','مسح باركود الفاتورة بالكاميرا','Scan invoice barcode'):null;
   bind(draw);
-  root=classicFinderPaper({ctx,business,copy,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:()=>kind,allowed,onKind,search:q,scan:cam,from,to,status,modern:classicLink,sum,list:box});
+  root=classicFinderPaper({ctx,business,copy,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:()=>kind,allowed,onKind,search:q,scan:cam,from,to,paymentState:()=>paymentState,onPaymentState:value=>{paymentState=value;draw();},modern:classicLink,sum,list:box});
   void load();
   return root;
 }

@@ -1,5 +1,6 @@
 import {h} from './util.js';
 import {iconEl as icon} from './icons.js';
+import {classicChoicePicker} from './mikyal-classic-dated-paper.js';
 import {currentLanguage} from './mikyal-more.js';
 import {mikyalMark,pilotMore,pilotNav} from './mikyal-pilot-ui.js';
 
@@ -7,7 +8,7 @@ const frameField=(title,input,glyph)=>h('div',{class:'mcf-field'},h('label',{for
 export function finderAction(label,{id,glyph,click,href,open,dataset,kind}={}){
   return h(href?'a':'button',{href,id,type:href?null:'button',class:'mcf-action'+(kind?' '+kind:''),onclick:click,dataset:open?{open}:dataset},glyph?icon(glyph):null,label);
 }
-export function classicFinderPaper({ctx,business,copy,applyTheme,kind,allowed,onKind,search,scan,from,to,status,modern,sum,list}){
+export function classicFinderPaper({ctx,business,copy,applyTheme,kind,allowed,onKind,search,scan,from,to,paymentState,onPaymentState,modern,sum,list}){
   const {node:N,text:T,attr:A,bind,mount}=copy;
   const more=pilotMore(currentLanguage(),ctx,{onLanguage:(_lang,sheet)=>sheet.close()});
   const nav=pilotNav('sales',currentLanguage(),e=>more.openMore(e.currentTarget));
@@ -19,9 +20,12 @@ export function classicFinderPaper({ctx,business,copy,applyTheme,kind,allowed,on
   function syncTypes(){for(const button of types.children){const type=button.dataset.tab;button.hidden=!allowed(type);button.setAttribute('aria-pressed',type===kind()?'true':'false');}}
   for(const [type,labels] of Object.entries(names).filter(([type])=>allowed(type)))types.append(finderAction(N(...labels),{dataset:{tab:type},click:()=>{if(type===kind()||!allowed(type))return;onKind(type);syncTypes();}}));
   const searchGroup=h('div',{class:'mcf-search'},frameField(N('بحث','Search'),search,'search'),scan);
-  const filters=h('div',{class:'mcf-filters'},frameField(N('من','From'),from),frameField(N('إلى','To'),to),frameField(N('الحالة','Payment state'),status,'chevron-down'));
+  const {field:status,sheet}=classicChoicePicker({copy,base:'fnd-status',triggerId:'fnd-status',labelText:['الحالة','Payment state'],title:['اختَر حالة الدفع','Choose a payment state'],
+    choices:[['all','كل الحالات','All payment states','layers'],['open','عليها متبقي','Balance remaining','wallet'],['partial','دفع جزئي','Partly unpaid','chart-bar'],['debt','آجلة (بلا دفع)','Full amount unpaid','receipt'],['paid','مدفوعة بالكامل','Paid in full','check']],
+    selected:paymentState,onPick:onPaymentState,attrName:'data-status-choice',fieldClass:'mcf-status'});
+  const filters=h('div',{class:'mcf-filters'},frameField(N('من','From'),from),frameField(N('إلى','To'),to),status);
   const main=h('div',{class:'mp-body mcf-main'},h('div',{class:'mcf-heading'},h('div',{},h('p',{},N('الفواتير','Invoices')),h('h1',{},N('كاشف الفواتير','Classic invoice finder')),h('p',{},N('ابحث برقم الفاتورة أو الباركود أو اسم الطرف.','Search by invoice number, barcode, customer or supplier.'))),modern),types,h('section',{class:'mcf-query'},searchGroup,filters),sum,list);
-  const root=h('div',{class:'mk-purchase mk-classic-finder'},brand,main,h('div',{class:'mp-dock'},nav),more);root.refreshFinderTypes=syncTypes;
+  const root=h('div',{class:'mk-purchase mk-classic-finder'},brand,main,h('div',{class:'mp-dock'},nav),more,sheet);root.refreshFinderTypes=syncTypes;
   bind(()=>{paintTheme();syncTypes();nav.refreshLabels(currentLanguage());nav.dir=T('rtl','ltr');});mount(root);return root;
 }
 export function classicFinderTotals({T,count,total,remaining}){

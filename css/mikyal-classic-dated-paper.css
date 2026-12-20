@@ -67,7 +67,7 @@
 .mk-statement-paper:dir(rtl) .rdp-performance-values dd>bdi{justify-content:flex-end}
 
 /* Report navigation uses the same in-app sheet and theme tokens as More. */
-.rdp-report-field #rdp-report-label{font-size:.75rem;color:var(--dim);font-weight:670}
+.rdp-report-field .rdp-choice-label{font-size:.75rem;color:var(--dim);font-weight:670}
 .rdp-report-field>button{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:.875rem;font-weight:680;text-align:start;cursor:pointer}
 .rdp-report-field>button>svg{position:static;transform:none;flex:none}
 .rdp-report-picker{overscroll-behavior:contain}.rdp-report-picker[open]{animation:mk-sheet-in var(--motion-duration-overlay) var(--motion-ease-enter)}
