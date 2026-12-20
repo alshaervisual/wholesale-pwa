@@ -15,6 +15,7 @@ def run(browser,theme,owner):
     def hook(r,k,d,url,perms,sent,tstate):
         if k=='sync_pull':
             reply=t.old.pull('ar',perms);reply['product_categories']=[dict(id='cat-food',name='مواد غذائية',business_id=B)];reply['parties'].extend([dict(id=ALT,name='المورد الثاني',party_type='both',business_id=B)])
+            next(row for row in reply['parties'] if row['id']==SUP)['name']='مورد الأرز'
             for row in reply['products']:
                 if row['id']=='rice':row.update(category_id='cat-food',status='active',updated_at='2026-12-19T10:01:00Z')
             reply['product_suppliers']=[dict(id='link-1',product_id='rice',supplier_id=SUP,supplier_sku='S-RICE',business_id=B,preferred_unit_id='rice-case',contract_price=85,is_active=True,is_default=True),dict(id='link-2',product_id='rice',supplier_id=ALT,supplier_sku='A-RICE',business_id=B,preferred_unit_id='rice-base',contract_price=18,is_active=True,is_default=False)]
@@ -38,7 +39,11 @@ def run(browser,theme,owner):
                 sent.append(op);x=op['payload']
                 if op['type']=='upsert':
                     assert x['table'] in ['products','product_units','product_suppliers'],x
-                    table=state.setdefault(x['table'],{});i=x['row']['id'];table[i]={**table.get(i,{}),**x['row'],'business_id':B};result={'id':i}
+                    table=state.setdefault(x['table'],{});i=x['row']['id'];candidate={**table.get(i,{}),**x['row'],'business_id':B}
+                    if x['table']=='product_units' and 'level_no' in candidate:
+                        assert 1 <= candidate['level_no'] <= 12
+                        assert not any(other_id!=i and row.get('product_id')==candidate['product_id'] and row.get('level_no')==candidate['level_no'] for other_id,row in table.items()),(candidate,table)
+                    table[i]=candidate;result={'id':i}
                 elif op['type']=='barcode_add':
                     assert x['kind']=='supplier' or x['kind']=='internal',x
                     u=state['product_units'][x['unit']];row={'id':x['id'],'business_id':B,'product_id':u['product_id'],'product_unit_id':u['id'],'barcode':x['barcode'],'supplier_id':x['supplier'],'barcode_kind':x['kind']};state.setdefault('product_barcodes',{})[row['id']]=row;result={'status':'ok','id':row['id']}
@@ -46,21 +51,28 @@ def run(browser,theme,owner):
                 reply.append({'op_id':op['op_id'],'status':'processed','result':result})
             r.fulfill(json=reply);return True
         return False
-    c,p,calls,errors,ops,*_=t.setup(browser,origin,390,mode=theme,role='manager' if owner else 'buyer',extra_perms=['users.manage'] if owner else [],height=840,hook=hook)
+    c,p,calls,errors,ops,*_=t.setup(browser,origin,390,mode=theme,role='manager' if owner else 'buyer',extra_perms=['users.manage'] if owner else [],height=880,hook=hook)
     p.set_default_timeout(6000);p.wait_for_function("async()=>!!(await import('/js/sync.js')).state.pullAccess");p.evaluate("location.hash='#/items'");q=p.locator('#plist-q');expect(q).to_be_visible();q.fill('أرز')
-    edit=p.get_by_role('button',name='تعديل',exact=True);expect(edit).to_have_count(int(owner))
+    edit=p.locator('tr').filter(has=p.get_by_role('link',name='أرز بسمتي',exact=True)).get_by_role('button',name='تعديل',exact=True);expect(edit).to_have_count(int(owner))
     if owner:
         edit.click();dlg=p.get_by_role('dialog').filter(has_text='تعديل صنف');expect(dlg.locator('#p-name')).to_have_value('أرز بسمتي');expect(dlg.locator('.ps-info').first).to_contain_text('99');expect(dlg.locator('.ps-price').first).to_have_value('85')
+        for index,name,scale,buy,sell in [(2,'ربطة',12,'36','45'),(3,'طبليّة',48,'120','165')]:
+            dlg.locator('#add-unit').click();unit=dlg.locator(f'[data-unit="{index}"]');unit.locator('.u-name').fill(name);unit.locator('.u-conv').fill(str(scale));unit.locator('.u-buy').fill(buy);unit.locator('.u-price').fill(sell)
+        expect(dlg.locator('.mk-catalog-unit-index button')).to_have_count(4)
+        dlg.locator('.mk-catalog-editor-content').evaluate('(e)=>e.scrollTo(0,0)');dlg.locator('#mk-catalog-editor-title').click();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'catalog-four-units-{theme}.png',animations='disabled')
         dlg.locator('.u-buy').first.fill('20');dlg.locator('.u-price').first.fill('15');expect(dlg.locator('.u-profit').first).to_contain_text('-25');expect(dlg.locator('.u-profit').first).to_contain_text('أقل من الشراء')
-        dlg.locator('.ps-del').nth(1).click();expect(dlg.locator('.ps-inactive')).to_contain_text('المورد الثاني');dlg.locator('.ps-restore').click();expect(dlg.locator('.ps-price').nth(1)).to_have_value('18')
+        dlg.locator('[data-ps=link-2] .ps-del').click();expect(dlg.locator('.ps-inactive')).to_contain_text('المورد الثاني');dlg.locator('.ps-restore').click();expect(dlg.locator('.ps-price').nth(1)).to_have_value('18')
         dlg.locator('.ps-row').nth(1).get_by_text('المورد الافتراضي').click();dlg.locator('.ps-bc').nth(1).fill('5678900000150')
-        dlg.locator('.ps-row').last.scroll_into_view_if_needed();p.screenshot(path=out/f'legacy-catalog-supplier-{theme}.png',animations='disabled')
+        dlg.locator('#mk-catalog-editor-title').click();dlg.locator('.mk-catalog-editor-content').evaluate("e=>{const t=e.querySelector('.mk-catalog-suppliers').parentElement;e.scrollTop+=t.getBoundingClientRect().top-e.getBoundingClientRect().top-4}");p.screenshot(path=out/f'legacy-catalog-supplier-{theme}.png',animations='disabled')
         dlg.locator('#save-product').click();expect(dlg).to_be_hidden();p.wait_for_function("async()=>!(await (await import('/js/sync.js')).list()).some(o=>['pending','sending'].includes(o.status))")
         assert state['product_suppliers']['link-1']['is_default'] is False and state['product_suppliers']['link-2']['is_default'] is True,state
+        new_units={u['unit_name']:u for u in state['product_units'].values()};assert len(new_units)==4 and new_units['ربطة']['conversion_to_base']==12 and new_units['طبليّة']['conversion_to_base']==48 and new_units['طبليّة']['product_id']=='rice' and new_units['طبليّة']['default_purchase_price']==120 and new_units['طبليّة']['default_sale_price']==165,state
+        assert any(b['product_unit_id']==new_units['طبليّة']['id'] and b['barcode_kind']=='internal' for b in state['product_barcodes'].values()),state
         assert state['product_units']['rice-base']['default_sale_price']==15 and state['product_units']['rice-base']['default_purchase_price']==20,state
         assert any(x['supplier_id']==ALT and x['barcode']=='5678900000150' for x in state['product_barcodes'].values()),state
-        expect(q).to_be_visible();q.fill('أرز');edit.click();dlg=p.get_by_role('dialog').filter(has_text='تعديل صنف');dlg.locator('#p-status').select_option('no_sale');dlg.locator('.ps-del').nth(1).click();dlg.locator('#save-product').click();expect(dlg).to_be_hidden();p.wait_for_function("async()=>!(await (await import('/js/sync.js')).list()).some(o=>['pending','sending'].includes(o.status))")
-        assert state['products']['rice']['is_active'] and state['products']['rice']['status']=='no_sale';assert not state['product_suppliers']['link-2']['is_active']
+        expect(q).to_be_visible();q.fill('أرز');edit.click();dlg=p.get_by_role('dialog').filter(has_text='تعديل صنف');dlg.locator('.mk-catalog-more summary').click();dlg.locator('#p-status').select_option('no_sale');dlg.locator('[data-ps=link-2] .ps-del').click();dlg.locator('[data-unit="2"]').get_by_role('button',name='حذف الوحدة').click();dlg.locator('#add-unit').click();unit=dlg.locator('[data-unit="3"]');unit.locator('.u-name').fill('صندوق');unit.locator('.u-conv').fill('24');dlg.locator('#save-product').click();expect(dlg).to_be_hidden();p.wait_for_function("async()=>!(await (await import('/js/sync.js')).list()).some(o=>['pending','sending'].includes(o.status))")
+        assert state['products']['rice']['is_active'] and state['products']['rice']['status']=='no_sale',state['products']['rice'];assert not state['product_suppliers']['link-2']['is_active'],state['product_suppliers']
+        final={u['unit_name']:u for u in state['product_units'].values()};assert final['ربطة']['is_active'] is False and final['ربطة']['level_no']==3 and final['طبليّة']['level_no']==4 and final['صندوق']['level_no']==5,final
     p.locator('[data-tab=conflicts]').click();listing=p.locator('.cf-row');expect(listing).to_have_count(3)
     if owner:
         expect(p.locator('#toasts .toast')).to_have_count(0,timeout=7500)
