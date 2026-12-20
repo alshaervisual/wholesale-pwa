@@ -37,7 +37,7 @@ try:
     trigger.click();sheet.locator(f'[data-report-choice={key}]').click();expect(root).to_have_attribute('data-report-key',key);expect(sheet).to_be_hidden();trigger.click();expect(current).to_have_attribute('data-report-choice',key);assert opts.evaluate_all('xs=>xs.map(x=>x.dataset.reportChoice)')==all_choices
     if key=='cash':p.screenshot(path=out/f'cash-picker-{label}.png',animations='disabled')
     p.keyboard.press('Escape')
-   trigger.click();sheet.locator('[data-report-choice=stock]').click();p.wait_for_function("location.hash==='#/reports/classic/stock'",timeout=5000);expect(p.locator('.mk-classic-reports [data-tab=stock]')).to_have_class('on');assert not err and not writes,(err,writes);c.close()
+   trigger.click();sheet.locator('[data-report-choice=stock]').click();p.wait_for_function("location.hash==='#/reports/classic/stock'",timeout=5000);expect(root).to_have_attribute('data-report-key','stock');assert not err and not writes,(err,writes);c.close()
   c,p,calls,err,writes,*_=t.setup(b,origin,390,accounts=True);expect(p.locator('#mk-launch')).to_be_hidden();go(p,'statement');p.locator('#rdp-report-select').click();sheet=p.locator('#rdp-report-picker');assert sheet.locator('[data-report-choice]').evaluate_all('xs=>xs.map(x=>x.dataset.reportChoice)')==['debts','statement','cash','expenses'];assert not err and not writes,(err,writes);c.close();b.close()
- print('Shared Classic picker: all ten screens, all destinations/order, role-limited choices, light/dark and RTL/LTR, Escape/backdrop/selected and focus restore, no writes.')
+ print('Shared Classic picker: shared shell and permitted choices, all destinations/order, role-limited choices, light/dark and RTL/LTR, Escape/backdrop/selected and focus restore, no writes.')
 finally:server.shutdown()

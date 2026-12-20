@@ -368,13 +368,18 @@ async function renderRoute(epoch) {
     } finally {if(epoch===navigation)initialRoute=false;}
     return;
   }
-  const classicStatementRoute=current==='reports'&&(sub==='statement-classic'||sub==='classic'&&docId?.split('?')[0]==='statement');
-  if(current==='reports'&&(classicStatementRoute||sub==='classic'&&['counts','cash','expenses','summary','profit','debts','integrity','people','compare'].includes(docId?.split('?')[0]||'summary'))){
+  const classicPath=sub?.split('?')[0],classicKey=docId?.split('?')[0];
+  if(current==='reports'&&(classicPath==='classic'||classicPath==='statement-classic')){
+    const app=$('#app');
     try{
-      const [{classicDatedDestination}]=await Promise.all([import('./views.js'),classicStatementRoute?readyForCatalog.then(loadCatalog):null]);if(epoch!==navigation)return;
+      const needsCatalog=classicPath==='statement-classic'||['statement','item'].includes(classicKey)||!classicKey;
+      const [{classicDatedDestination}]=await Promise.all([import('./views.js'),needsCatalog?readyForCatalog.then(loadCatalog):null]);if(epoch!==navigation)return;
       const content=await classicDatedDestination(ctx,applyTheme);if(epoch!==navigation)return;
-      if(content){home?.dispose();home=null;legacyListeners?.abort();legacyListeners=null;$('#app').replaceChildren(content);initialRoute=false;return;}
-    }catch{if(epoch!==navigation)return;}
+      home?.dispose();home=null;legacyListeners?.abort();legacyListeners=null;
+      if(content)app.replaceChildren(content);
+    }catch{if(epoch===navigation)app.replaceChildren(h('p',{class:'rdp-notice',role:'alert'},mkText('تعذّر فتح التقارير القديمة. حدّث الصفحة وحاول مرة ثانية.','Could not open Classic reports. Reload and try again.')));}
+    finally{if(epoch===navigation)initialRoute=false;}
+    return;
   }
   if (current === 'sales' && sub && sub !== 'new') {
     const app = $('#app');

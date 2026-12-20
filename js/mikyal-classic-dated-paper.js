@@ -6,6 +6,9 @@ import {currentLanguage} from './mikyal-more.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 
 const kindInfo={
+  stock:{title:['قيمة المخزون','Inventory value'],description:['لقطة حالية لكميات الأصناف وقيمتها ومتوسط تكلفتها.','Current stock quantities, values and average costs by product.']},
+  item:{title:['حركة صنف','Product movements'],description:['الرصيد الافتتاحي وحركات الصنف خلال الفترة المحددة.','Opening quantity and movements for one product in the selected period.']},
+  unavailable:{title:['التقارير القديمة','Classic reports'],description:['اختَر تقريراً من التقارير المتاحة لصلاحيتك.','Choose from the reports available with your access.']},
   compare:{title:['مقارنة فترتين','Compare two periods'],description:['نتائج الفترتين لكل بند. الفرق هو قيمة الفترة الأولى ناقص الثانية.','Results for each line item. Difference is the first period minus the second.']},
   debts:{title:['الديون','Account balances'],description:['أرصدة الأطراف الحالية. الرصيد الموجب إلنا، والسالب علينا.','Current account balances. Positive means owed to us; negative means we owe it.']},
   integrity:{title:['فحص السلامة','Ledger checks'],description:['فحص ميزان المراجعة والمخزون في الدفتر وحركاته والدفعات السالبة.','Checks the trial balance, ledger inventory, stock movements, and negative batches.']},
@@ -16,17 +19,16 @@ const kindInfo={
   summary:{title:['الملخص وصافي الربح','Summary and net profit'],description:['نتائج الفترة المحددة، مع الأرصدة الحالية وقيمة المخزون.','Results for the selected period, with current balances and inventory value.']},
   profit:{title:['ربح الأصناف','Product profit'],description:['المبيعات والتكلفة والربح والهامش لكل صنف في الفترة المحددة.','Sales, cost, profit and margin by product for the selected period.']},
   counts:{title:['الجرد والتالف','Stock counts and damage'],description:['الجرد المسجّل وأحداث التالف في الفترة المحددة.','Posted stock counts and damage events in the selected period.']}};
-export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
 const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
 export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
-export function classicReportExportMenu({N,exportRows,print,controls,statement=false}){
-  const caption=()=>statement?N('تصدير الكشف','Export statement'):N('تصدير التقرير','Export report');
+export function classicReportExportMenu({N,exportRows,print}){
+  const caption=()=>N('تصدير التقرير','Export report');
   const closeMenu=()=>{if(sheet.open)sheet.close();};
   const close=action(null,{tone:'outline',glyph:'x',id:'classic-report-export-close',onclick:closeMenu});
   close.append(h('span',{class:'classic-export-visually-hidden'},N('إغلاق','Close')));close.autofocus=true;
   const makeChoice=(text,id,glyph,fn)=>action(text,{id,glyph,tone:'outline',onclick:()=>{closeMenu();fn();}});
-  const choices=controls||[
+  const choices=[
     makeChoice('Excel','exp-xlsx','layout-grid',()=>exportRows('xlsx')),
     makeChoice('CSV','exp-csv','list',()=>exportRows('csv')),
     makeChoice(N('طباعة / حفظ PDF','Print / Save PDF'),'exp-pdf','printer',print)];
@@ -36,7 +38,6 @@ export function classicReportExportMenu({N,exportRows,print,controls,statement=f
   trigger.setAttribute('aria-controls',sheet.id);trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');
   sheet.addEventListener('close',()=>{if(sheet.open)return;trigger.setAttribute('aria-expanded','false');if(trigger.isConnected&&!trigger.disabled)trigger.focus({preventScroll:true});});
   sheet.addEventListener('click',e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu();});
-  if(controls)for(const control of controls)control.addEventListener('click',closeMenu,{capture:true});
   return {trigger,sheet};
 }
 const reportActions=({N,run,menu})=>h('div',{class:'rdp-toolbar classic-export-actions'},
@@ -65,9 +66,9 @@ export function datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDat
   from.type=to.type='hidden';if(comparable)secondFrom.type=secondTo.type='hidden';refresh();bind(refresh);
   return [from,to,secondFrom,secondTo,controls,filter.sheet];
 }
-export function datedActions({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run,menu,out}){
+export function datedActions({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run,menu,out,product}){
   const dateControls=datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut,run});
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,menu})),out);
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},product?h('div',{class:'rdp-picker'},field(N('الصنف','Product'),product)):null,dateControls,reportActions({N,run,menu})),out);
 }
 export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exportTrigger,out}){
   const dates=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange:reset});
@@ -118,6 +119,6 @@ export function datedClassicShell({key,ctx,company,copy,list,report,applyTheme,r
   sheet.addEventListener('click',e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)sheet.close();});
   const chooser=h('div',{class:'rdp-field rdp-report-field'},h('span',{id:'rdp-report-label'},N('التقرير','Report')),picker);
   const back=h('a',{href:'#/reports',class:'rdp-action '+(key==='statement'?'outline':'quiet')+' rdp-back noprint'},icon('left'),N('كل التقارير','All reports'));
-  const main=h('main',{class:'mp-body rdp-body'},reference?h('div',{class:'rdp-route-links noprint'},back,reference):back,h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},title||N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},chooser),report);
+  const main=h('main',{class:'mp-body rdp-body'},reference?h('div',{class:'rdp-route-links noprint'},back,reference):back,h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},title||N(...info.title)),h('p',{},N(...info.description))),list.length?h('div',{class:'rdp-picker noprint'},chooser):null,report);
   element.append(brand,main,h('div',{class:'mp-dock'},nav),more,sheet);bind(()=>{paintTheme();nav.refreshLabels(currentLanguage());});mount(element);return element;
 }

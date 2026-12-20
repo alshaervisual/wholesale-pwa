@@ -1,6 +1,6 @@
 import {classicStatementExportPaper,statementIdentity,issuerDetails} from './mikyal-statement-export-paper.js';
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
-import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicReportExportMenu,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
+import {datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicReportExportMenu,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
@@ -1897,17 +1897,19 @@ function openingForm({copy,biz,same,save:submit,canRead}) {
 const REPORTS = [['summary','الملخص وصافي الربح','Summary and net profit'],['compare','مقارنة فترتين','Compare two periods'],['profit','ربح الأصناف','Product profit'],['stock','قيمة المخزون','Inventory value'],['debts','الديون','Account balances'],['statement','كشف حساب','Account statement'],['cash','حركة الصناديق','Cash account activity'],['expenses','المصاريف','Expenses'],['counts','الجرد والتالف','Stock counts and damage'],['people','العمال والملاك','Employees and owners'],['item','حركة صنف','Product movements'],['integrity','فحص السلامة','Ledger checks']];
 const classicDatedAccess=Object.freeze({summary:'reports.view_cost',compare:'reports.view_cost',profit:'reports.view_cost',stock:'reports.view_cost',debts:'reports.view',statement:'reports.view',cash:'reports.view',expenses:'reports.view',counts:'reports.view_cost',people:'finance.manage',item:'reports.view_cost',integrity:'reports.view_cost'});
 export function classicDatedDestination(ctx,applyTheme){
-  const [path,query]=location.hash.split('?'),[, ,view,id,origin,from,to]=path.split('/'),key=id||'summary';
-  if(view!=='statement-classic'&&!datedClassicPaper(key))return null;
+  const [path,query]=location.hash.split('?'),[, ,view,id,origin,from,to]=path.split('/');
   const biz=B(),actor=getSession()?.user?.id,hash=location.hash,params=new URLSearchParams(query||'');
   const permitted=permission=>!!actor&&location.hash===hash&&B()===biz&&getSession()?.user?.id===actor&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,permission);
-  const selected=view==='statement-classic'?'statement':key,active=()=>permitted(classicDatedAccess[selected]);
-  if(!active())return null;
   const copy=workspaceLocale(),company=ctx.businesses.find(x=>x.id===biz),list=REPORTS.filter(([item])=>permitted(classicDatedAccess[item]));
+  const deep=view==='statement-classic',requested=deep?'statement':REPORTS.some(([item])=>id===item)?id:null;
+  const selected=requested||(list.some(([item])=>item==='summary')?'summary':list[0]?.[0]);
+  const active=()=>!!selected&&permitted(classicDatedAccess[selected]);
+  if(!active())return datedClassicShell({key:'unavailable',ctx,company,copy,list,applyTheme,
+    report:datedNotice(copy.node(...(deep?['عرض الحسابات يحتاج صلاحية التقارير.','Your account needs report access to view statements.']:requested?['حسابك ما معه صلاحية لهالتقرير.','Your account does not have access to this report.']:['لا توجد تقارير متاحة لهالصلاحية.','No reports are available with your access.'])),'denied')});
   const first=statementRange(params.get('from'),params.get('to'));
-  const period=view==='statement-classic'?statementRange(from,to):selected==='compare'?{...first,second:statementRange(params.get('f2'),params.get('t2'))}:first;
-  if(selected==='statement')return classicStatementDestination({ctx,company,copy,list,period,biz,active,applyTheme,id:view==='statement-classic'?id:null,deep:view==='statement-classic',origin});
-  return datedClassicShell({key,ctx,company,copy,list,report:reportTab(key,period,{copy,biz,active,paper:true}),applyTheme});
+  const period=deep?statementRange(from,to):selected==='compare'?{...first,second:statementRange(params.get('f2'),params.get('t2'))}:first;
+  if(selected==='statement')return classicStatementDestination({ctx,company,copy,list,period,biz,active,applyTheme,id:deep?id:null,deep,origin});
+  return datedClassicShell({key:selected,ctx,company,copy,list,report:reportTab(selected,period,{copy,biz,active}),applyTheme});
 }
 async function classicStatementDestination({ctx,company,copy,list,period,biz,active,applyTheme,id,deep,origin}){
   const {node:N,bind}=copy;
@@ -1916,13 +1918,13 @@ async function classicStatementDestination({ctx,company,copy,list,period,biz,act
     try{const rows=await dbSelect('parties',new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+id,business_id:'eq.'+biz,limit:'2'}).toString(),{signal:AbortSignal.timeout(10000)});
       if(Array.isArray(rows)&&rows.length===1&&rows[0].id===id&&rows[0].business_id===biz&&typeof rows[0].name==='string'&&rows[0].name.trim()&&['customer','supplier','both'].includes(rows[0].party_type))row=rows[0];}catch{}
   }
-  if(!active())return null;
+  if(!active())return datedClassicShell({key:'unavailable',ctx,company,copy,list:[],applyTheme,report:datedNotice(N('حسابك ما معه صلاحية لهالتقرير.','Your account does not have access to this report.'),'denied')});
   const reference=id?h('a',{href:statementPath(id,origin==='suppliers',period),class:'rdp-action quiet'},N('رجوع لكشف الحساب','Back to account statement')):null;
   const head=h('span',{});let displayed=row;
   const paintTitle=()=>head.replaceChildren(...(displayed?[N('كشف حساب ','Account statement: '),h('bdi',{dir:'auto'},displayed.name)]:[N('كشف الحساب','Account statement')]));
   bind(paintTitle);paintTitle();
   const onView=(entry,range)=>{displayed=entry;paintTitle();if(reference)reference.href=statementPath(entry?.id||id,entry?.party_type==='supplier'||(!entry||entry.party_type==='both')&&origin==='suppliers',range||period);};
-  const report=(!company||!/^[A-Z]{3}$/.test(company.currency||'')||deep&&!row)?h('p',{class:'rdp-notice',role:'alert',dataset:{phase:'failed'}},N('ما قدرنا نتحقق من الجهة أو عملتها لكشف الحساب. تأكد من الاتصال وارجع للحسابات.','Could not verify the account or its currency. Check your connection and return to Accounts.')):classicStatementTab({copy,initialParty:row,initialPeriod:period,company,active,onView,paper:true});
+  const report=(!company||!/^[A-Z]{3}$/.test(company.currency||'')||deep&&!row)?h('p',{class:'rdp-notice',role:'alert',dataset:{phase:'failed'}},N('ما قدرنا نتحقق من الجهة أو عملتها لكشف الحساب. تأكد من الاتصال وارجع للحسابات.','Could not verify the account or its currency. Check your connection and return to Accounts.')):classicStatementTab({copy,initialParty:row,initialPeriod:period,company,active,onView});
   return datedClassicShell({key:'statement',ctx,company,copy,list,report,applyTheme,reference,title:head,extraClass:'mk-classic-statement-layout'});
 }
 async function reports(ctx) {
@@ -1935,7 +1937,7 @@ async function reports(ctx) {
     if(view==='stock-report'&&!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText('قيمة المخزون','Inventory value')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة التقرير.','Could not verify the report currency.')),h('a',{href:'#/reports'},mkText('رجوع للتقارير','Back to Reports')));
     return mountInventoryReport({ctx,business,active:canInventoryReport,kind:view,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
-  if(['accounts','statement','statement-classic'].includes(view)){
+  if(['accounts','statement'].includes(view)){
     if(!canReport())return h('div',{},top(view!=='accounts'?mkText('كشف الحساب','Account statement'):mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('عرض الحسابات يحتاج صلاحية التقارير.',view!=='accounts'?'Your account needs report access to view statements.':'Your account needs report access to view balances.')),h('a',{href:'#/dashboard'},mkText('ارجع للرئيسية','Back to Home')));
     if(view==='accounts'){
       const company=ctx.businesses.find(x=>x.id===biz);if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the accounts currency. Reload the page.')));
@@ -1947,7 +1949,6 @@ async function reports(ctx) {
       if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('كشف الحساب','Account statement')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the statement currency. Reload the page.')));
       return mountPartyStatement({ctx,biz,company,id:partyId,supplier:origin==='suppliers',initialRange:period,active:canReport,canOpen:source=>source==='sales_invoices'||can(ctx.perms,'purchases.create'),canPay:(supplier,id)=>can(ctx.perms,'finance.manage')&&can(ctx.perms,supplier?'purchases.create':'sales.create')&&can(ctx.perms,'sync.use')&&cat.parties.some(row=>row.id===id&&(row.party_type==='both'||row.party_type===(supplier?'supplier':'customer'))),read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
     }
-    return classicDatedDestination(ctx,()=>document.getElementById('themebtn')?.click());
   }
   const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor;
   const permitted=key=>active()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,key);
@@ -1957,27 +1958,18 @@ async function reports(ctx) {
     if(!business||!active())return workspace(mkText('التقارير','Reports'),mkText('الموردون','Suppliers'),mkText('ما عندك صلاحية لعرض التقرير.','You do not have access to this report.'),'lock',h('a',{class:'btn sec',href:'#/reports'},mkText('رجوع للتقارير','Back to reports')));
     return mountSupplierReport({ctx,business,active,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:view==='supplier-purchases'?'purchase':'payment',read:rpc,select:dbSelect,params,canOpen:()=>permitted('purchases.create')});
   }
-  if(view==='classic'){
-    const requested=REPORTS.some(([key])=>partyId===key)?partyId:'summary';const allowed=classicDatedAccess;
-    const filtered=REPORTS.filter(([key])=>permitted(allowed[key])),shownAt=location.hash,copy=workspaceLocale(),{node:N}=copy;
-    const initial=k=>k===requested?{...statementRange(params.get('from'),params.get('to')),second:statementRange(params.get('f2'),params.get('t2'))}:null;
-    const switches=filtered.map(([k,ar,en])=>[k,N(ar,en),datedClassicPaper(k)?'#/reports/classic/'+k:null]);
-    const scope=k=>()=>location.hash===shownAt&&permitted(allowed[k]);
-    const root=h('div',{class:'mk-classic-reports'},top(N('التقارير القديمة','Classic reports'),h('a',{href:'#/reports',class:'btn sec'},N('التقارير الجديدة','New reports'))),switches.length?tabs(switches,switches.some(([key])=>key===requested)?requested:switches[0][0],async k=>k==='statement'?classicStatementTab({copy,initialPeriod:initial(k),company:business,active:scope(k)}):reportTab(k,initial(k),{copy,biz,active:scope(k)})):h('p',{role:'alert'},N('لا توجد تقارير متاحة لهالصلاحية.','No reports are available with your access.')));copy.mount(root);return root;
-  }
   if(!business||!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText('التقارير','Reports')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من بيانات المنشأة للتقارير.','Could not verify the business details for reports.')));
   return mountReportsBoard({ctx,business,active,permitted,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click(),view:Object.hasOwn(reportPages,view)||view==='report-unavailable'?view:'',params});
 }
-const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
-function classicStatementTab({copy,initialParty,initialPeriod,company,active,onView,paper=false}) {
+function classicStatementTab({copy,initialParty,initialPeriod,company,active,onView}) {
   const {text:T,node:N,bind}=copy,biz=company?.id;
   const cached=(cat.parties||[]).filter(p=>p.business_id===biz&&validPartyAccountId(p.id)&&['customer','supplier','both'].includes(p.party_type));
   const choices=new Map(cached.map(p=>[p.id,p]));if(initialParty)choices.set(initialParty.id,initialParty);
   const party=sel([['',''],...[...choices].map(([id,p])=>[id,p.name])],initialParty?.id||choices.keys().next().value||'',{id:'r-party',dir:'auto'});
   party.options[0].replaceChildren(N('اختَر الطرف','Choose account'));
   const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()});
-  const out=h('div',{id:'report-out'}),root=h('div',{class:paper?'rdp-content mk-statement-paper':'card mk-classic-statement'});
+  const out=h('div',{id:'report-out'}),root=h('div',{class:'rdp-content mk-statement-paper'});
   const life=new AbortController(),signal=life.signal;let request=null,result=null,phase='idle',imageJob=null,shareJob=null,shareFile=null;
   const allowed=()=>active()&&!!biz&&/^[A-Z]{3}$/.test(company.currency||'');
   const usable=()=>root.isConnected&&!signal.aborted&&allowed();
@@ -1985,31 +1977,26 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   const current=(ctrl,id,range)=>usable()&&navigator.onLine&&request===ctrl&&!ctrl.signal.aborted&&formMatches(id,range);
   const issuerOk=value=>typeof value==='string'&&!!value.trim();
   const canExport=()=>usable()&&navigator.onLine&&phase==='ready'&&result&&!result.metadataPending&&formMatches(result.id,result.range);
-  const canPaperExport=()=>canExport()&&(!paper||issuerOk(result.issuer.name));
+  const canPaperExport=()=>canExport()&&issuerOk(result.issuer.name);
   const cols=()=>[T('التاريخ','Date'),T('البيان','Description'),T('مدين','Debit'),T('دائن','Credit'),T('الرصيد','Balance')];
   const rows=()=>result.report.rows.map(r=>[r.date,statementMemo(r,result.metadata,currentLanguage()),r.debit,r.credit,r.balance]);
   const safeCsvCell=v=>typeof v==='string'&&/^[\s\uFEFF]*[=+\-@\t\r\n]/u.test(v)?"'"+v:v;
   const fileName=()=> (currentLanguage()==='en'?'statement':'كشف-الحساب')+'-'+result.range.from+'-'+result.range.to;
-  const title=()=>h('span',{},T('كشف حساب ','Account statement: '),h('bdi',{},result.entry.name));
   const amount=v=>h('bdi',{dir:'ltr'},fmt(v,Math.max(2,Math.min(6,(String(v).split('.')[1]||'').length))),' ',company.currency);
-  const tableData=()=>dataTable(cols().map((label,i)=>[label,r=>i<2?h('bdi',{dir:'auto'},r[i]):h('bdi',{dir:'ltr'},fmt(r[i],6)),i>=2?'num':'']),rows(),{empty:T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'),stack:true});
   const screenTable=()=>datedRecordTable({labels:cols(),rows:rows(),empty:T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'),title:T('حركات الحساب','Account transactions'),titleId:'rdp-statement-lines',primary:1,kind:null,precision:6,nowrap:[0]});
   const screenBalances=()=>datedPerformanceMetrics({heading:T('الأرصدة','Balances'),metrics:[[T('الرصيد الافتتاحي','Opening balance'),amount(result.report.opening),'wallet'],[T('الرصيد الختامي','Closing balance'),amount(result.report.closing),'wallet']]});
-  const balances=()=>h('dl',{class:'mp-metrics mk-classic-statement-balances'},h('div',{},h('dt',{},T('الرصيد الافتتاحي','Opening balance')),h('dd',{},amount(result.report.opening))),h('div',{},h('dt',{},T('الرصيد الختامي','Closing balance')),h('dd',{},amount(result.report.closing))));
-  const designed=paper;
   const makeExportModel=()=>{const lang=currentLanguage();return {lang,T:(ar,en)=>mkText(ar,en,lang),company,issuer:result.issuer,account:result.entry.name,range:result.range,opening:result.report.opening,closing:result.report.closing,note:statementNote(result.note,lang),columns:cols(),rows:rows()};};
   const print=()=>{
     if(!canPaperExport()||document.getElementById('mk-ledger-print'))return;
-    const lang=currentLanguage(),range=result.range;
-    const paper=designed?classicStatementExportPaper(makeExportModel()):h('div',{id:'mk-ledger-print',lang,dir:lang==='en'?'ltr':'rtl'},h('p',{dir:'auto'},company.name),h('h1',{},title()),h('p',{},T('الفترة: ','Period: '),h('bdi',{dir:'ltr'},range.from),T(' إلى ',' to '),h('bdi',{dir:'ltr'},range.to)),balances(),result.note?h('p',{dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData());
+    const paper=classicStatementExportPaper(makeExportModel());
     document.body.append(paper);document.body.classList.add('mk-ledger-printing');
     const done=()=>{clearTimeout(timer);window.removeEventListener('afterprint',done);paper.remove();document.body.classList.remove('mk-ledger-printing');};
     const timer=setTimeout(done,120000);window.addEventListener('afterprint',done,{once:true});try{printPage();}catch{done();}
   };
-  const control=(id,label,onclick,glyph,tone)=>paper?datedPaperAction(label,{id,onclick,glyph,tone}):h('button',{id,type:'button',class:id==='run-report'?'btn':'btn sm sec',onclick},label);
-  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:designed,issuer:result.issuer.name,brand:statementIdentity(T).brand,issuedBy:statementIdentity(T).issuedBy,issuerContact:issuerDetails(result.issuer,T).map(([label,value])=>label+' '+value).join('  ·  ')}));},'layout-grid');
+  const control=(id,label,onclick,glyph,tone)=>datedPaperAction(label,{id,onclick,glyph,tone});
+  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:true,issuer:result.issuer.name,brand:statementIdentity(T).brand,issuedBy:statementIdentity(T).issuedBy,issuerContact:issuerDetails(result.issuer,T).map(([label,value])=>label+' '+value).join('  ·  ')}));},'layout-grid');
   const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));},'list');
-  const printControl=control(paper?'exp-print':'exp-pdf',paper?N('طباعة','Print'):N('PDF / طباعة','PDF / Print'),()=>{closeExport();print();},'printer');
+  const printControl=control('exp-print',N('طباعة','Print'),()=>{closeExport();print();},'printer');
   const imageFeedback=h('p',{class:'mse-art-status',role:'status',hidden:true});
   const setImageFeedback=(ar,en,phase='info')=>{imageFeedback.hidden=!ar;imageFeedback.dataset.phase=phase;imageFeedback.textContent=ar?T(ar,en):'';};
   const stopImage=()=>{imageJob?.abort();imageJob=null;setImageFeedback('','');};
@@ -2090,8 +2077,8 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';
     const state=allowed()?phase:'denied';runBtn.disabled=!allowed()||state==='loading';
     syncExports();
-    if(state==='ready'&&result){out.replaceChildren(...[paper?screenBalances():balances(),result.note?h('p',{class:paper?'rdp-statement-note':'muted',dir:'auto'},statementNote(result.note,currentLanguage())):null,paper?screenTable():tableData(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null].filter(Boolean));return;}
-    out.replaceChildren(paper?datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state):h('p',{class:'muted',role:['failed','denied','invalidParty','invalidRange'].includes(state)?'alert':'status'},T(...stateCopy[state])));
+    if(state==='ready'&&result){out.replaceChildren(...[screenBalances(),result.note?h('p',{class:'rdp-statement-note',dir:'auto'},statementNote(result.note,currentLanguage())):null,screenTable(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null].filter(Boolean));return;}
+    out.replaceChildren(datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state));
   }
   function reset(next='idle'){stopImage();closeShare();closeExport();request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
   async function run(){
@@ -2103,7 +2090,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     reset('loading');const ctrl=request=new AbortController(),check=AbortSignal.any([signal,ctrl.signal,AbortSignal.timeout(15000)]);
     try{
       const query=new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+id,business_id:'eq.'+biz,limit:'2'}).toString();
-      const issuerRequest=paper?rpc('get_store_settings',{p_business:biz},{signal:AbortSignal.any([check,AbortSignal.timeout(2500)])}).catch(()=>null):null;
+      const issuerRequest=rpc('get_store_settings',{p_business:biz},{signal:AbortSignal.any([check,AbortSignal.timeout(2500)])}).catch(()=>null);
       const [found,raw,store]=await Promise.all([dbSelect('parties',query,{signal:check}),rpc('report_party_statement',{p_business:biz,p_party:id,p_from:range.from,p_to:range.to},{signal:check}),issuerRequest]);
       if(!current(ctrl,id,range))return;
       const entry=Array.isArray(found)&&found.length===1&&found[0];
@@ -2116,10 +2103,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
       if(current(ctrl,id,range)){result.metadata=metadata.results;result.metadataPending=false;paint();}
     }catch{if(current(ctrl,id,range))reset('failed');}
   }
-  const chips=h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();reset();}},N(ar,['Today','This week','This month','Last month','This year'][i]))));
-  const legacyMenu=!paper&&classicReportExportMenu({N,controls:[xls,csv,printControl],statement:true});
-  if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),run:runBtn,exportTrigger,out}),exportSheet,shareSheet);
-  else root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party)),h('div',{class:'noprint classic-export-actions'},runBtn,legacyMenu.trigger,legacyMenu.sheet),out);
+  root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),run:runBtn,exportTrigger,out}),exportSheet,shareSheet);
   for(const field of [from,to,party])field.addEventListener('change',()=>reset(),{signal});
   window.addEventListener('offline',()=>reset('offline'),{signal});window.addEventListener('online',()=>reset(),{signal});
   window.addEventListener('hashchange',()=>{stopImage();closeShare();closeExport();life.abort();request?.abort();},{once:true,signal});
@@ -2132,13 +2116,13 @@ const CLASSIC_PARTY_TYPES=Object.freeze({customer:['زبون','Customer'],suppli
 const CLASSIC_MOVEMENT_TYPES=Object.freeze({opening:['رصيد افتتاحي','Opening stock'],purchase_receipt:['استلام مشتريات','Purchase receipt'],sale_issue:['صرف للبيع','Sale issue'],customer_return:['مرتجع زبون','Customer return'],purchase_return:['مرتجع شراء','Purchase return'],damage:['تالف','Damage'],stock_count_increase:['زيادة جرد','Count increase'],stock_count_decrease:['نقص جرد','Count decrease'],transfer_in:['تحويل وارد','Transfer in'],transfer_out:['تحويل صادر','Transfer out'],reversal:['عكس','Reversal'],cost_adjustment:['تسوية تكلفة','Cost adjustment'],reallocation_return:['إرجاع لإعادة التخصيص','Reallocation return'],reallocation_issue:['صرف بإعادة التخصيص','Reallocation issue']});
 const CLASSIC_LEDGER_CHECKS=Object.freeze({trial_balance_diff:['فرق ميزان القيود','Trial balance difference'],inventory_gl:['المخزون في الدفتر','Inventory in the ledger'],inventory_movements:['قيمة حركات المخزون','Inventory movements value'],inventory_diff:['فرق المخزون','Inventory difference'],negative_batches:['دفعات برصيد سالب','Batches with negative stock'],ok:['الفحص سليم','Check passed']});
 
-function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
+function reportTab(k,initialPeriod,{copy,biz,active}){
   const {node:N,text:T,bind}=copy;
   const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()}),out=h('div',{id:'report-out','aria-live':'polite'});
   let rows=[],phase='idle',result=null,unitDetails=null,serial=0,request=null;
-  const extra=h('div');let prod,f2,t2;
-  if (k === 'item') { prod = sel(cat.products.map(p => [p.id, p.name]), '', { id: 'r-prod' }); extra.append(field(N('الصنف',"Product"), prod)); }
-  if (k === 'compare') { f2 = h('input', { type: 'date', id: 'r-from2', value:initialPeriod?.second?.from }); t2 = h('input', { type: 'date', id: 'r-to2', value:initialPeriod?.second?.to }); extra.append(h('div', { class: 'row' }, field(N('من (الثانية)',"Second period from"), f2), field(N('إلى (الثانية)',"Second period to"), t2))); }
+  let prod,f2,t2;
+  if(k==='item')prod=sel(cat.products.map(p=>[p.id,p.name]),'',{id:'r-prod',dir:'auto'});
+  if(k==='compare'){f2=h('input',{type:'date',id:'r-from2',value:initialPeriod?.second?.from});t2=h('input',{type:'date',id:'r-to2',value:initialPeriod?.second?.to});}
   const summaryLabels=[['net_sales', ['صافي المبيعات',"Net sales"]], ['cogs', ['تكلفة البضاعة المباعة (FIFO + تسويات المواصلات)',"Cost of goods sold (FIFO plus transport adjustments)"]], ['gross_profit', ['مجمل الربح',"Gross profit"]], ['damage_and_count_loss', ['تالف وفروق جرد',"Damage and count differences"]], ['operating_expenses', ['مصاريف تشغيلية',"Operating expenses"]], ['salaries', ['رواتب',"Wages"]], ['transfer_fees', ['عمولات تحويل',"Transfer fees"]], ['supplier_discounts', ['خصومات موردين',"Supplier discounts"]], ['supplier_return_difference', ['فروق مرتجعات الموردين',"Supplier return differences"]], ['net_profit', ['صافي الربح',"Net profit"]], ['purchases', ['المشتريات',"Purchases"]], ['unitemized_pending_amount', ['مبيعات غير مفصلة معلّقة',"Pending unitemized sales"]], ['unitemized_cost_from_count', ['تكلفتها من الجرد',"Their cost from stock counts"]], ['unitemized_estimated_profit', ['ربحها التقديري (غير داخل في صافي الربح)',"Estimated profit (excluded from net profit)"]], ['stock_value_now', ['قيمة المخزون الآن',"Current inventory value"]], ['receivables', ['ديون الزبائن',"Customer receivables"]], ['payables', ['ديون الموردين',"Supplier payables"]], ['cash_total', ['إجمالي الصناديق',"Total cash accounts"]]];
   const hasRange=!['stock','debts','integrity'].includes(k);
   const enumName=(list,code)=>Object.hasOwn(list,code)?T(...list[code]):code;
@@ -2146,17 +2130,16 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
   const notices={loading:['جارٍ جلب التقرير…','Fetching the report…'],offline:['اتصل بالإنترنت لعرض التقرير.','Connect to the internet to view the report.'],denied:['حسابك ما معه صلاحية لهالتقرير.','Your account does not have access to this report.'],failed:['ما قدرنا نتحقق من التقرير. حاول من جديد.','Could not verify the report. Try again.'],invalid:['تحقّق من الفترة والصنف المطلوبين.','Check the date range and selected product.']};
   function paint(){
     rows=[];
-    if(!active()){out.replaceChildren(paper?datedNotice(T(...notices.denied),'denied'):h('p',{role:'alert'},T(...notices.denied)));return;}
-    if(!result){out.replaceChildren(notices[phase]?(paper?datedNotice(T(...notices[phase]),phase):h('p',{class:'muted',role:phase==='failed'?'alert':'status'},T(...notices[phase]))):document.createTextNode(''));return;}
+    if(!active()){out.replaceChildren(datedNotice(T(...notices.denied),'denied'));return;}
+    if(!result){out.replaceChildren(notices[phase]?datedNotice(T(...notices[phase]),phase):document.createTextNode(''));return;}
     const SUM=summaryLabels.map(([key,label])=>[key,T(...label)]);
     const empty=T('لا توجد بيانات','No data.');
     const tbl=(cols,data,presentation)=>{
       rows=[cols.map(c=>c[0]),...data.map(r=>cols.map(c=>{const v=c[1](r);return typeof v==='string'||typeof v==='number'?v:'';}))];
-      if(paper&&presentation)return datedRecordTable({labels:rows[0],rows:rows.slice(1),empty,...presentation});
-      return dataTable(cols.map(c=>[c[0],r=>{const v=c[1](r);return typeof v==='number'?fmt(v,3):v;},data.length&&typeof c[1](data[0])==='number'?'num':'']),data,{empty,stack:true});
+      return datedRecordTable({labels:rows[0],rows:rows.slice(1),empty,...presentation});
     };
     let el;
-    if(k==='summary'&&paper){
+    if(k==='summary'){
       const r=result,net=T('صافي الربح','Net profit');
       const block=(heading,metrics,theme)=>datedPerformanceMetrics({heading,metrics,theme});
       el=h('div',{class:'rdp-results rdp-performance'},
@@ -2165,62 +2148,66 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
         block(T('الأرصدة الحالية','Current balances'),[[T('قيمة المخزون','Inventory value'),money(r.stock_value_now),'package'],[T('ديون الزبائن','Customer receivables'),money(r.receivables),'users'],[T('ديون الموردين','Supplier payables'),money(r.payables),'users'],[T('إجمالي الصناديق','Total cash accounts'),money(r.cash_total),'wallet']]),
         tbl([[T('البند','Line item'),x=>x[1]],[T('القيمة','Value'),x=>Number(r[x[0]])]],SUM,{title:T('تفاصيل الملخص','Summary line items'),titleId:'rdp-summary-lines',primary:0,kind:null,precision:2}));
     }
-    else if (k === 'summary') { const r = result; rows = [[T('البند',"Line item"), T('القيمة',"Value")], ...SUM.map(([a, b]) => [b, Number(r[a])])]; el = h('div', {}, kpis([[T('صافي المبيعات',"Net sales"), money(r.net_sales), 'k-pos', 'shopping-cart'], [T('مجمل الربح',"Gross profit"), money(r.gross_profit), 'k-pos', 'trending-up'], [T('صافي الربح',"Net profit"), money(r.net_profit), r.net_profit >= 0 ? 'k-pos' : 'k-neg', 'trending-up'], [T('مصاريف تشغيلية',"Operating expenses"), money(r.operating_expenses), 'k-warn', 'receipt'], [T('قيمة المخزون',"Inventory value"), money(r.stock_value_now), 'k-info', 'package'], [T('ديون الزبائن',"Customer receivables"), money(r.receivables), 'k-warn', 'receipt'], [T('ديون الموردين',"Supplier payables"), money(r.payables), 'k-warn', 'receipt'], [T('إجمالي الصناديق',"Total cash accounts"), money(r.cash_total), 'k-pos', 'wallet']]), dataTable([[T('البند',"Line item"), x => x[1]], [T('القيمة',"Value"), x => money(r[x[0]]), 'num']], SUM)); }
-    else if(k==='compare'&&paper){
+    else if(k==='compare'){
       const r=result;
       const printScope=h('dl',{class:'rdp-comparison-print-scope'},[r.period1,r.period2].map((period,i)=>h('div',{},h('dt',{},i?T('الفترة الثانية','Second period'):T('الفترة الأولى','First period')),h('dd',{},h('bdi',{dir:'ltr'},period.from+' / '+period.to)))));
       const lines=tbl([[T('البند','Line item'),x=>x[1]],[T('الفترة 1','First period'),x=>Number(r.period1[x[0]])],[T('الفترة 2','Second period'),x=>Number(r.period2[x[0]])],[T('الفرق','Difference'),x=>Number(r.period1[x[0]])-Number(r.period2[x[0]])]],SUM,{title:T('تفاصيل المقارنة','Comparison line items'),titleId:'rdp-comparison-lines',primary:0,kind:null,precision:2});
       el=h('div',{},printScope,lines);
     }
-    else if (k === 'compare') { const r = result; rows = [[T('البند',"Line item"), T('الفترة 1',"First period"), T('الفترة 2',"Second period"), T('الفرق',"Difference")], ...SUM.map(([a, b]) => [b, Number(r.period1[a]), Number(r.period2[a]), Number(r.period1[a]) - Number(r.period2[a])])]; el = dataTable([[T('البند',"Line item"), x => x[1]], [T('الفترة 1',"First period"), x => money(r.period1[x[0]]), 'num'], [T('الفترة 2',"Second period"), x => money(r.period2[x[0]]), 'num'], [T('الفرق',"Difference"), x => money(r.period1[x[0]] - r.period2[x[0]]), 'num']], SUM); }
-    else if(k==='profit'&&paper){
+    else if(k==='profit'){
       const d=result;
       el=h('div',{class:'rdp-results rdp-performance'},datedPerformanceMetrics({heading:T('ملخص ربح الأصناف','Product profit summary'),metrics:[[T('المبيعات','Sales'),money(sumBy(d,r=>r.sales)),'shopping-cart'],[T('التكلفة','Cost'),money(sumBy(d,r=>r.cogs)),'receipt'],[T('الربح','Profit'),money(sumBy(d,r=>r.profit)),'trending-up']]}),
         tbl([[T('الصنف','Product'),r=>r.name],[T('الكمية','Quantity'),r=>Number(r.qty_base)],[T('المبيعات','Sales'),r=>Number(r.sales)],[T('التكلفة','Cost'),r=>Number(r.cogs)],[T('الربح','Profit'),r=>Number(r.profit)],[T('الهامش','Margin'),r=>r.margin==null?'':(r.margin*100).toFixed(1)+'%']],d,{title:T('الربح لكل صنف','Profit by product'),titleId:'rdp-profit-products',primary:0,kind:'package'}));
     }
-    else if (k === 'profit') { const d = result; el = h('div', {}, kpis([[T('المبيعات',"Sales"), money(sumBy(d, r => r.sales)), 'k-info', 'shopping-cart'], [T('التكلفة',"Cost"), money(sumBy(d, r => r.cogs)), 'k-warn', 'receipt'], [T('الربح',"Profit"), money(sumBy(d, r => r.profit)), sumBy(d, r => r.profit) >= 0 ? 'k-pos' : 'k-neg', 'trending-up']]), tbl([[T('الصنف',"Product"), r => r.name], [T('الكمية',"Quantity"), r => Number(r.qty_base)], [T('المبيعات',"Sales"), r => Number(r.sales)], [T('التكلفة',"Cost"), r => Number(r.cogs)], [T('الربح',"Profit"), r => Number(r.profit)], [T('الهامش',"Margin"), r => r.margin == null ? '' : (r.margin * 100).toFixed(1) + '%']], d)); }
-    else if (k === 'stock') { const d = result; el = h('div', {}, kpis([[T('قيمة المخزون',"Inventory value"), money(sumBy(d, r => r.value)), 'k-info', 'package'], [T('عدد الأصناف',"Product count"), String(d.length), 'k-info', 'package'], [T('تحت حد الطلب',"At or below reorder level"), String(d.filter(r => r.below_reorder).length), d.some(r => r.below_reorder) ? 'k-warn' : 'k-pos', 'receipt']]), tbl([[T('الصنف',"Product"), r => r.name], [T('الكمية',"Quantity"), r => Number(r.qty_base)], [T('القيمة',"Value"), r => Number(r.value)], [T('متوسط التكلفة',"Average cost"), r => r.avg_unit_cost == null ? '' : Number(r.avg_unit_cost)], [T('تحت حد الطلب',"At or below reorder level"), r => r.below_reorder ? T('نعم',"Yes") : '']], d)); }
-    else if(k==='debts'&&paper){
+    else if(k==='stock'){
+      const d=result;
+      el=h('div',{class:'rdp-results rdp-performance'},datedPerformanceMetrics({heading:T('ملخص المخزون','Inventory summary'),metrics:[[T('قيمة المخزون','Inventory value'),money(sumBy(d,r=>r.value)),'layers'],[T('عدد الأصناف','Product count'),String(d.length),'package'],[T('تحت حد الطلب','At or below reorder level'),String(d.filter(r=>r.below_reorder).length),'receipt']]}),
+        tbl([[T('الصنف','Product'),r=>r.name],[T('الكمية','Quantity'),r=>Number(r.qty_base)],[T('القيمة','Value'),r=>Number(r.value)],[T('متوسط التكلفة','Average cost'),r=>r.avg_unit_cost==null?'':Number(r.avg_unit_cost)],[T('تحت حد الطلب','At or below reorder level'),r=>r.below_reorder?T('نعم','Yes'):'']],d,{title:T('تفاصيل الأصناف','Product details'),titleId:'rdp-stock-products',primary:0,badges:[4]}));
+    }
+    else if(k==='debts'){
       const d=result;
       el=h('div',{class:'rdp-results rdp-performance'},datedPerformanceMetrics({heading:T('ملخص الأرصدة','Balances summary'),metrics:[[T('لنا عند الزبائن','Customer receivables'),money(sumBy(d,r=>Math.max(Number(r.balance),0))),'users'],[T('علينا للموردين','Supplier payables'),money(sumBy(d,r=>Math.max(-Number(r.balance),0))),'wallet']]}),
         tbl([[T('الطرف','Account'),r=>r.name],[T('النوع','Type'),r=>enumName(CLASSIC_PARTY_TYPES,r.type)],[T('الرصيد (موجب = مدين لنا)','Balance (positive means owed to us)'),r=>Number(r.balance)]],d,{title:T('الأرصدة حسب الطرف','Balances by account'),titleId:'rdp-account-balances',primary:0,kind:'users',badges:[1]}));
     }
-    else if (k === 'debts') { const d = result; el = h('div', {}, kpis([[T('لنا عند الزبائن',"Customer receivables"), money(sumBy(d, r => Math.max(Number(r.balance), 0))), 'k-warn', 'users'], [T('علينا للموردين',"Supplier payables"), money(sumBy(d, r => Math.max(-Number(r.balance), 0))), 'k-warn', 'users']]), tbl([[T('الطرف',"Account"), r => r.name], [T('النوع',"Type"), r => enumName(CLASSIC_PARTY_TYPES,r.type)], [T('الرصيد (موجب = مدين لنا)',"Balance (positive means owed to us)"), r => Number(r.balance)]], d)); }
 
     else if(k==='cash'){
       const d=result;
       const metrics=[[T('إجمالي الرصيد الختامي','Total closing balance'),money(sumBy(d,r=>r.closing)),'k-pos','wallet'],[T('داخل','Money in'),money(sumBy(d,r=>r.in)),'k-pos','trending-up'],[T('خارج','Money out'),money(sumBy(d,r=>r.out)),'k-neg','receipt']];
       const table=tbl([[T('الحساب','Account'),r=>r.name],[T('افتتاحي','Opening balance'),r=>Number(r.opening)],[T('داخل','Money in'),r=>Number(r.in)],[T('خارج','Money out'),r=>Number(r.out)],[T('ختامي','Closing balance'),r=>Number(r.closing)]],d,{title:T('أرصدة الصناديق','Balances by cash account'),titleId:'rdp-cash-ledger',primary:0,kind:'wallet'});
-      el=paper?datedFinanceResults({label:T('ملخص حركة الصناديق','Cash activity summary'),metrics,table}):h('div',{},kpis(metrics),table);
+      el=datedFinanceResults({label:T('ملخص حركة الصناديق','Cash activity summary'),metrics,table});
     }
     else if(k==='expenses'){
       const d=result;
       const metrics=[[T('إجمالي المصاريف','Total expenses'),money(sumBy(d,r=>r.total)),'k-warn','receipt'],[T('عدد التصنيفات','Category count'),String(d.length),'k-info','layers']];
       const table=tbl([[T('التصنيف','Category'),r=>r.category],[T('الإجمالي','Total'),r=>Number(r.total)],[T('يضاف للتكلفة','Added to stock cost'),r=>r.landed?T('نعم','Yes'):'']],d,{title:T('المصاريف حسب التصنيف','Expenses by category'),titleId:'rdp-expense-categories',primary:0,kind:'receipt',badges:[2]});
-      el=paper?datedFinanceResults({label:T('ملخص المصاريف','Expense summary'),metrics,table}):h('div',{},kpis(metrics),table);
+      el=datedFinanceResults({label:T('ملخص المصاريف','Expense summary'),metrics,table});
     }
     else if (k === 'counts') {
       const r=result,countsTitle=T('الجرد','Stock counts'),damageTitle=T('التالف','Damage');
-      const details=(entries,units,kind)=>paper?entries.map((row,i)=>{const u=units?.[i];return datedLineDetails({base:u?.base,parts:u?.parts,unitCost:postedAverageBaseCost(row,kind,u?.zeroVerified),T});}):null;
+      const details=(entries,units,kind)=>entries.map((row,i)=>{const u=units?.[i];return datedLineDetails({base:u?.base,parts:u?.parts,unitCost:postedAverageBaseCost(row,kind,u?.zeroVerified),T});});
       const counts=tbl([[T('الرقم','Number'),x=>x.count_no],[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('النظام','System quantity'),x=>Number(x.system)],[T('المعدود','Counted quantity'),x=>Number(x.counted)],[T('الفرق','Difference'),x=>Number(x.diff)],[T('التصنيف','Category'),x=>enumName(CLASSIC_COUNT_DISPOSITION,x.disposition)],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.counts,{title:countsTitle,titleId:'rdp-counts',primary:2,kind:'clipboard-list',badges:[6],nowrap:[0,1],details:details(r.counts,unitDetails?.counts,'count')});
       // Preserve Classic export parity: the shared writer still receives the final table (Damage).
       const damage=tbl([[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('الكمية','Quantity'),x=>Number(x.qty)],[T('السبب','Reason'),x=>x.reason],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.damage,{title:damageTitle,titleId:'rdp-damage',primary:1,wide:[3],nowrap:[0],details:details(r.damage,unitDetails?.damage,'damage')});
-      el=paper?h('div',{class:'rdp-results'},counts,damage):h('div',{},h('h4',{},countsTitle),counts,h('h4',{},damageTitle),damage);
+      el=h('div',{class:'rdp-results'},counts,damage);
     }
     else if(k==='people'){
       const employeesTitle=T('العمال','Employees'),ownersTitle=T('الملاك','Owners');
-      const employees=tbl([[T('العامل','Employee'),x=>x.name],[(paper?T('المستحق الآن','Amount owed now'):T('مستحق له','Amount owed')),x=>Number(x.due_to_employee)],[T('استحقاق الفترة','Accrued in period'),x=>Number(x.period_accrued)],[T('مدفوع الفترة','Paid in period'),x=>Number(x.period_paid)]],result.employees,{title:employeesTitle,titleId:'rdp-employees',primary:0,kind:'users'});
+      const employees=tbl([[T('العامل','Employee'),x=>x.name],[T('المستحق الآن','Amount owed now'),x=>Number(x.due_to_employee)],[T('استحقاق الفترة','Accrued in period'),x=>Number(x.period_accrued)],[T('مدفوع الفترة','Paid in period'),x=>Number(x.period_paid)]],result.employees,{title:employeesTitle,titleId:'rdp-employees',primary:0,kind:'users'});
       // Preserve Classic export parity: the last table, Owners, is the export.
       const owners=tbl([[T('المالك','Owner'),x=>x.name],[T('إيداعات','Contributions'),x=>Number(x.contributions)],[T('سحوبات','Withdrawals'),x=>Number(x.withdrawals)]],result.owners,{title:ownersTitle,titleId:'rdp-owners',primary:0,kind:'users'});
-      el=paper?h('div',{class:'rdp-results'},employees,owners):h('div',{},h('h4',{},employeesTitle),employees,h('h4',{},ownersTitle),owners);
+      el=h('div',{class:'rdp-results'},employees,owners);
     }
-    else if (k === 'item') { const r = result; el = h('div', {}, h('p', {}, T('الرصيد الافتتاحي: ',"Opening quantity: ") + fmt(r.opening_qty, 3)), tbl([[T('التاريخ',"Date"), x => x.date], [T('النوع',"Type"), x => enumName(CLASSIC_MOVEMENT_TYPES,x.type)], [T('الكمية',"Quantity"), x => Number(x.qty)], [T('التكلفة',"Cost"), x => Number(x.cost)]], r.rows)); }
-    else if(k==='integrity'&&paper){
+    else if(k==='item'){
+      const r=result;
+      // Opening quantity is displayed and printed, as before; exports contain the movement rows only.
+      el=h('div',{class:'rdp-results rdp-performance'},datedPerformanceMetrics({metrics:[[T('الرصيد الافتتاحي','Opening quantity'),fmt(r.opening_qty,3),'package']]}),
+        tbl([[T('التاريخ','Date'),x=>x.date],[T('النوع','Type'),x=>enumName(CLASSIC_MOVEMENT_TYPES,x.type)],[T('الكمية','Quantity'),x=>Number(x.qty)],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.rows,{title:T('الحركات','Movements'),titleId:'rdp-movements',primary:1,nowrap:[0]}));
+    }
+    else if(k==='integrity'){
       const r=result;
       el=h('div',{class:'rdp-results'},classicIntegrityResult({ok:r.ok,T}),
         tbl([[T('الفحص','Check'),x=>enumName(CLASSIC_LEDGER_CHECKS,x[0])],[T('القيمة','Value'),x=>checkValue(x[1])]],Object.entries(r),{title:T('تفاصيل الفحص','Check details'),titleId:'rdp-check-details',primary:0,kind:null,nowrap:[1]}));
     }
-    else if (k === 'integrity') { const r = result; rows = [[T('الفحص',"Check"), T('القيمة',"Value")], ...Object.entries(r).map(([a,b])=>[enumName(CLASSIC_LEDGER_CHECKS,a),checkValue(b)])]; el = h('div', {}, h('p', { class: r.ok ? 'ok' : 'bad', id: 'integrity-result' }, iconEl(r.ok?'circle-check':'triangle-alert'), r.ok ? T(' سليم: ميزان المراجعة متوازن والمخزون في الدفتر يساوي المخزون في الحركات ولا دفعة سالبة'," No differences beyond the check limits. The ledger and inventory movements agree, and no batch is negative.") : T(' يوجد خلل — راجع القيم'," A check failed. Review the values.")), dataTable([[T('الفحص',"Check"), x => enumName(CLASSIC_LEDGER_CHECKS,x[0])], [T('القيمة',"Value"), x => checkValue(x[1]), 'num']], Object.entries(r))); }
     out.replaceChildren(el);
   }
   function clear(next='idle'){serial++;request?.abort();request=null;result=null;unitDetails=null;phase=next;paint();}
@@ -2236,7 +2223,7 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     try{const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]),raw=await rpc(method,args,{signal});if(!current())return;
       if(!validClassicReport(k,raw,range,second,summaryLabels))throw Error('CLASSIC_REPORT_INVALID');
       result=raw;phase='ready';paint();
-      if(paper&&k==='counts'){
+      if(k==='counts'){
         const details=await readCountDamageUnits(raw,{biz,range,select:dbSelect,signal,active:current}).catch(()=>null);
         if(current()&&details){unitDetails=details;paint();}
       }
@@ -2248,17 +2235,16 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     download(`${filename}.${type}`,type==='csv'?toCsv(rows):toXlsx(rows,k));
   };
   const menu=classicReportExportMenu({N,exportRows,print:()=>{if(active())printPage();}});
-  const chips=hasRange?h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();if(k==='summary'||k==='compare')run();}},N(ar,['Today','This week','This month','Last month','This year'][i])))):null;
   const life=new AbortController(),{signal}=life;
+  prod?.addEventListener('change',()=>clear(),{signal});
   window.addEventListener('syncstate',()=>{if(out.isConnected&&!active())clear('denied');},{signal});
   window.addEventListener('hashchange',()=>{life.abort();request?.abort();},{once:true,signal});
   const dispose=bind(()=>{if(out.isConnected)paint();});
   const container=out;const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();dispose();life.abort();request?.abort();}});
   setTimeout(()=>{const card=out.parentElement;if(card?.parentElement&&out.isConnected)observer.observe(card.parentElement,{childList:true});else{dispose();life.abort();}},0);
   if(k==='summary'||k==='compare')setTimeout(()=>{if(out.isConnected)run();},0);
-  if(paper&&!hasRange)return classicSnapshotActions({N,run,menu,out});
-  if(paper)return datedActions({N,bind,from,to,secondFrom:f2,secondTo:t2,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary'||k==='compare',run,menu,out});
-  return h('div',{class:'card'},chips,h('div',{class:'row noprint'},hasRange?[field(N('من','From'),from),field(N('إلى','To'),to)]:null,extra),h('div',{class:'noprint classic-export-actions'},h('button',{class:'rdp-action primary',type:'button',id:'run-report',onclick:run},iconEl('chart-bar'),N('عرض','Show report')),menu.trigger,menu.sheet),out);
+  if(!hasRange)return classicSnapshotActions({N,run,menu,out});
+  return datedActions({N,bind,from,to,product:prod,secondFrom:f2,secondTo:t2,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary'||k==='compare',run,menu,out});
 }
 
 function validClassicReport(k,r,range,second,summary){
