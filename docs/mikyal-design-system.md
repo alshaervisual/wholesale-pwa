@@ -126,3 +126,7 @@ The approved Purchase Detail actions and old Finder keep their edit entries. Bot
 The Home shell does not require sale, register or purchase stylesheets. Keep their original cascade order when loading the non-Home bundle and keep the bundle in the offline asset list. Do not let an asynchronous style or supplemental data completion mount a stale route or business. Keep the core confirmed summary separate from the slower supplemental panels and measure cold-start shell and confirmed figures against the same baseline markers.
 
 `mikyal-product-range.js` and `mikyal-report-validation.js` keep exact date, party and count/damage source checks shared without making Home import the report screens. See `mikyal-visual-review-index.md` to locate the existing running-app comparisons.
+
+### Product status and historical views (v35 candidate)
+
+Follow `mikyal-product-status-matrix.md`: an exact blocked item produces a status message rather than a new-catalog suggestion. Keep the scan control on its own row beneath purchase search. An inactive product can still have an exact authorized history and an existing recorded quantity; it stays out of active lists and the current cost report when the source excludes it.

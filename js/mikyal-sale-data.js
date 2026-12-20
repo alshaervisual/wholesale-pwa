@@ -1,4 +1,5 @@
 // Local draft calculations only. Accounting and stock remain under the existing server contract.
+import {invoiceProductBlock} from './mikyal-product-status.js';
 const digits = s => String(s ?? '').trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
   .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, ',');
 export function decimal(value, maxPlaces = 6) {
@@ -7,7 +8,7 @@ export function decimal(value, maxPlaces = 6) {
   const n = Number(s.replace(/,/g, ''));
   return Number.isFinite(n) && n <= 1e9 ? n : null;
 }
-export const sellable = p => !!p && p.is_active!==false && !['paused','discontinued','no_sale'].includes(p.status);
+export const sellable = p => !invoiceProductBlock(p,'sale');
 const fixed = (v, places = 6) => Number(v.toFixed(places));
 export const paymentTotal = (rows = []) => fixed(rows.reduce((n, p) => n + p.amount, 0));
 export function dateValid(s) {

@@ -1,5 +1,6 @@
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
+import {invoiceProductBlock,invoiceProductNotice} from './mikyal-product-status.js';
 import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent, barcodeSheet } from './ui.js';
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
@@ -308,7 +309,9 @@ async function purchases(ctx) {
   const nav=pilotNav('sales','ar',()=>more.showModal());
   const invoiceNav=nav.querySelector('[aria-current]');invoiceNav.href='#/purchases/list';invoiceNav.addEventListener('click',e=>{e.preventDefault();toggleTab('list');});
   more.querySelector('.mk-register-section-links')?.prepend(h('a',{href:'#/purchases',onclick:()=>more.close()},'المشتريات'),...(can(perms(),'sales.create')?[h('a',{href:'#/sales/list'},'المبيعات')]:[]));
-  const picker=h('dialog',{class:'mp-picker-sheet',dir:'rtl','aria-labelledby':'mp-pick-title'},h('header',{},h('h2',{id:'mp-pick-title'},'إضافة صنف'),h('button',{type:'button',class:'mp-outline',onclick:()=>picker.close()},'إلغاء')),h('div',{class:'mp-picker'},ed.picker()),h('div',{class:'mp-picker-footer'},ed.addMore));
+  const pickerField=ed.picker();
+  pickerField.querySelector('.picker-row > .rel')?.prepend(h('label',{for:'prodsearch',class:'mp-pick-label'},'بحث'));
+  const picker=h('dialog',{class:'mp-picker-sheet mp-purchase-picker',dir:'rtl','aria-labelledby':'mp-pick-title'},h('header',{},h('h2',{id:'mp-pick-title'},'إضافة صنف'),h('button',{type:'button',class:'mp-outline',onclick:()=>picker.close()},'إلغاء')),h('div',{class:'mp-picker'},pickerField),h('div',{class:'mp-picker-footer'},ed.addMore));
   ed.addMore.addEventListener('click',()=>picker.close());
   const openPick=h('button',{type:'button',id:'mp-open-pick',class:'mp-text-btn',onclick:()=>{picker.showModal();picker.querySelector('#prodsearch')?.focus({preventScroll:true});}},iconEl('plus'),'إضافة صنف');
   picker.addEventListener('close',()=>{if(openPick.isConnected&&!document.querySelector('dialog[open]'))openPick.focus({preventScroll:true});});
@@ -341,8 +344,12 @@ async function purchases(ctx) {
     if(['processed','conflict','rejected'].includes(next.status)){watched=null;const {confirmed}=renderResult(next,job.id);if(confirmed)register.refresh();}
   }
   window.addEventListener('syncstate',checkWatched,{signal:leave.signal});
+  const purchaseLineStop=items=>items.map(i=>({product:cat.byId?.[i.product_id],reason:invoiceProductBlock(cat.byId?.[i.product_id],'purchase')})).find(x=>x.reason);
+  function showPurchaseStop(stop){note.textContent=(stop.product?.name?stop.product.name+': ':'')+invoiceProductNotice[stop.reason]+'؛ ما حفظنا الفاتورة.';}
   async function review(){
     if(saving||!mayBuy())return;
+    const statusStop=purchaseLineStop(ed.lines.filter(l=>l.product_id));if(statusStop){showPurchaseStop(statusStop);return;}
+
     const items=ed.payload(),payments=pay.payload(),supplierId=sup.value(),warehouseId=wh.value;
     const hasBadQty=ed.lines.some(l=>l.product_id&&(!(num(l.qty)>0)||!cat.byId[l.product_id]?.name||!cat.unitById[l.unit_id]?.unit_name));
     const error=!cat.parties.some(p=>p.id===supplierId&&p.name===sup.input.value.trim()&&['supplier','both'].includes(p.party_type))?'supplier':hasBadQty?'line':purchaseIssue({items,payments,supplierId,warehouseId,date:date.value,cashIds:new Set(cat.cash.map(c=>c.id)),mode:pay.mode()});
@@ -359,9 +366,14 @@ async function purchases(ctx) {
       if(saving||!mayBuy()){sheet.close();note.textContent='تغيّرت صلاحية الشراء؛ ما حفظنا الفاتورة.';return;}
       saving=true;watched=null;save.disabled=true;sheet.close();result.hidden=true;
       try{
+        await loadCatalog();
+        if(leave.signal.aborted)return;
+        if(!mayBuy()){note.textContent='تغيّرت صلاحية الشراء؛ ما حفظنا الفاتورة.';return;}
+        const statusStop=purchaseLineStop(readyData.items);if(statusStop){showPurchaseStop(statusStop);return;}
         const unitChanges=ed.unitEdits();if(unitChanges.length&&!can(perms(),'catalog.manage')){note.textContent='صلاحية تعديل أسعار الأصناف تغيّرت؛ ما حفظنا الفاتورة.';return;}
-        if(!(await applyUnitEdits(unitChanges)))return;
+        if(!(await applyUnitEdits(unitChanges))||leave.signal.aborted)return;
         if(!mayBuy())throw Error('تغيّر الحساب أو صلاحية الشراء. ما حفظنا الفاتورة.');
+        const latest=purchaseLineStop(readyData.items);if(latest){showPurchaseStop(latest);return;}
         const op=await SY.submit('purchase',readyData,'شراء '+money(check.total));_cash=null;
         if(!active())return;
         const {rejected,confirmed}=renderResult(op,readyData.id);

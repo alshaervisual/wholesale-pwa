@@ -2,11 +2,12 @@ import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} fro
 import {h,monthStart,today} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
-import {verifiedStockCatalog,stockItems,verifiedStockCosts} from './mikyal-stock.js';
+import {verifiedStockCatalog,stockItems,verifiedStockCosts,exactStockProduct} from './mikyal-stock.js';
 import {statementRange,validProductRangeLabel} from './mikyal-product-range.js';
 import {validPartyAccountId as validDoc} from './mikyal-party-accounts.js';
 const views={overview:'نظرة عامة',moves:'حركة الصنف',units:'الوحدات والباركود',suppliers:'الموردون والشراء',refs:'الفواتير المرتبطة'};
 const types={opening:'افتتاحي',purchase_receipt:'شراء',sale_issue:'بيع',customer_return:'مرتجع بيع',purchase_return:'مرتجع شراء',damage:'تالف',stock_count_increase:'زيادة جرد',stock_count_decrease:'نقص جرد',transfer_in:'تحويل وارد',transfer_out:'تحويل صادر',reversal:'عكس'};
+const historicalStatus={paused:'موقوف مؤقتاً',discontinued:'متوقف نهائياً'};
 const barcodeTypes={standard:'عادي',internal:'داخلي',supplier:'مورد'};
 const n=v=>(typeof v==='number'||typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v))&&Number.isFinite(Number(v));
 const amount=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:8});const quantity=new Intl.NumberFormat('en',{maximumFractionDigits:6});
@@ -65,15 +66,15 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
   }
   function draw(){
     const summary=view==='overview';const name=item?.name||'ملف الصنف';const up=summary?backHref:view==='refs'?href('suppliers'):href('overview');
-    title.replaceChildren(h('a',{class:'mp-text-btn mp-sp-back',href:up},icon('left'),'رجوع ',h('span',{},' · '+(summary?'المخزون':view==='refs'?'الموردون والشراء':'ملف الصنف'))),h('h1',{},summary?name:views[view]),h('p',{class:'muted'},summary?'ملف الصنف':name,item?.sku?[' · ',mark(item.sku)]:[]));
+    title.replaceChildren(h('a',{class:'mp-text-btn mp-sp-back',href:up},icon('left'),'رجوع ',h('span',{},' · '+(summary?'المخزون':view==='refs'?'الموردون والشراء':'ملف الصنف'))),h('h1',{},summary?name:views[view]),h('p',{class:'muted'},summary?'ملف الصنف':name,item?.sku?[' · ',mark(item.sku)]:[],item?.is_active===false?[' · ',historicalStatus[item.status]||'صنف غير فعّال']:null));
     tabs.hidden=view==='refs'||!item;tabs.replaceChildren(...Object.keys(views).slice(0,4).map(k=>h('a',{href:href(k),'aria-current':view===k?'page':null},k==='overview'?'نظرة عامة':k==='moves'?'الحركة':k==='units'?'الوحدات':'التوريد')));
     rail.hidden=!item;rail.replaceChildren(h('h2',{},'الصنف المختار'),...Object.keys(views).slice(0,4).map(k=>h('a',{href:href(k),'aria-current':view===k?'page':null},k==='overview'?name:k==='moves'?'الحركة':k==='units'?'الوحدات':'الموردون')));
-    if(kind!=='ready'){body.replaceChildren(simple(kind==='loading'?'جارٍ قراءة ملف الصنف…':kind==='offline'?'الملف المؤكد يحتاج إنترنت.':kind==='missing'?'ما لقينا هالصنف ضمن الأصناف الفعّالة.':'ما قدرنا نتحقق من ملف الصنف.',kind==='error'||kind==='offline'),act('ملف الصنف القديم',classic));return;}
+    if(kind!=='ready'){body.replaceChildren(simple(kind==='loading'?'جارٍ قراءة ملف الصنف…':kind==='offline'?'الملف المؤكد يحتاج إنترنت.':kind==='missing'?'ما لقينا هالصنف في كتالوج المنشأة.':'ما قدرنا نتحقق من ملف الصنف.',kind==='error'||kind==='offline'),act('ملف الصنف القديم',classic));return;}
     const can=canCost();const base=item.base;const infoUnit=base?.unit_name||'وحدة الأساس';
     if(summary){
-      const stocks=cat.warehouses.map(w=>{const a=stockItems(cat,w.id).find(x=>x.id===id),alt=item.units.find(u=>!u.is_base&&Number(u.conversion_to_base)>1&&a.qty!==0&&Number.isInteger(a.qty/Number(u.conversion_to_base)));return row(w.name,alt?[mark(quantity.format(a.qty/Number(alt.conversion_to_base))),' '+alt.unit_name+'، أو ',...qty(a.qty)]:qty(a.qty));});
+      const stocks=cat.warehouses.map(w=>{const a=exactStockProduct(cat,id,w.id),alt=item.units.find(u=>!u.is_base&&Number(u.conversion_to_base)>1&&a.qty!==0&&Number.isInteger(a.qty/Number(u.conversion_to_base)));return row(w.name,alt?[mark(quantity.format(a.qty/Number(alt.conversion_to_base))),' '+alt.unit_name+'، أو ',...qty(a.qty)]:qty(a.qty));});
       const details=list([line('الموردون والفواتير المرتبطة','الشراء وأرقام الفواتير المتاحة',null,'receipt',href('suppliers')),line('حركة الصنف والمرتجعات','الجرد والتالف والتعديلات',null,'package',href('moves')),line('الوحدات والباركود والأسعار','تعريف الوحدة وسعرها الحالي',null,'package',href('units'))]);
-      body.replaceChildren(skeleton('الرصيد المتاح الآن',[metrics([row('بوحدة الأساس',qty(item.qty)),can?row('قيمة المخزون بالتكلفة',money(stockVal)):null]),stocks.length?table(stocks):simple('ما في مستودعات فعّالة.'),h('p',{class:'muted'},'بديلان للتعبير عن الرصيد نفسه؛ لا تجمعهما.')]),skeleton('الأداء خلال الفترة',[when(),can?(profit?metrics([row('صافي الكمية المباعة',qty(Number(profit.qty_base))),row('صافي قيمة مبيعات الصنف',money(profit.sales)),row('تكلفة المبيعات',money(profit.cogs)),row('ربح الصنف',money(profit.profit))]):simple(profitState==='empty'?'ما في نتائج مسجّلة للصنف في هالفترة.':'أرقام الأداء غير متاحة الآن.',profitState!=='empty')):simple('عرض أداء الصنف يحتاج صلاحية التقارير بالتكلفة.'),note('ربح الصنف ليس صافي ربح المنشأة. التقرير يحسب المرتجعات ضمن قواعده، وما بيحل محل ملخص الدفتر.')]),skeleton('التفاصيل',details),act('ملف الصنف القديم',classic));return;
+      body.replaceChildren(skeleton(item.is_active===false?'الرصيد المسجّل الآن':'الرصيد المتاح الآن',[metrics([row('بوحدة الأساس',qty(item.qty)),can?row('قيمة المخزون بالتكلفة',item.is_active===false?'تقرير القيمة ما بيشمل الأصناف غير الفعّالة.':money(stockVal)):null]),stocks.length?table(stocks):simple('ما في مستودعات فعّالة.'),h('p',{class:'muted'},'بديلان للتعبير عن الرصيد نفسه؛ لا تجمعهما.')]),skeleton('الأداء خلال الفترة',[when(),can?(profit?metrics([row('صافي الكمية المباعة',qty(Number(profit.qty_base))),row('صافي قيمة مبيعات الصنف',money(profit.sales)),row('تكلفة المبيعات',money(profit.cogs)),row('ربح الصنف',money(profit.profit))]):simple(profitState==='empty'?'ما في نتائج مسجّلة للصنف في هالفترة.':'أرقام الأداء غير متاحة الآن.',profitState!=='empty')):simple('عرض أداء الصنف يحتاج صلاحية التقارير بالتكلفة.'),note('ربح الصنف ليس صافي ربح المنشأة. التقرير يحسب المرتجعات ضمن قواعده، وما بيحل محل ملخص الدفتر.')]),skeleton('التفاصيل',details),act('ملف الصنف القديم',classic));return;
     }
     if(view==='units'){
       body.replaceChildren(skeleton('الوحدات الحالية',item.units.length?list(item.units.map(u=>line(u.unit_name,[u.is_base?'وحدة الأساس':[mark(quantity.format(Number(u.conversion_to_base))),' '+infoUnit],' · سعر بيع افتراضي'],money(u.default_sale_price)))):simple('ما في وحدات مسجّلة.')),skeleton('الباركودات',item.barcodes.length?table(item.barcodes.map(b=>row((item.units.find(u=>u.id===b.product_unit_id)?.unit_name||'')+' · '+(barcodeTypes[b.barcode_kind]||'غير محدد'),mark(b.barcode)))):simple('ما في باركودات مسجّلة.')),skeleton('تاريخ التكلفة والسعر',note('ما في سجل كامل لتغييرات الأسعار في الواجهة الحالية. آخر سعر شراء مسجّل في التوريد؛ سعر البيع هون هو الافتراضي الحالي.')),act('إدارة الوحدات والباركود',classic));return;
@@ -98,11 +99,11 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
     if(!current(r))return;if(!navigator.onLine){kind='offline';draw();return;}kind='loading';draw();
     const opts={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(12000)])};const base={p_business:business.id};const window={...base,p_from:range.from,p_to:range.to};
     try{
-      cat=verifiedStockCatalog(await read('sync_pull',base,opts),business.id);if(!current(r))return;item=stockItems(cat,'all').find(p=>p.id===id);
+      cat=verifiedStockCatalog(await read('sync_pull',base,opts),business.id);if(!current(r))return;item=exactStockProduct(cat,id,'all');
       if(!item){kind='missing';draw();return;}
       const jobs=[];
       if(view==='overview'&&canCost()){
-        jobs.push(read('report_stock',{...base,p_warehouse:null},opts).then(rows=>{if(current(r))stockVal=verifiedStockCosts(rows,stockItems(cat,'all')).get(id)?.value;}));
+        if(item.is_active!==false) jobs.push(read('report_stock',{...base,p_warehouse:null},opts).then(rows=>{if(current(r))stockVal=verifiedStockCosts(rows,stockItems(cat,'all')).get(id)?.value;}));
         jobs.push(read('report_profit_by_product',window,opts).then(rows=>{if(!Array.isArray(rows))throw Error('PRODUCT_REPORT_INVALID');const selected=rows.filter(x=>x?.product_id===id);if(!current(r))return;if(!selected.length){profitState='empty';return;}if(selected.length!==1||!['qty_base','sales','cogs','profit'].every(k=>n(selected[0][k])))throw Error('PRODUCT_REPORT_INVALID');profit=selected[0];profitState='ready';}));
       }
       if(view==='suppliers')jobs.push(read('product_supplier_summary',{...base,p_product:id},opts).then(rows=>{if(!Array.isArray(rows)||!rows.every(s=>s&&text(s.supplier)&&n(s.total_qty_base)&&n(s.invoice_count)))throw Error('PRODUCT_SUPPLIER_INVALID');if(current(r))suppliers=rows;}));

@@ -2,6 +2,7 @@ import { h, $, num, fmt, norm, debounce, toast, errText } from './util.js';
 import { searchProducts, byBarcode, cat } from './data.js';
 import { scanWithCamera, cameraSupported } from './scanner.js';
 import { iconEl } from './icons.js';
+import {invoiceProductBlock,invoiceProductNotice} from './mikyal-product-status.js';
 export const top = (title, ...actions) => h('div', { class: 'top' }, h('h2', {}, title), h('div', { class: 'row noprint' }, actions));
 let _fid = 0;
 export const field = (label, input, id) => { const i = input; if (id && !i.id) i.id = id; else if (!i.id && /^(INPUT|SELECT|TEXTAREA)$/.test(i.tagName || '')) i.id = 'fld-' + (++_fid); return h('div', {}, h('label', { for: i.id || null }, label), i); };
@@ -30,27 +31,38 @@ export function barcodeSheet(video){
   sheet.addEventListener('close',()=>sheet.remove(),{once:true});document.body.append(sheet);sheet.showModal();return sheet;
 }
 export function productPicker(onPick, { placeholder = 'ابحث بالاسم أو الباركود (أو امسحه)', onNew, onLink, id = 'prodsearch', compact = false, use, restyled = false } = {}) {
-  const STATUS_MSG = { paused: 'الصنف موقوف مؤقتاً', discontinued: 'الصنف متوقف نهائياً', no_sale: 'الصنف ممنوع البيع', no_purchase: 'الصنف ممنوع الشراء' };
-  const blocked = p => { const st = p?.status || (p?.is_active === false ? 'paused' : 'active'); return st === 'paused' || st === 'discontinued' ? st : use === 'sale' && st === 'no_sale' ? st : use === 'purchase' && st === 'no_purchase' ? st : null; };
+  const blocked = p => use ? invoiceProductBlock(p,use) : null;
   const allowed = p => !blocked(p);
+  const exactBlocked = term => {
+    if(!use||!term)return null;
+    const match=byBarcode(term);
+    if(match)return blocked(match.product);
+    const query=norm(term);
+    const same=(cat.allProducts||[]).filter(p=>[p.name,p.sku,p.sku_alt].some(x=>x&&norm(x)===query));
+    return same.length&&!same.some(allowed)?blocked(same[0]):null;
+  };
+  const sayBlocked = reason => toast(invoiceProductNotice[reason]+' — لا يمكن إضافته هنا','error');
   const inp = h('input', { id, 'aria-label': 'اسم الصنف', placeholder, autocomplete: 'off', inputmode: 'search' }); const box = h('div', { class: 'suggest', hidden: true });
-  const pick = (p, u) => { const bl = use && blocked(p); if (bl) { toast(STATUS_MSG[bl] + ' — لا يمكن إضافته هنا', 'error'); return; } box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
+  const pick = (p, u) => { const bl = use && blocked(p); if (bl) { sayBlocked(bl); return; } if(!p)return toast('ما قدرنا نطابق الصنف مع الكتالوج','error'); box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
   const show = () => { const q = inp.value.trim(); const r = (q ? searchProducts(inp.value) : recentIds().map(id => cat.byId?.[id]).filter(Boolean).slice(0, 8)).filter(p => !use || allowed(p));
     const rows = r.map(p => h('div', { dataset: { pid: p.id }, onclick: () => pick(p) }, p.name, h('span', { class: 'muted' }, p.sku ? '  ' + p.sku : '')));
     if (!q && rows.length) rows.unshift(h('div', { class: 'muted sug-h' }, 'الأكثر استعمالاً مؤخراً'));
-    if (onNew && q && !byBarcode(q)) rows.push(h('div', { class: 'sug-new', onclick: () => { box.hidden = true; onNew(q); } }, '+ صنف جديد «' + q + '»'));
-    if (onLink && q && !byBarcode(q) && !r.length && /^[0-9A-Za-z\-]{4,}$/.test(q)) rows.push(h('div', { class: 'sug-new', id: 'link-barcode', onclick: () => { box.hidden = true; onLink(q); } }, 'ربط الباركود «' + q + '» بصنف موجود'));
+    const reason=exactBlocked(q);
+    if(nw)nw.disabled=!!reason;
+    if(reason)rows.push(h('div',{class:'muted',role:'status'},invoiceProductNotice[reason]));
+    if (onNew && q && !reason && !byBarcode(q)) rows.push(h('div', { class: 'sug-new', onclick: () => { box.hidden = true; onNew(q); } }, '+ صنف جديد «' + q + '»'));
+    if (onLink && q && !reason && !byBarcode(q) && !r.length && /^[0-9A-Za-z\-]{4,}$/.test(q)) rows.push(h('div', { class: 'sug-new', id: 'link-barcode', onclick: () => { box.hidden = true; onLink(q); } }, 'ربط الباركود «' + q + '» بصنف موجود'));
     box.replaceChildren(...rows); box.hidden = !rows.length; };
   inp.addEventListener('focus', show);
   inp.addEventListener('input', show);   // فوري: لا نافذة تُظهر اقتراحات «الأخيرة» القديمة أثناء الكتابة
   inp.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const m = byBarcode(inp.value);
-    if (m) return pick(m.product, m.unit); const r = searchProducts(inp.value); if (r.length === 1) pick(r[0]); else if (inp.value.trim()) { if (onNew) onNew(inp.value.trim()); else toast('لا يوجد صنف بهذا الباركود', 'error'); } });
+    if (m) return pick(m.product, m.unit); const why=exactBlocked(inp.value.trim()); if(why)return sayBlocked(why); const r = searchProducts(inp.value); if (r.length === 1) pick(r[0]); else if (inp.value.trim()) { if (onNew) onNew(inp.value.trim()); else toast('لا يوجد صنف بهذا الباركود', 'error'); } });
   const cam = (restyled || cameraSupported()) ? h('button', { type: 'button', class: 'btn sec fix', title: 'مسح بالكاميرا', 'aria-label': 'مسح باركود بالكاميرا', onclick: () => scanWithCamera(code => { const m = byBarcode(code); if (m) pick(m.product, m.unit); else if(restyled&&onNew){inp.value=code;inp.focus();show();}else toast('باركود غير مسجّل: ' + code, 'error'); },restyled?{show:barcodeSheet,error:msg=>toast(msg,'error')}:undefined) }, iconEl('scan-barcode'), h('span', { class: restyled?'':'sr-or-sm' }, restyled?'مسح باركود':'مسح')) : null;
   const wrap = h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl(restyled?'search':'scan-barcode')), inp, box);
   // إغلاق قائمة الاقتراحات عند النقر خارجها أو الهروب (لا تبقى فوق الأزرار)
   const away = e => { if (!wrap.isConnected) return document.removeEventListener('click', away); if (!wrap.contains(e.target)) box.hidden = true; };
   document.addEventListener('click', away); inp.addEventListener('keydown', e => { if (e.key === 'Escape') box.hidden = true; });
-  const nw = onNew && !compact ? h('button', { type: 'button', class: 'btn sec fix', id: 'pick-new', onclick: () => onNew(inp.value.trim()) }, iconEl('plus'), restyled?'إضافة صنف جديد':'صنف جديد') : null;
+  const nw = onNew && !compact ? h('button', { type: 'button', class: 'btn sec fix', id: 'pick-new', onclick: () => {const q=inp.value.trim(),reason=exactBlocked(q);if(reason)sayBlocked(reason);else onNew(q);} }, iconEl('plus'), restyled?'إضافة صنف جديد':'صنف جديد') : null;
   return h('div', {}, h('div', { class: 'row picker-row' }, wrap, cam, nw), compact ? null : h('div', { class: 'u-hint', style: 'margin-top:4px' }, 'اختر الصنف من القائمة أو امسح باركوده — يُضاف كسطر جديد ويبقى الحقل جاهزاً للصنف التالي.'));
 }
 export function dataTable(cols, rows, { empty = 'لا توجد بيانات', stack = false } = {}) {

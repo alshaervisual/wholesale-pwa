@@ -28,13 +28,22 @@ export function verifiedStockCatalog(data,biz){
   }
   if(!Array.isArray(data.stock))throw Error('STOCK_SOURCE_INVALID');
   for(const s of data.stock){const k=pair(s?.product_id,s?.warehouse_id);if(!productsById.has(s?.product_id)||!warehousesById.has(s?.warehouse_id)||sums.has(k)||!validNumber(s?.qty_base))throw Error('STOCK_SOURCE_INVALID');sums.set(k,Number(s.qty_base));totalByProduct.set(s.product_id,(totalByProduct.get(s.product_id)||0)+Number(s.qty_base));}
-  return {products:products.filter(p=>p.is_active!==false).sort((a,b)=>byText(a.name,b.name)),warehouses:warehouses.filter(w=>w.is_active!==false),categories,unitsByProduct,barcodesByProduct,sums,totalByProduct,asOf:data.server_time};
+  return {products:products.filter(p=>p.is_active!==false).sort((a,b)=>byText(a.name,b.name)),productsById,warehouses:warehouses.filter(w=>w.is_active!==false),categories,unitsByProduct,barcodesByProduct,sums,totalByProduct,asOf:data.server_time};
 }
 const countAt=(catalog,id,wh)=>wh==='all'?catalog.totalByProduct.get(id)??0:catalog.sums.get(pair(id,wh))??0;
 const baseOf=units=>{const hits=units.filter(u=>u.is_base);return hits.length===1?hits[0]:null;};
+function decorateStockProduct(catalog,p,wh){
+  const qty=countAt(catalog,p.id,wh),units=catalog.unitsByProduct.get(p.id)||[],barcodes=catalog.barcodesByProduct.get(p.id)||[];
+  return {...p,qty,units,base:baseOf(units),barcodes,low:qty<=Number(p.reorder_level_base)};
+}
+// An exact read-only product profile may include an inactive catalog record. Lists remain active-only.
+export function exactStockProduct(catalog,id,wh){
+  const product=catalog.productsById.get(id);
+  return product?decorateStockProduct(catalog,product,wh):null;
+}
 export function stockItems(catalog,wh,{query='',category='',low=false}={}){
   const q=norm(String(query)),code=latin(String(query)).trim().toUpperCase();
-  return catalog.products.map(p=>{const qty=countAt(catalog,p.id,wh),units=catalog.unitsByProduct.get(p.id)||[],barcodes=catalog.barcodesByProduct.get(p.id)||[];return {...p,qty,units,base:baseOf(units),barcodes,low:qty<=Number(p.reorder_level_base)};}).filter(r=>(!category||r.category_id===category)&&(!low||r.low)&&(!q||norm(r.name).includes(q)||norm(r.sku||'').includes(q)||r.barcodes.some(b=>latin(b.barcode).toUpperCase().includes(code))));
+  return catalog.products.map(p=>decorateStockProduct(catalog,p,wh)).filter(r=>(!category||r.category_id===category)&&(!low||r.low)&&(!q||norm(r.name).includes(q)||norm(r.sku||'').includes(q)||r.barcodes.some(b=>latin(b.barcode).toUpperCase().includes(code))));
 }
 export function verifiedStockCosts(rows,items){
   idsFor(rows,'product_id');const table=new Map(rows.map(r=>[r.product_id,r]));const amounts=new Map();

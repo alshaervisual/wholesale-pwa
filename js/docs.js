@@ -6,13 +6,15 @@ import { productPicker, field, sel, modal } from './ui.js';
 import { numInput, hint, lastPrice, rememberPrice } from './fields.js';
 import * as SY from './sync.js';
 import { rpc } from './api.js';
+import {invoiceProductBlock,invoiceProductNotice} from './mikyal-product-status.js';
 
 export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGetter, onEditProduct, onNewProduct, onLink, onAdded, costOf, unitDetails, restyled = false, board = false, formatLine = money }) {
   const lines = []; let manual = null; const tbody = h('tbody'); const totalEl = h('b', { id: 'doc-total', class: 'num' }, '0'); const onchange = [];
   const gross = () => lines.reduce((a, l) => a + (l.product_id ? num(l.qty) * num(l.price) - num(l.discount) : 0), 0);
   const total = () => (manual != null && manual >= 0 && manual < gross() ? manual : gross());   // سعر يدوي للفاتورة (أقل من المجموع) = خصم موزَّع على البنود
   const buyDefault = (pid, u) => { const sid = partyGetter?.() || ''; const ps = sid && cat.psKey?.[pid + '|' + sid]; if (ps && ps.is_active !== false && Number(ps.contract_price) > 0) { const pu = cat.unitById[ps.preferred_unit_id] || (cat.unitsOf[pid] || []).find(x => x.is_base); if (pu && Number(pu.conversion_to_base) > 0 && Number(u.conversion_to_base) > 0) return Math.round(Number(ps.contract_price) / pu.conversion_to_base * u.conversion_to_base * 1e6) / 1e6; } return u.default_purchase_price != null ? u.default_purchase_price : ''; };
-  const fill = (l, p, u) => { l.product_id = p.id; l.unit_id = u.id; l.qty = l.qty || 1; l.price = kind === 'sale' ? (u.default_sale_price ?? '') : kind === 'purchase' ? buyDefault(p.id, u) : ''; l.discount = 0; l.batches = null; onAdded?.(p, u); redraw(); return l; };
+  const boardBlock = p => board&&kind==='purchase'&&invoiceProductBlock(p,kind);
+  const fill = (l, p, u) => { const stop=boardBlock(p);if(stop){toast(invoiceProductNotice[stop],'error');return;}  l.product_id = p.id; l.unit_id = u.id; l.qty = l.qty || 1; l.price = kind === 'sale' ? (u.default_sale_price ?? '') : kind === 'purchase' ? buyDefault(p.id, u) : ''; l.discount = 0; l.batches = null; onAdded?.(p, u); redraw(); return l; };
   const convText = l => { const u = cat.unitById[l.unit_id]; const b = baseUnit(l.product_id); if (!u || !b || u.is_base) return ''; return `${fmt(num(l.qty), 3)} ${u.unit_name} = ${fmt(num(l.qty) * u.conversion_to_base, 3)} ${b.unit_name}`; };
   const priceHint = l => { const lp = lastPrice(kind, l.product_id, l.unit_id, partyGetter?.() || ''); if (lp == null) return ''; return h('button', { type: 'button', class: 'lastp', title: 'استخدم آخر سعر', onclick: () => { l.price = String(lp); redraw(); } }, 'آخر سعر: ' + money(lp)); };
   const estCostOf = l => { let c = costOf?.(l.product_id); const u = cat.unitById[l.unit_id]; if (c == null && u) { const dp = u.default_purchase_price; if (dp != null && dp !== '' && Number(u.conversion_to_base) > 0) c = Number(dp) / Number(u.conversion_to_base); } return c == null || !u ? null : num(l.qty) * u.conversion_to_base * c; };
@@ -63,6 +65,7 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
   };
   const upd = () => { totalEl.textContent = money(total()); (board?cardLines.querySelectorAll('.mp-board-line'):tbody.querySelectorAll('tr')).forEach((tr, i) => { const l = lines[i]; const lt = tr.querySelector('.l-total'); if (l && lt) lt.textContent = (board?formatLine:money)(num(l.qty) * num(l.price) - num(l.discount)); const le = tr.querySelector('.l-est'); if (l && le) le.textContent = estText(l); if (l && unitDetails && l.product_id) tr.querySelectorAll('.ud-buyv').forEach(b => { const u = cat.unitById[b.dataset.unit]; if (u) b.textContent = unitBuy(l, u); }); }); onchange.forEach(f => f()); };
   const add = (p, unit) => {
+    const stop=boardBlock(p);if(stop){toast(invoiceProductNotice[stop],'error');return;}
     const u = unit || baseUnit(p.id); if (!u) return toast('الصنف بلا وحدات: أضف وحدة أولاً من «الأصناف»', 'error');
     if (unit) { const pr = kind === 'sale' ? u.default_sale_price : kind === 'purchase' ? u.default_purchase_price : null; toast(`${p.name} — ${u.unit_name}${u.is_base ? '' : ' (×' + fmt(u.conversion_to_base, 3) + ')'}${pr != null && pr !== '' ? ' — ' + (kind === 'sale' ? 'سعر البيع ' : 'سعر الشراء ') + money(pr) : ''}${kind === 'sale' ? ' — المتوفر ' + fmt(stockOf(p.id, whGetter?.()), 3) : ''}`, 'info'); }   // معلومات الصنف عند مسح الباركود
     const blank = lines.find(l => !l.product_id); if (blank) return fill(blank, p, u);

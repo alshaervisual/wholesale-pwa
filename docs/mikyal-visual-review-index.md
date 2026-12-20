@@ -26,4 +26,6 @@ Use the exact 59-page light/dark Apple pair. The manifest has 52 entries across 
 | `find-sale-sheet` | The Finder date/range overlay: `Mikyal-Correction-Proof/compare-range-THEME.png` (pending) |
 | `index` in Core/Advanced/Correction previews | Preview navigation, not three additional production features: Core links 14 sample screens, Advanced links groups of examples, Correction shows the design-only walkthrough. |
 
+Additional v35 synthetic evidence compares the accepted Sale and Purchase pickers and product-movement board against known status blocks and exact inactive history in `Mikyal-Product-Status-Proof/compare-{purchase-status,sale-status,inactive-history}-THEME.png`. These are different data states, not a new visual approval.
+
 Retained sign-in, setup, settings, both imports, finance workflows, counts/damage entry, and legacy access receive parity checks rather than invented accepted boards. Release restrictions and unverified effects remain in `mikyal-closeout-gaps.md` and `mikyal-release-parity-crosswalk.md`. This index never proves staging posting, authorization, peer approval or physical device readiness.
