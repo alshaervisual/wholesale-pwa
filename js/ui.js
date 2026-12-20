@@ -1,5 +1,5 @@
 import { h, $, num, fmt, norm, debounce, toast, errText } from './util.js';
-import { searchProducts, byBarcode, cat } from './data.js';
+import { searchProducts, byBarcode, matchProductScan, cat } from './data.js';
 import { scanWithCamera, cameraSupported } from './scanner.js';
 import { iconEl } from './icons.js';
 import {invoiceProductBlock,invoiceProductStatusText} from './mikyal-product-status.js';
@@ -45,21 +45,31 @@ export function productPicker(onPick, { placeholder = 'ابحث بالاسم أ�
   };
   const sayBlocked = reason => toast(invoiceProductStatusText(reason,locale())+T(" — لا يمكن إضافته هنا"," and cannot be added here"),'error');
   const inp = h('input', { id, 'aria-label': T("اسم الصنف","Product name"), placeholder, autocomplete: 'off', inputmode: 'search' }); const box = h('div', { class: 'suggest', hidden: true });
-  const pick = (p, u) => { const bl = use && blocked(p); if (bl) { sayBlocked(bl); return; } if(!p)return toast(T("ما قدرنا نطابق الصنف مع الكتالوج","Could not match this product with the catalog"),'error'); box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus(); };
+  const pick = (p, u) => { const bl = use && blocked(p); if (bl) { sayBlocked(bl); return false; } if(!p){toast(T("ما قدرنا نطابق الصنف مع الكتالوج","Could not match this product with the catalog"),'error');return false;} box.hidden = true; inp.value = ''; bumpRecent(p.id); onPick(p, u); inp.focus();return true; };
   const show = () => { const q = inp.value.trim(); const r = (q ? searchProducts(inp.value) : recentIds().map(id => cat.byId?.[id]).filter(Boolean).slice(0, 8)).filter(p => !use || allowed(p));
     const rows = r.map(p => h('div', { dataset: { pid: p.id }, onclick: () => pick(p) }, p.name, h('span', { class: 'muted' }, p.sku ? '  ' + p.sku : '')));
     if (!q && rows.length) rows.unshift(h('div', { class: 'muted sug-h' }, T("الأكثر استعمالاً مؤخراً","Recently used")));
-    const reason=exactBlocked(q);
+    const reason=exactBlocked(q),scan=q?matchProductScan(q):null;
+    if(scan&&['conflict','unavailable'].includes(scan.state)){if(nw)nw.disabled=true;box.replaceChildren(h('div',{role:'status',class:'muted'},T('ما قدرنا نثبت الصنف ووحدته لهالباركود. راجع الكتالوج.','Could not verify the product and unit for this barcode. Check the catalog.')));box.hidden=false;return;}
     if(nw)nw.disabled=!!reason;
     if(reason)rows.push(h('div',{class:'muted',role:'status'},invoiceProductStatusText(reason,locale())));
     if (onNew && q && !reason && !byBarcode(q)) rows.push(h('div', { class: 'sug-new', onclick: () => { box.hidden = true; onNew(q); } }, T('+ صنف جديد «' + q + '»','Add new product (Arabic): '+q)));
     if (onLink && q && !reason && !byBarcode(q) && !r.length && /^[0-9A-Za-z\-]{4,}$/.test(q)) rows.push(h('div', { class: 'sug-new', id: 'link-barcode', onclick: () => { box.hidden = true; onLink(q); } }, T('ربط الباركود «' + q + '» بصنف موجود','Link this barcode (Arabic): '+q)));
     box.replaceChildren(...rows); box.hidden = !rows.length; };
   inp.addEventListener('focus', show);
+  const resolve=(code)=>{
+    const hit=matchProductScan(code);
+    if(hit.state==='matched'){if(pick(hit.product,hit.unit))box.hidden=true;return true;}
+    if(hit.state==='unavailable'||hit.state==='conflict'){
+      box.hidden=true;toast(T('ما قدرنا نثبت الصنف ووحدته لهالباركود. راجع الكتالوج.','Could not verify the product and unit for this barcode. Check the catalog.'),'error',locale());return true;
+    }
+    return false;
+  };
+  inp.addEventListener('paste',e=>{const code=e.clipboardData?.getData('text');if(code&&resolve(code))e.preventDefault();});
   inp.addEventListener('input', show);   // فوري: لا نافذة تُظهر اقتراحات «الأخيرة» القديمة أثناء الكتابة
-  inp.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const m = byBarcode(inp.value);
-    if (m) return pick(m.product, m.unit); const why=exactBlocked(inp.value.trim()); if(why)return sayBlocked(why); const r = searchProducts(inp.value); if (r.length === 1) pick(r[0]); else if (inp.value.trim()) { if (onNew) onNew(inp.value.trim()); else toast(T("لا يوجد صنف بهذا الباركود","No product matches this barcode"), 'error'); } });
-  const cam = (restyled || cameraSupported()) ? h('button', { type: 'button', class: 'btn sec fix mk-product-scan', title: T("مسح بالكاميرا","Scan with camera"), 'aria-label': T("مسح باركود بالكاميرا","Scan barcode with camera"), onclick: () => scanWithCamera(code => { const m = byBarcode(code); if (m) pick(m.product, m.unit); else if(restyled&&onNew){inp.value=code;inp.focus();show();}else toast(T("باركود غير مسجّل: ","Unregistered barcode: ") + code, 'error'); },restyled?{show:video=>barcodeSheet(video,locale()),locale,error:msg=>toast(msg,'error')}:undefined) }, iconEl('scan-barcode'), h('span', { class: restyled?'':'sr-or-sm' }, restyled?T("مسح باركود","Scan barcode"):T("مسح","Scan"))) : null;
+  inp.addEventListener('keydown', e => { if (e.key !== 'Enter'||e.isComposing) return; e.preventDefault();
+    if (resolve(inp.value)) return; const why=exactBlocked(inp.value.trim()); if(why)return sayBlocked(why); const r = searchProducts(inp.value); if (r.length === 1) pick(r[0]); else if (inp.value.trim()) { if (onNew) onNew(inp.value.trim()); else toast(T("لا يوجد صنف بهذا الباركود","No product matches this barcode"), 'error'); } });
+  const cam = (restyled || cameraSupported()) ? h('button', { type: 'button', class: 'btn sec fix mk-product-scan', title: T("مسح بالكاميرا","Scan with camera"), 'aria-label': T("مسح باركود بالكاميرا","Scan barcode with camera"), onclick: () => scanWithCamera(code => { if(!inp.isConnected||resolve(code))return; if(restyled&&onNew){inp.value=code;inp.focus();show();}else toast(T("باركود غير مسجّل: ","Unregistered barcode: ") + code, 'error'); },restyled?{show:video=>barcodeSheet(video,locale()),locale,error:msg=>toast(msg,'error')}:undefined) }, iconEl('scan-barcode'), h('span', { class: restyled?'':'sr-or-sm' }, restyled?T("مسح باركود","Scan barcode"):T("مسح","Scan"))) : null;
   const wrap = h('div', { class: 'rel has-ic' }, h('span', { class: 'in-ic', 'aria-hidden': 'true' }, iconEl(restyled?'search':'scan-barcode')), inp, box);
   // إغلاق قائمة الاقتراحات عند النقر خارجها أو الهروب (لا تبقى فوق الأزرار)
   const away = e => { if (!wrap.isConnected) return document.removeEventListener('click', away); if (!wrap.contains(e.target)) box.hidden = true; };

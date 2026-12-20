@@ -3,6 +3,7 @@ import * as D from './idb.js';
 import { norm } from './util.js';
 import { getSession } from './api.js';
 import { state } from './sync.js';
+import { productScan } from './mikyal-product-scan.js';
 export let cat = { products: [], units: [], barcodes: [], parties: [], warehouses: [], cash: [], expcats: [], stock: {} };
 export async function loadCatalog() {
   const business=state.business, user=getSession()?.user?.id;
@@ -32,9 +33,11 @@ export function searchProducts(q, limit = 30) {
   return cat.products.filter(p => norm(p.name).includes(n) || norm(p.sku || '').includes(n) || bc.includes(p.id)).slice(0, limit);
 }
 // مطابقة باركود تامة: ترجع الصنف والوحدة المرتبطة بالباركود
+export function matchProductScan(code,unitRequired=true) {
+  return productScan(code,{business:state.business,barcodes:cat.barcodes,productById:cat.byId??{},unitById:cat.unitById??{},unitRequired});
+}
 export function byBarcode(code) {
-  const c = String(code).trim(); const b = cat.barcodes.find(x => x.barcode === c); if (!b) return null;
-  return { product: cat.byId[b.product_id], unit: cat.unitById[b.product_unit_id] };
+  const match=matchProductScan(code);return match.state==='matched'?match:null;
 }
 export const partyName = id => cat.parties.find(p => p.id === id)?.name || '';
 export const baseUnit = pid => (cat.unitsOf[pid] || []).find(u => u.is_base) || (cat.unitsOf[pid] || [])[0];

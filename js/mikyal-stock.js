@@ -1,4 +1,5 @@
 import { currentLanguage, mkText } from './mikyal-more.js';
+import { productScan } from './mikyal-product-scan.js';
 import {h,norm,warehouseLabel} from './util.js';
 import {latin} from './fields.js';
 import {iconEl as icon} from './icons.js';
@@ -70,6 +71,15 @@ export function mountMikyalStock({ctx,business,active,canCost,canAdjust,read,app
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},T('مكيال',"Mikyal")),h('small',{},company))),theme);
   const title=h('header',{class:'mp-head'}),metrics=h('dl',{class:'mp-metrics mp-stock-metrics'}),caption=h('p',{class:'muted',role:'status'}),results=h('div',{class:'mp-archive-list mp-stock-rows',id:'mp-stock-rows'});
   const query=h('input',{id:'mp-stock-query',type:'search',autocomplete:'off',value:state.q,placeholder:T('الاسم أو الرمز أو الباركود',"Name, code or barcode"),maxlength:180,oninput:()=>{state.q=query.value;keepPath();draw();}});
+  function openScanned(code){
+    if(!here()||kind!=='ready'||!catalog||typeof code!=='string'||!code.trim())return false;
+    const barcodes=[...catalog.barcodesByProduct.values()].flat();
+    const match=productScan(code,{business:business.id,barcodes,productById:Object.fromEntries(catalog.productsById),unitById:{},unitRequired:false});
+    if(match.state!=='matched'||!stockItems(catalog,state.wh,{category:state.category,low:state.low}).some(p=>p.id===match.product.id))return false;
+    state.q=code.trim();location.hash=stockPath(state,match.product.id);return true;
+  }
+  query.addEventListener('paste',e=>{if(openScanned(e.clipboardData?.getData('text')))e.preventDefault();},{signal});
+  query.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&openScanned(query.value))e.preventDefault();},{signal});
   const filters=h('dialog',{class:'mp-picker-sheet mp-register-period mp-stock-filter',dir,lang,'aria-labelledby':'mp-stock-filter-title'}),tools=h('dialog',{class:'mp-picker-sheet mp-stock-tools',dir,lang,'aria-labelledby':'mp-stock-tools-title'});
   const whSelect=h('select',{id:'mp-stock-warehouse'}),categorySelect=h('select',{id:'mp-stock-category'}),lowSelect=h('select',{id:'mp-stock-low'},option('',T('الكل',"All")),option('yes',T('عند حد الطلب أو أقل',"At or below reorder level")));
   const openFilter=button('',()=>{

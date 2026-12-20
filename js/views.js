@@ -2,7 +2,7 @@ import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
 import {invoiceProductBlock,invoiceProductNotice,invoiceProductStatusText} from './mikyal-product-status.js';
-import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit } from './data.js';
+import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit, matchProductScan } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent, barcodeSheet } from './ui.js';
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
@@ -624,7 +624,9 @@ const PSTATUS_VISIBLE = ['active', 'no_sale', 'no_purchase'];
 const PSTATUS_HINT = { active: 'يظهر في البيع والشراء وكل القوائم.', paused: 'يختفي من الفواتير والبحث مؤقتاً؛ تبقى حركاته وأرصدته.', no_sale: 'يمكن شراؤه واستلامه وجرده لكن لا يُباع.', no_purchase: 'يمكن بيعه حتى نفاد المخزون لكن لا يُشترى.', discontinued: 'لا يُباع ولا يُشترى؛ يبقى سجله وحركاته للمراجعة.' };
 const statusBadge = r => { const st = r.status || (r.is_active === false ? 'paused' : 'active'); return badge(PSTATUS.find(x => x[0] === st)?.[1] || st, st === 'active' ? 'processed' : 'pending'); };
 function productsTab(canEdit) {
-  return manageList({ idp: 'plist', rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { status: r.is_active === false ? 'active' : 'paused', base_updated_at: r.updated_at }),
+  const biz=B(),actor=getSession()?.user?.id;
+  const scanned=(code,visible)=>{if(!actor||B()!==biz||getSession()?.user?.id!==actor)return false;const hit=matchProductScan(code,false);if(hit.state!=='matched'||!visible.some(r=>r.id===hit.product.id))return false;product360(hit.product.id,{canEdit,canCost:false});return true;};
+  return manageList({ idp: 'plist', scanned, rows: () => cat.allProducts, searchKeys: ['name', 'sku', 'brand', 'notes'], filter: cat.categories.length ? { options: [['', 'كل التصنيفات'], ...cat.categories.map(c => [c.id, c.name])], test: (r, v) => r.category_id === v } : undefined, canEdit, addLabel: '+ صنف جديد', onAdd: () => productForm(), onEdit: r => productForm(r), onToggle: r => setActive('products', r, { status: r.is_active === false ? 'active' : 'paused', base_updated_at: r.updated_at }),
     cols: [['الصنف', r => h('div', {}, h('a', { href: '#', class: 'p360-link', onclick: e => { e.preventDefault(); product360(r.id, { canEdit, canCost: false }); } }, r.name), r.brand ? h('div', { class: 'u-hint' }, r.brand) : null)], ['التصنيف', r => cat.catById?.[r.category_id]?.name || ''], ['الوحدات', r => (cat.unitsOf[r.id] || []).map(u => u.unit_name + (u.is_base ? '' : ' ×' + fmt(u.conversion_to_base, 3))).join(' ، ')], ['الباركود', r => cat.barcodes.filter(b => b.product_id === r.id).map(b => b.barcode).join(' ، '), 'num'], ['الحالة', r => statusBadge(r)]] });
 }
 function productForm(p, onSaved, presetName = '', opts = {}) {
@@ -880,10 +882,15 @@ function entityForm(table,title,fields,base={},after,{existing,scope,detail}={})
 const PARTY_FORM = types => [{ k: 'name', label: 'الاسم', req: true }, { k: 'party_type', label: 'النوع', type: 'select', options: Object.entries(PARTY_TYPES).filter(([k]) => types.includes(k) || k === 'both'), def: types[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' }, { k: 'address', label: 'العنوان' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, { k: 'is_active', label: 'فعّال (يظهر في الفواتير)', type: 'toggle', def: true, hint: 'إيقاف الجهة يخفيها من الفواتير الجديدة دون حذف سجلها أو أرصدتها.' }];
 const badge = (t, cls = '') => h('span', { class: 'badge ' + cls }, t);
 // قائمة عامة: بحث + فلتر + إظهار الموقوف + أزرار تعديل/إيقاف
-function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle, panel }) {
+function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle, panel, scanned }) {
   const q = h('input', { id: idp + '-q', placeholder: 'بحث…', type: 'search', autocomplete: 'off' }); const showOff = toggle('عرض الموقوف', { id: idp + '-off' }); const box = h('div');
   const flt = filter ? sel(filter.options, '', { id: idp + '-flt' }) : null;
-  const draw = () => { const n = norm(q.value); const list = rows().filter(r => (showOff.input.checked || r.is_active !== false) && (!flt || !flt.value || filter.test(r, flt.value)) && (!n || searchKeys.some(k => norm(r[k] || '').includes(n))));
+  const visible=()=>rows().filter(r=>(showOff.input.checked||r.is_active!==false)&&(!flt||!flt.value||filter.test(r,flt.value)));
+  if(scanned){
+    q.addEventListener('paste',e=>{if(scanned(e.clipboardData?.getData('text'),visible()))e.preventDefault();});
+    q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&scanned(q.value,visible()))e.preventDefault();});
+  }
+  const draw=()=>{const n=norm(q.value);const list=visible().filter(r=>!n||searchKeys.some(k=>norm(r[k]||'').includes(n)));
     box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج', stack: true })); box.dataset.count = list.length; };
   [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); draw();
   const add=canEdit?h('button',{class:'btn',id:idp==='plist'?'new-product':idp+'-new',onclick:onAdd},iconEl('plus'),addLabel.replace(/^\+\s*/,'')):null;
@@ -1225,7 +1232,7 @@ function countTab(canCat,ctx) {
     })},'إلغاء المسودة');
     const back=h('button',{type:'button',class:'btn sec sm',id:'cnt-back',onclick:()=>{disposePreview();home();}},iconEl('left'),'رجوع');
     const addP = (p, u) => { if (!(cat.unitsOf[p.id] || []).length) return toast('الصنف بلا وحدات', 'error'); onlyLeft.checked = false; q.value = ''; const row=ensureRow(st,p,true);const un=u||baseUnit(p.id);row.scanUnit=un?.id;if(u&&st.type==='periodic')lastScan={pid:p.id,uid:u.id};draw();refresh(true);if(u&&st.type==='periodic')loadEstimate(); setTimeout(() => root.querySelector(`[data-pid="${p.id}"] input[data-unit="${un?.id}"]`)?.focus(), 0); };
-    const picker = h('div', { style: 'margin:10px 0' }, productPicker(addP, { compact:true,restyled:true,placeholder:'أضف صنفاً بالاسم أو الباركود',onNew: canCat ? n => productForm(null, np => addP(np), n) : null, onLink: canCat ? n => linkBarcodeModal(n, p => addP(p)) : null }));
+    const picker = h('div', { style: 'margin:10px 0' }, productPicker(addP, { compact:true,restyled:true,locale:currentLanguage,placeholder:'أضف صنفاً بالاسم أو الباركود',onNew: canCat ? n => productForm(null, np => addP(np), n) : null, onLink: canCat ? n => linkBarcodeModal(n, p => addP(p)) : null }));
     const valueJump=h('button',{type:'button',class:'btn sec',id:'cnt-value-jump',onclick:()=>{totalsPanel.scrollIntoView({block:'start'});loadEstimate();}},'قيمة المعدود');
     const notes = h('input', { id: 'cnt-notes', placeholder: 'ملاحظات (اختياري)', value: st.notes, oninput: e => { st.notes = e.target.value; refresh(true); } });
     const old = st.date < today() ? h('p', { class: 'u-hint', id: 'cnt-asof' }, 'تاريخ الجرد سابق لليوم: الفرق المعروض تقريبي؛ يُحسب عند الاعتماد من رصيد النظام بتاريخ الجرد.') : null;
@@ -1244,7 +1251,7 @@ function damageTab() {
     if (!prod || !(num(qty.value) > 0)) return toast('اختر الصنف والكمية', 'error'); if (reason.value.trim().length < 3) return toast('اكتب السبب', 'error');
     const op = await submitDoc('damage', { date: date.value, warehouse_id: wh.value, product_id: prod.id, unit_id: unit.value, qty: num(qty.value), event_type: type.value, reason: reason.value.trim() }, 'تالف', 'تم تسجيل التالف', save); if (op.status === 'processed') { qty.value = ''; reason.value = ''; }
   } }, 'تسجيل');
-  return workPanel('تسجيل تالف أو فاقد',null,'triangle-alert',productPicker(pick,{compact:true,restyled:true,placeholder:'ابحث عن صنف أو باركود'}),info,controls(field('المستودع',wh),field('الوحدة',unit),field('الكمية',qty),field('النوع',type)),field('التاريخ',date),field('السبب',reason),workActions(save));
+  return workPanel('تسجيل تالف أو فاقد',null,'triangle-alert',productPicker(pick,{compact:true,restyled:true,locale:currentLanguage,placeholder:'ابحث عن صنف أو باركود'}),info,controls(field('المستودع',wh),field('الوحدة',unit),field('الكمية',qty),field('النوع',type)),field('التاريخ',date),field('السبب',reason),workActions(save));
 }
 
 // ---------------- المال ----------------

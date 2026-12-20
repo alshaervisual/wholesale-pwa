@@ -6,6 +6,7 @@ import * as D from './idb.js';
 import * as SY from './sync.js';
 import { lastPrice, rememberPrice } from './fields.js';
 import { ar, en } from './mikyal-sale-copy.js';
+import { productScan } from './mikyal-product-scan.js';
 import { dateValid, decimal, saleDraft, salePayments, sellable } from './mikyal-sale-data.js';
 
 const button = (text, fun, cls = '', attrs = {}, glyph) => h('button', { type:'button', class:cls, onclick:fun, ...attrs }, glyph ? icon(glyph) : null, text);
@@ -34,8 +35,8 @@ export function mountSale(container, ctx, {
     const units=(catalog?.units||[]).filter(u=>active(u)&&productMap[u.product_id]);
     unitMap=Object.fromEntries(units.map(u=>[u.id,u]));unitsOf=new Map();
     for(const u of units){if(!unitsOf.has(u.product_id))unitsOf.set(u.product_id,[]);unitsOf.get(u.product_id).push(u);}
-    const barcodes=(catalog?.barcodes||[]).filter(b=>active(b)&&unitMap[b.product_unit_id]?.product_id===b.product_id);
-    barcodeByCode=new Map(barcodes.map(b=>[txt(b.barcode),b]));
+    barcodeByCode=new Map();
+    for(const row of (catalog?.barcodes||[]).filter(active)){const k=txt(row.barcode);if(!barcodeByCode.has(k))barcodeByCode.set(k,[]);barcodeByCode.get(k).push(row);}
     haystack=new Map(products.map(p=>[p.id,norm(`${p.name} ${p.sku||''} ${p.sku_alt||''}`)]));
   };
   indexCatalog();
@@ -90,11 +91,12 @@ export function mountSale(container, ctx, {
   function search() {
     const q = norm(model.q);
     if (!q && !node.picker?.open) { node.matches.hidden = true; return []; }
-    const exact = barcodeByCode.get(model.q.trim());
+    const barcode=scanMatch(model.q), exact=barcode.state==='matched'?barcode:null;
+    if(barcode.state==='conflict'||barcode.state==='unavailable'){node.matches.replaceChildren(h('li',{class:'ms-no-matches'},h('p',{},t.unverifiedScan)));node.matches.hidden=false;return [];}
     const matches = products.filter(p => unitsOf.has(p.id) && (!q||haystack.get(p.id)?.includes(q))).slice(0,12);
     const matchedIdentity=q&&Object.values(productMap).find(p=>[p.name,p.sku,p.sku_alt].some(v=>v&&norm(v)===q));
-    const blocked=(exact&&!sellable(productMap[exact.product_id]))||(matchedIdentity&&!sellable(matchedIdentity));
-    const rows = exact&&!blocked ? [[productMap[exact.product_id], unitMap[exact.product_unit_id]], ...matches.filter(p => p.id !== exact.product_id).map(p => [p,base(p.id)])] : matches.map(p => [p,base(p.id)]);
+    const blocked=(exact&&!sellable(exact.product))||(matchedIdentity&&!sellable(matchedIdentity));
+    const rows = exact&&!blocked ? [[exact.product,exact.unit], ...matches.filter(p => p.id !== exact.product.id).map(p => [p,base(p.id)])] : matches.map(p => [p,base(p.id)]);
     node.matches.replaceChildren(...rows.map(([p,u]) => h('li', {}, button(h('span', {}, h('strong', {}, p.name), h('small', {}, (!q&&node.picker?.open?[...(unitsOf.get(p.id)||[])].map(x=>x.unit_name):[p.sku,u.unit_name]).filter(Boolean).join(node.picker?.open&&!q?(lang==='ar'?' أو ':' or '):' · '))), () => addItem(p,u), 'ms-match', {}, node.picker?.open?'package':'plus'))));
     if(!rows.length){
       const unknown=model.q.trim(), isBar=/^\d{5,64}$/.test(unknown);
@@ -118,10 +120,14 @@ export function mountSale(container, ctx, {
     }catch{if(!dead)announce(t.catalogFailed);}
     finally{managing=false;}
   }
-  function scanCode(code) {
-    const match = barcodeByCode.get(txt(code).trim());
-    if (!match) { node.fast.open=true;model.q = txt(code); node.query.value = model.q; search(); announce(t.badBarcode); node.query.focus(); return; }
-    addItem(productMap[match.product_id],unitMap[match.product_unit_id]);
+  const scanMatch=code=>productScan(code,{business:biz,barcodes:barcodeByCode.get(txt(code).trim())??[],productById:productMap,unitById:unitMap});
+  function scanCode(code,match=scanMatch(code)) {
+    if(dead||busy||op||guard())return;
+    if(match.state==='unavailable'||match.state==='conflict'){
+      node.matches.hidden=true;announce(t.unverifiedScan);return;
+    }
+    if (match.state!=='matched') { node.fast.open=true;model.q = txt(code); node.query.value = model.q; search(); announce(t.badBarcode); node.query.focus(); return; }
+    addItem(match.product,match.unit);
   }
   function showDialog(title, ...content) {
     overlay?.close();
@@ -389,12 +395,12 @@ export function mountSale(container, ctx, {
     const clearBatches=()=>{ if (model.lines.some(l=>l.batches?.length)) {for (const l of model.lines){l.batches=null;l.reason='';}drawLines();} };
     node.wh=options([['',t.pickWarehouse],...warehouses.map(w=>[w.id,warehouseLabel(w,warehouses)])],model.wh,{onchange:e=>{model.wh=e.target.value;clearBatches();update();}});
     node.customer=options([['',t.walkin],...selectNames(parties)],model.customer,{onchange:e=>{model.customer=e.target.value;drawLines();update();}});
-    node.query=h('input',{type:'search',id:'ms-search',value:model.q,placeholder:t.search,autocomplete:'off',spellcheck:'false','aria-label':t.searchLabel,'aria-describedby':'ms-catalog-help',oninput:e=>{model.q=e.target.value;search();},onkeydown:e=>{
+    node.query=h('input',{type:'search',id:'ms-search',value:model.q,placeholder:t.search,autocomplete:'off',spellcheck:'false','aria-label':t.searchLabel,'aria-describedby':'ms-catalog-help',onpaste:e=>{const code=e.clipboardData?.getData('text'),hit=scanMatch(code);if(hit.state!=='missing'){e.preventDefault();scanCode(code,hit);}},oninput:e=>{model.q=e.target.value;search();},onkeydown:e=>{
       if (e.key==='Escape') {if(node.picker?.open)return;node.matches.hidden=true;return;}
       if (e.key==='ArrowDown' && !node.matches.hidden) {const first=node.matches.querySelector('button');if(first){e.preventDefault();first.focus();}return;}
       if (e.key!=='Enter' || e.isComposing) return;
       e.preventDefault(); if (!model.q.trim()) return;
-      const exact=barcodeByCode.get(model.q.trim()); if (exact) return scanCode(model.q);
+      const hit=scanMatch(model.q); if(hit.state!=='missing')return scanCode(model.q,hit);
       const rows=search(); if (rows.length===1) {addItem(...rows[0]);return;}
       node.matches.querySelector('button')?.focus();
     }});
