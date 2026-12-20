@@ -12,3 +12,5 @@ Last approved freeze: v14. Later tags are local review candidates only. After re
 ## v27 legacy parity and release exceptions
 
 See [legacy parity evidence](mikyal-legacy-parity.md) for stable feature IDs, loopback coverage and staging gaps. The accepted manifest and both books do not contain dedicated sign-in, setup, settings or import boards. The exact-sale receipt preview remains unable to save until the distinct server-action design is approved and tested. Untagged older queue items are preserved and must not be attributed to whoever logs in next. Device upgrade and recovery for such items need a reviewed plan before release.
+
+For the full 97-feature map see [release parity crosswalk](mikyal-release-parity-crosswalk.md). It separates local visual evidence, verified behavior and retained legacy paths still requiring proof.
