@@ -1,4 +1,4 @@
-import {mkText} from './mikyal-more.js';
+import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
 import {invoiceProductBlock,invoiceProductNotice} from './mikyal-product-status.js';
@@ -270,12 +270,14 @@ async function purchases(ctx) {
   const currency=/^[A-Z]{3}$/.test(currencyValue||'')?currencyValue:'';
   const mf=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:6});
   const shown=(n,includeCurrency=true)=>h('bdi',{dir:'ltr'},mf.format(n),currency&&includeCurrency?[' ',h('small',{class:'mp-currency'},currency)]:null);
+  let language=currentLanguage();const T=(ar,en)=>mkText(ar,en,language);
   const title=h('h1',{},'فاتورة شراء جديدة'),lead=h('p',{class:'muted'},'أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.');
   const mast=h('header',{class:'mp-head'},title,lead);
   const mark=h('span',{class:'mp-brand-mark','aria-hidden':'true'},mikyalMark());
   const firm=ctx.businesses?.find(b=>b.id===biz)?.name;
   const modeBtn=h('button',{class:'mp-theme',type:'button','aria-label':'تبديل الوضع الداكن',onclick:()=>{document.getElementById('themebtn')?.click();modeBtn.replaceChildren(iconEl(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},iconEl(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
-  const topbar=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},mark,h('div',{},h('strong',{},'مكيال'),firm?h('small',{},firm):null)),modeBtn);
+  const brandName=h('strong',{},'مكيال');
+  const topbar=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},mark,h('div',{},brandName,firm?h('small',{},firm):null)),modeBtn);
   if(!mayBuy())return h('div',{class:'mk-purchase',dir:'rtl'},topbar,h('div',{class:'mp-body'},mast,h('p',{role:'alert'},'ما قدرنا نثبت صلاحية الشراء لهالحساب. اتصل وحدّث الصفحة أو راجع صاحب المحل.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية')));
   const wh=h('select',{id:'wh'},whOpts().map(([v,t])=>h('option',{value:v},t)));wh.value=defaultWh();
   const date=dateInput(),canCat=can(perms(),'catalog.manage'),supHint=h('p',{id:'purchase-party-balance',class:'mp-assist',role:'status'});
@@ -307,10 +309,9 @@ async function purchases(ctx) {
     productForm(null,(np,extra)=>{if(!np||!active())return;const input=document.getElementById('prodsearch');if(input)input.value='';const ln=add(np);if(ln&&extra){if(extra.price>0)ln.price=String(extra.price);if(extra.qty>0)ln.qty=extra.qty;ed.redraw();}},code?'':q,{...productOpts(),purchase:true,presetBarcode:code});
   }
   const ed=lineEditor({kind:'purchase',restyled:true,board:true,formatLine:n=>shown(n).textContent,whGetter:()=>wh.value,dateGetter:()=>date.value,partyGetter:()=>sup.value(),onEditProduct:canCat?p=>{if(canWrite())productForm(p,()=>ed.redraw(),'',productOpts());}:null,onLink:canCat?(q,cb)=>{if(picker.open)picker.close();linkBarcodeModal(q,cb);}:null,onNewProduct:canCat?newPurchaseProduct:null,onAdded:(p,u)=>{if(picker.open)picker.close();if(canCat)ensureBarcode(p,u);},unitDetails:canCat});
-  const more=pilotMore('ar',ctx);
+  const more=pilotMore('ar',ctx,{onLanguage:(next,sheet)=>{language=next;register.setLocale(next);sheet.close();paintRegisterLanguage();}});
   const nav=pilotNav('sales','ar',e=>more.openMore(e.currentTarget));
   const invoiceNav=nav.querySelector('[aria-current]');invoiceNav.href='#/purchases/list';invoiceNav.addEventListener('click',e=>{e.preventDefault();toggleTab('list');});
-  more.querySelector('.mk-register-section-links')?.prepend(h('a',{href:'#/purchases',onclick:()=>more.close()},'المشتريات'),...(can(perms(),'sales.create')?[h('a',{href:'#/sales/list'},'المبيعات')]:[]));
   const pickerField=ed.picker();
   pickerField.querySelector('.picker-row > .rel')?.prepend(h('label',{for:'prodsearch',class:'mp-pick-label'},'بحث'));
   const picker=h('dialog',{class:'mp-picker-sheet mp-purchase-picker',dir:'rtl','aria-labelledby':'mp-pick-title'},h('header',{},h('h2',{id:'mp-pick-title'},'إضافة صنف'),h('button',{type:'button',class:'mp-outline',onclick:()=>picker.close()},'إلغاء')),h('div',{class:'mp-picker'},pickerField),h('div',{class:'mp-picker-footer'},ed.addMore));
@@ -451,8 +452,7 @@ async function purchases(ctx) {
   const pageHash=t=>t==='detail'?'#/purchases/detail/'+encodeURIComponent(detailId):t==='list'?'#/purchases/list':'#/purchases';
   const toggleTab=(t,changeURL=true)=>{
     const newer=t==='new',listing=t==='list';if(t!=='detail')closeDetail();purchaseTab=t;draft.hidden=!newer;register.setVisible(listing);detail.hidden=t!=='detail';mast.hidden=t==='detail';tabsBar.hidden=t==='detail';dock.querySelector('.mp-dock-action').hidden=!newer;
-    title.textContent=newer?'فاتورة شراء جديدة':'سجل المشتريات';
-    lead.replaceChildren(...(newer?['أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.']:['الفواتير المسجّلة فقط. اللي لسه ما انرسل بتلاقيه في ',h('a',{href:'#/sync'},'سجل هذا الجهاز'),'.']));
+    paintRegisterLanguage();
     for(const [button,on] of [[btNew,newer],[btList,!newer]]){button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;}
     if(changeURL&&location.hash!==pageHash(t)){history.pushState(history.state,'',pageHash(t));window.scrollTo(0,0);}
   };
@@ -462,6 +462,13 @@ async function purchases(ctx) {
   const tabsBar=h('div',{class:'mp-tabs',role:'tablist','aria-label':'المشتريات'},btNew,btList);
   tabsBar.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const target=e.key==='Home'?btNew:e.key==='End'?btList:e.target===btNew?btList:btNew;target.focus();target.click();});
   const purchasePage=h('div',{class:'mk-purchase',dir:'rtl'},topbar,h('div',{class:'mp-body'},mast,tabsBar,draft,archive,detail),dock,picker,more);
+  function paintRegisterLanguage(){
+    const listing=purchaseTab==='list',english=listing&&language==='en';
+    purchasePage.lang=english?'en':'ar';purchasePage.dir=english?'ltr':'rtl';brandName.textContent=english?'Mikyal':'مكيال';modeBtn.setAttribute('aria-label',english?'Switch theme':'تبديل الوضع الداكن');
+    btNew.textContent=english?'New invoice':'فاتورة جديدة';btList.textContent=english?'Posted invoices':'الفواتير المسجّلة';tabsBar.setAttribute('aria-label',english?'Purchases':'المشتريات');
+    title.textContent=listing?T('سجل المشتريات','Purchase register'):'فاتورة شراء جديدة';
+    lead.replaceChildren(...(listing?[T('الفواتير المسجّلة فقط. اللي لسه ما انرسل بتلاقيه في ','Posted invoices only. Find unsent work in '),h('a',{href:'#/sync'},T('سجل هذا الجهاز','Device Activity')),'.']:['أضف الأصناف وراجع المدفوع والمتبقي قبل الحفظ.']));
+  }
   const online=()=>{purchasePage.dataset.online=navigator.onLine?'yes':'no';};['online','offline','syncstate'].forEach(ev=>window.addEventListener(ev,online,{signal:leave.signal}));online();
   function showPurchase(sub,id){if(sub==='detail'){if(purchaseTab==='detail'&&detailId===id)return;toggleTab('detail',false);window.scrollTo(0,0);loadDetail(id||'');}else toggleTab(sub==='list'?'list':'new',false);}
   const [,,initialPage,initialId]=location.hash.split('/');showPurchase(initialPage,initialId);

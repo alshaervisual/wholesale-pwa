@@ -23,6 +23,18 @@ try:
       state['list_error']=True;p.get_by_role('tab',name='فاتورة جديدة').click();p.get_by_role('tab',name='الفواتير المسجّلة').click();expect(p.locator('#mp-recent')).to_contain_text('ما قدرنا نحمّل السجل');state['list_error']=False;p.get_by_role('button',name='أعد التحميل').click();expect(p.locator('.mp-archive-row')).to_have_count(2)
       c.set_offline(True);expect(p.locator('#mp-recent')).to_contain_text('السجل المؤكّد يحتاج إنترنت');expect(p.locator('.mp-archive-row')).to_have_count(0);c.set_offline(False);expect(p.locator('.mp-archive-row')).to_have_count(2)
       assert not sent and not errors,(sent,errors);c.close()
+    for mode in ['light','dark']:
+      c,p,calls,errors,sent,known,state=t.setup(b,origin,390,mode,register=True,height=844)
+      capture=lambda key:p.screenshot(path=out/f'app-{key}-en-390-{mode}.png',animations='disabled')
+      expect(p.locator('.mp-archive-row')).to_have_count(2);q=p.locator('#purchase-register-search');q.fill('الشمال');more=p.locator('.mp-dock .mk-pill-nav button');
+      switch=lambda: (more.click(),p.locator('.mk-shared-more[open] .mk-more-language').click())
+      switch();expect(p.get_by_role('heading',name='Purchase register')).to_be_visible();expect(p.locator('.mk-purchase')).to_have_attribute('dir','ltr');expect(q).to_have_value('الشمال');expect(p.locator('.mp-archive-row')).to_have_count(1);expect(p.locator('.mp-archive-row')).to_contain_text('P-00321');expect(p.locator('.mp-archive-row')).to_contain_text('الشمال');expect(p.locator('#purchase-register-range')).to_contain_text('Dec');q.fill('');expect(p.locator('.mp-archive-row')).to_have_count(2);capture('list')
+      p.locator('#purchase-register-filter').click();dlg=p.get_by_role('dialog',name='Register period');expect(dlg).to_be_visible();capture('filter');
+      dlg.locator('#purchase-period-from').fill('2026-12-18');dlg.locator('#purchase-period-to').fill('2026-12-18');dlg.get_by_role('button',name='Apply').click();expect(p.locator('.mp-archive-row')).to_have_count(1)
+      n=len([x for x in calls if x[0]=='list_documents']);switch();expect(p.locator('.mk-purchase')).to_have_attribute('dir','rtl');expect(p.locator('.mp-archive-row')).to_have_count(1);switch();expect(p.locator('.mp-archive-row')).to_have_count(1);assert len([x for x in calls if x[0]=='list_documents'])==n
+      q.fill('not-a-supplier');expect(p.locator('#mp-recent')).to_contain_text('No matches');capture('no-match');q.fill('');c.set_offline(True);expect(p.locator('#mp-recent')).to_contain_text('Connect to the internet');expect(p.locator('.mp-archive-row')).to_have_count(0);capture('offline');c.set_offline(False);expect(p.locator('.mp-archive-row')).to_have_count(1)
+      p.get_by_role('tab',name='New invoice').click();p.locator('#invno').fill('TEST-LOCAL-REF');switch();expect(p.locator('#invno')).to_have_value('TEST-LOCAL-REF');assert not sent and not errors,(sent,errors);c.close()
+    c,p,calls,errors,sent,known,state=t.setup(b,origin,390,'light',role='denied',register=True);expect(p.get_by_role('alert')).to_contain_text('صلاحية الشراء');assert not [x for x in calls if x[0]=='list_documents'] and not sent and not errors;c.close()
     if root.exists():
       ref=b.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1.3,reduced_motion='reduce')
       file=root/'Mikyal-Phase4-Apple-preview.html'
