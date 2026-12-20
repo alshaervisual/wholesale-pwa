@@ -30,6 +30,7 @@ try:
   p.evaluate("caches.open('mikyal-classic-return-locale-c01')")
   if NEW!='mikyal-ibm-arabic-font-c01':p.evaluate("caches.open('mikyal-ibm-arabic-font-c01')")
   if NEW!='mikyal-classic-payment-locale-c01' and 'mikyal-classic-payment-locale-c01' in (ROOT/'sw.js').read_text():p.evaluate("caches.open('mikyal-classic-payment-locale-c01')")
+  if NEW=='mikyal-classic-doc-locale-c01':p.evaluate("caches.open('mikyal-classic-thermal-footer-c01')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
@@ -44,6 +45,9 @@ try:
    if NEW!='mikyal-ibm-arabic-font-c01':assert not p.evaluate("caches.has('mikyal-ibm-arabic-font-c01')")
    assert p.evaluate("async()=>{const all=await Promise.all([400,500,600,700].map(w=>document.fonts.load(`${w} 16px 'Mikyal Arabic'`,'مكيال')));return all.every(list=>list.length===1&&list[0].status==='loaded')}")
   if NEW!='mikyal-classic-payment-locale-c01' and 'mikyal-classic-payment-locale-c01' in (ROOT/'sw.js').read_text():assert not p.evaluate("caches.has('mikyal-classic-payment-locale-c01')")
+  if NEW=='mikyal-classic-doc-locale-c01':
+   assert not p.evaluate("caches.has('mikyal-classic-thermal-footer-c01')")
+   assert p.evaluate("async()=>typeof (await import('/js/invoicedoc.js')).showInvoiceDoc==='function'")
   c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/index.html' and not old and cc is not None for path,old,cc in EVENTS),EVENTS
   b.close()
  print('Old service worker with 10-minute HTTP cache migrated: new index and versioned manifest present before browser navigation, old cache retired, both online and offline show Mikyal.')

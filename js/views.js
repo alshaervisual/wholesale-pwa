@@ -270,7 +270,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       location.hash=invoicePath('edit','purchase',inv.id,findPath('purchase'))+'&origin=purchase-detail';
     }else{m.close();editLegacySaleInvoice(inv,onChange);}
   }},'تعديل الفاتورة'):null;
-  const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||''})},'طباعة / مشاركة / تصدير');
+  const printLang=scope?.classicLocale||currentLanguage();
+  const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||'',lang:printLang,isCurrent:same})},mkText('طباعة / مشاركة / تصدير','Print / share / export',printLang));
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
   const lang=scope?.classicLocale==='en'?'en':'ar',T=(ar,en)=>mkText(ar,en,lang);
   const legacy=el=>el?h('div',{lang:'ar',dir:'rtl'},el):null;
@@ -280,10 +281,10 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     h('dl',{class:'mk-retained-invoice-meta'},h('dt',{},T('التاريخ','Date')),h('dd',{},h('bdi',{dir:'ltr'},inv.date)),h('dt',{},kind==='sale'?T('الزبون','Customer'):T('المورد','Supplier')),h('dd',{},logDirection(inv.party||T('نقدي','Cash'))),hasSupplierRef?h('dt',{},T('مرجع المورد','Supplier reference')):null,hasSupplierRef?h('dd',{},logDirection(inv.supplier_invoice_no)):null),
     dataTable([[T('الصنف','Item'),r=>logDirection(r.name)],[T('الوحدة','Unit'),r=>logDirection(r.unit)],[T('الكمية','Quantity'),r=>fmt(r.qty,3),'num'],[T('السعر','Price'),r=>money(r.price),'num'],[T('خصم','Discount'),r=>money(r.discount),'num'],[T('الإجمالي','Total'),r=>money(r.total),'num']],inv.items,{stack:true}),
     metricRows([[T('الإجمالي','Total'),money(inv.total)],[T('المدفوع','Paid'),money(paidAmt)],[T('المتبقي','Balance remaining'),money(inv.outstanding)]]),
-    lang==='en'?h('p',{class:'muted'},'Some classic invoice actions, including print and share, are still in Arabic.'):null,
+    lang==='en'&&editControl?h('p',{class:'muted'},'Classic invoice editing is still in Arabic.'):null,
     canPay&&!isOld&&kind==='purchase'&&can(appCtx.perms,'purchases.create')?h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),T('دفعة بتوزيع يدوي','Open manual payment allocation')):null,
     scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
-    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},legacy(printControl),h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
+    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
   const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
   revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{
     if(m.el.isConnected&&same()&&!scope?.signal?.aborted)m.el.querySelector('#rev-slot')?.replaceChildren(h('p',{role:'status',class:'muted'},T('ما قدرنا نقرأ سجل التعديلات.','Could not read revision history.')));

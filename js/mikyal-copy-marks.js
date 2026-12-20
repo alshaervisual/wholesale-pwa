@@ -25,9 +25,12 @@ export function paperQR(ctx,code,anchor,y,maxWidth,pixelScale,fromRight){
 
 const s=3,box=120,size=s*box,center=size/2, face='"Mikyal Arabic", "Mikyal Inter", sans-serif';
 function font(px){return `700 ${px}px ${face}`;}
+const graphemes = v => typeof Intl.Segmenter==='function'
+ ? Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(v),x=>x.segment)
+ : (v.match(/(?:[^\p{M}]\p{M}*|\p{M}+)/gu)||[]);
 function nameParts(value,ctx,available){
  if(ctx.measureText(value).width<=available)return [value];
- const units=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(value),x=>x.segment);
+ const units=graphemes(value);
  const result=[];let current='';for(const unit of units){
   if(current&&ctx.measureText(current+unit).width>available){
    const breakAt=current.lastIndexOf(' ');
@@ -40,7 +43,8 @@ function nameParts(value,ctx,available){
 export function stampCanvas(name,date,dir,color,label){
  const output=document.createElement('canvas');output.width=output.height=size;
  const ctx=output.getContext('2d'), measure=document.createElement('canvas').getContext('2d');
- const angle=2.86;let f=11,names,radii;
+ name=String(name??'').trim().replace(/\s+/gu,' ');
+ const angle=2.65;let f=11,names,radii;
  // Prefer one curved line; for longer names use as many as three concentric
  // arcs. Shape each entire Arabic run first, never split it into drawn letters.
  for(;f>=5.5;f-=.5){
@@ -54,7 +58,15 @@ export function stampCanvas(name,date,dir,color,label){
   const three=nameParts(name,measure,angle*29);
   if(three.length<=3){names=three;radii=[48,39,30];break;}
  }
- if(!names)throw Error('Store name exceeds the printable seal');
+ function fit(value,capacity,start,min){
+  value=String(value??'');let px=start;
+  for(;px>min;px-=.5){measure.font=font(px);if(measure.measureText(value).width<=capacity)return [value,px];}
+  measure.font=font(min);if(measure.measureText(value).width<=capacity)return [value,min];
+  const chars=graphemes(value);while(chars.length&&measure.measureText(chars.join('')+'…').width>capacity)chars.pop();
+  return [chars.join('').trimEnd()+'…',min];
+ }
+ // The full legal/store name remains in the invoice header even on unusually long seals.
+ if(!names){const short=fit(name,angle*46,9,6);names=[short[0]];radii=[46];f=short[1];}
  ctx.strokeStyle=color;
  for(const [r,w] of [[58,2.6],[54,1]]){ctx.lineWidth=w*s;ctx.beginPath();ctx.arc(center,center,r*s,0,Math.PI*2);ctx.stroke();}
  function arc(value,baseline,bottom,px,locale){
@@ -72,7 +84,9 @@ export function stampCanvas(name,date,dir,color,label){
   }
   ctx.putImageData(dest,0,0);
  }
- names.forEach((n,i)=>arc(n,radii[i],false,f,dir));arc(date,48,true,10,'ltr');
- ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction=dir;ctx.fillStyle=color;ctx.font=font(20*s);ctx.fillText(label,center,center+2*s);
+ names.forEach((n,i)=>arc(n,radii[i],false,f,dir));
+ const [status,statusPx]=fit(label,2.5*49,12,7), [day,dayPx]=fit(date,2.25*33,10,8);
+ if(status)arc(status,49,true,statusPx,dir);
+ if(day)arc(day,33,true,dayPx,'ltr');
  return output;
 }
