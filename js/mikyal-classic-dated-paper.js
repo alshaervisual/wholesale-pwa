@@ -6,6 +6,7 @@ import {currentLanguage} from './mikyal-more.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 
 const kindInfo={
+  compare:{title:['مقارنة فترتين','Compare two periods'],description:['نتائج الفترتين لكل بند. الفرق هو قيمة الفترة الأولى ناقص الثانية.','Results for each line item. Difference is the first period minus the second.']},
   debts:{title:['الديون','Account balances'],description:['أرصدة الأطراف الحالية. الرصيد الموجب إلنا، والسالب علينا.','Current account balances. Positive means owed to us; negative means we owe it.']},
   integrity:{title:['فحص السلامة','Ledger checks'],description:['فحص ميزان المراجعة والمخزون في الدفتر وحركاته والدفعات السالبة.','Checks the trial balance, ledger inventory, stock movements, and negative batches.']},
   people:{title:['العمال والملاك','Employees and owners'],description:['المستحق للعمال الآن، وحركة الأجور وإيداعات الملاك وسحوباتهم خلال الفترة.','Current employee amounts owed, and wages, owner contributions and withdrawals in the selected period.']},
@@ -31,19 +32,23 @@ export function classicIntegrityResult({ok,T}){
     h('div',{},h('h2',{},ok?T('الفحص سليم','Check passed'):T('الفحص كشف خللاً','A check failed')),
       h('p',{},ok?T('ميزان المراجعة متوازن، والمخزون في الدفتر يطابق الحركات ضمن حدود الفحص، وما في دفعات سالبة.','No differences beyond the check limits. The ledger and inventory movements agree, and no batch is negative.'):T('راجع قيم الفحص أدناه.','Review the values below.'))));
 }
-export function datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run}){
-  const selected=h('bdi',{class:'rdp-period-value',id:'rdp-period-value'});
-  const refresh=()=>{selected.textContent=purchaseRangeLabel(from.value,to.value,currentLanguage());};
-  const filter=reportFilters({title:()=>currentLanguage()==='en'?'Date range':'الفترة',locale:currentLanguage,
-    get:()=>({from:from.value,to:to.value}),defaults:filterDefault,quickDates,
-    onApply:(next,choice)=>{const changed=next.from!==from.value||next.to!==to.value;from.value=next.from;to.value=next.to;refresh();if(autoRunShortcut&&choice?.shortcut)run();else if(changed)onPeriodChange();}});
-  const filterButton=filterAction(N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
-  const controls=h('div',{class:'rdp-period-block'},h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);
-  from.type=to.type='hidden';refresh();bind(refresh);
-  return [from,to,controls,filter.sheet];
+export function datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run}){
+  const comparable=!!(secondFrom&&secondTo);
+  const selected=h('bdi',{class:'rdp-period-value',id:'rdp-period-value'}),selectedSecond=comparable?h('bdi',{class:'rdp-period-value',id:'rdp-period-second-value'}):null;
+  const refresh=()=>{const label=(a,b)=>purchaseRangeLabel(a,b,currentLanguage());selected.textContent=label(from.value,to.value);if(selectedSecond)selectedSecond.textContent=label(secondFrom.value||from.value,secondTo.value||to.value);};
+  const get=()=>({from:from.value,to:to.value,...(comparable&&{f2:secondFrom.value,t2:secondTo.value})});
+  const copy=(ar,en)=>currentLanguage()==='en'?en:ar;
+  const filter=reportFilters({title:()=>comparable?copy('فترتا المقارنة','Comparison periods'):copy('الفترة','Date range'),locale:currentLanguage,
+    get,defaults:()=>({...filterDefault(),...(comparable&&{f2:'',t2:''})}),quickDates,extraDate:comparable,optionalSecond:comparable,
+    onApply:(next,choice)=>{const old=get(),changed=Object.keys(old).some(key=>old[key]!==next[key]);from.value=next.from;to.value=next.to;if(comparable){secondFrom.value=next.f2;secondTo.value=next.t2;}refresh();if(autoRunShortcut&&choice?.shortcut)run();else if(changed)onPeriodChange();}});
+  const filterButton=filterAction(comparable?N('تحديد الفترتين','Set comparison periods'):N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
+  const controls=h('div',{class:'rdp-period-block'+(comparable?' rdp-comparison-periods':'')},
+    comparable?h('div',{},h('span',{},N('الفترة الأولى','First period')),selected,h('span',{},N('الفترة الثانية','Second period')),selectedSecond):h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);
+  from.type=to.type='hidden';if(comparable)secondFrom.type=secondTo.type='hidden';refresh();bind(refresh);
+  return [from,to,secondFrom,secondTo,controls,filter.sheet];
 }
-export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
-  const dateControls=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut,run});
+export function datedActions({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
+  const dateControls=datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut,run});
   return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,exportRows,print})),out);
 }
 export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exportTrigger,out}){

@@ -9,12 +9,13 @@ s=importlib.util.spec_from_file_location('purchase',file.with_name('mikyal-purch
 server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,directory=file.resolve().parents[1]));threading.Thread(target=server.serve_forever,daemon=True).start();origin=f'http://127.0.0.1:{server.server_port}'
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 all_choices=['summary','compare','profit','stock','debts','statement','cash','expenses','counts','people','item','integrity']
-same_picker=['statement','summary','profit','debts','cash','expenses','counts','people','integrity']
+same_picker=['statement','summary','compare','profit','debts','cash','expenses','counts','people','integrity']
 def hook(route,method,args,url,perms,writes,tstate):
- if method!='report_summary':return False
+ if method not in ('report_summary','report_period_comparison'):return False
  assert 'reports.view_cost' in perms and args['p_business']==t.BIZ
  keys='net_sales cogs gross_profit damage_and_count_loss operating_expenses salaries transfer_fees supplier_discounts supplier_return_difference net_profit purchases unitemized_pending_amount unitemized_cost_from_count unitemized_estimated_profit stock_value_now receivables payables cash_total'.split()
- route.fulfill(json={**dict.fromkeys(keys,0),'from':args['p_from'],'to':args['p_to']});return True
+ def data(first,last):return {**dict.fromkeys(keys,0),'from':args[first],'to':args[last]}
+ route.fulfill(json=data('p_from','p_to') if method=='report_summary' else {'period1':data('p_f1','p_t1'),'period2':data('p_f2','p_t2')});return True
 def go(p,key):p.evaluate('k=>location.hash=k','#/reports/classic/'+key)
 try:
  with sync_playwright() as w:
@@ -38,5 +39,5 @@ try:
     p.keyboard.press('Escape')
    trigger.click();sheet.locator('[data-report-choice=stock]').click();p.wait_for_function("location.hash==='#/reports/classic/stock'",timeout=5000);expect(p.locator('.mk-classic-reports [data-tab=stock]')).to_have_class('on');assert not err and not writes,(err,writes);c.close()
   c,p,calls,err,writes,*_=t.setup(b,origin,390,accounts=True);expect(p.locator('#mk-launch')).to_be_hidden();go(p,'statement');p.locator('#rdp-report-select').click();sheet=p.locator('#rdp-report-picker');assert sheet.locator('[data-report-choice]').evaluate_all('xs=>xs.map(x=>x.dataset.reportChoice)')==['debts','statement','cash','expenses'];assert not err and not writes,(err,writes);c.close();b.close()
- print('Shared Classic picker: all nine screens, all destinations/order, role-limited choices, light/dark and RTL/LTR, Escape/backdrop/selected and focus restore, no writes.')
+ print('Shared Classic picker: all ten screens, all destinations/order, role-limited choices, light/dark and RTL/LTR, Escape/backdrop/selected and focus restore, no writes.')
 finally:server.shutdown()

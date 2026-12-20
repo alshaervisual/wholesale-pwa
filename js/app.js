@@ -369,7 +369,7 @@ async function renderRoute(epoch) {
     return;
   }
   const classicStatementRoute=current==='reports'&&(sub==='statement-classic'||sub==='classic'&&docId?.split('?')[0]==='statement');
-  if(current==='reports'&&(classicStatementRoute||sub==='classic'&&['counts','cash','expenses','summary','profit','debts','integrity','people'].includes(docId?.split('?')[0]||'summary'))){
+  if(current==='reports'&&(classicStatementRoute||sub==='classic'&&['counts','cash','expenses','summary','profit','debts','integrity','people','compare'].includes(docId?.split('?')[0]||'summary'))){
     try{
       const [{classicDatedDestination}]=await Promise.all([import('./views.js'),classicStatementRoute?readyForCatalog.then(loadCatalog):null]);if(epoch!==navigation)return;
       const content=await classicDatedDestination(ctx,applyTheme);if(epoch!==navigation)return;

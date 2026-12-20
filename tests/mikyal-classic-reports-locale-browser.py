@@ -42,7 +42,7 @@ def suite(b,origin,lang,theme,out):
     def tab(code):
         if p.locator('#rdp-report-select').count():p.locator('#rdp-report-select').click();p.locator(f'#rdp-report-picker [data-report-choice={code}]').click()
         else:root.locator(f'[data-tab={code}]').click()
-        if code in ('counts','cash','expenses','summary','profit','debts','integrity','people'):expect(p.locator(f'.mk-classic-dated-paper[data-report-key={code}]')).to_be_visible()
+        if code in ('counts','cash','expenses','summary','profit','debts','integrity','people','compare'):expect(p.locator(f'.mk-classic-dated-paper[data-report-key={code}]')).to_be_visible()
         else:expect(root.locator(f'[data-tab={code}]')).to_have_class('on')
     def run():p.locator('#run-report').click()
     def screenshot(key):

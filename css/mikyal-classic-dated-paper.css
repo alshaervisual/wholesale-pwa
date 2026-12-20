@@ -78,3 +78,23 @@
 .rdp-report-choices>button[aria-current]>svg:last-child{inline-size:15px;block-size:15px}
 .rdp-report-choices>button:hover{background:var(--brand-quiet)}.rdp-report-picker button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.rdp-report-picker[open]{animation:none}}
+
+.rdp-comparison-periods>div>span:nth-child(3){padding-block-start:var(--s2);margin-block-start:var(--s1);border-block-start:1px solid var(--rule)}
+.rdp-comparison-periods>#rdp-filter-period{flex-shrink:1;text-align:start}
+.mk-classic-dated-paper .mp-compare-fallback{font-size:.75rem;line-height:1.55;color:var(--dim);margin-block:var(--s1) var(--s2)}
+.mk-classic-dated-paper[data-report-key=compare] .rdp-table-shell tbody td:last-child bdi{color:var(--ink);font-weight:760}
+@media screen and (max-width:999px){.mk-classic-dated-paper[data-report-key=compare] .rdp-table-shell tbody td:last-child{grid-column:1/-1;background:var(--tint);padding:var(--s1) var(--s2);border-radius:var(--r-control);display:flex;justify-content:space-between;align-items:center}}
+@media print{.mk-classic-dated-paper[data-report-key=compare] .rdp-table-shell tbody td:last-child bdi{color:black!important}}
+
+.rdp-comparison-print-scope{display:none}
+@media print{
+ html:has(.mk-classic-dated-paper[data-report-key=compare]),body:has(.mk-classic-dated-paper[data-report-key=compare]){background:white!important;color-scheme:light}
+ body:has(.mk-classic-dated-paper[data-report-key=compare]){page:mk-classic-dated}
+ body:has(.mk-classic-dated-paper[data-report-key=compare])>:not(#app){display:none!important}
+ .mk-classic-dated-paper[data-report-key=compare]{page:auto}
+ .mk-classic-dated-paper[data-report-key=compare] :is(.rdp-title p,.rdp-table-shell th,.rdp-table-shell th *){color:#171b1a!important}
+ .mk-classic-dated-paper[data-report-key=compare] .rdp-title p:last-child{color:#515956!important}
+ .mk-classic-dated-paper[data-report-key=compare] .rdp-comparison-print-scope{display:flex;gap:9mm;margin:4mm 0 0;font-size:10pt;break-inside:avoid}
+ .rdp-comparison-print-scope dt{font-weight:700}.rdp-comparison-print-scope dd{margin:0}
+ .mk-classic-dated-paper[data-report-key=compare] .rdp-table-shell :is(td,th){padding-block:3px}
+}

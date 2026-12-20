@@ -14,7 +14,7 @@ export const filterDateLabel=({from,to})=>from===to?from:`${from} إلى ${to}`;
 export const filterChip=(label,value)=>h('span',{class:'mp-report-chip'},label?label+' · ':null,h('bdi',{},value));
 const field=(id,label,input)=>h('label',{for:id},label,input);
 const opts=(choices,current)=>choices.map(([key,text])=>h('option',{value:key,selected:key===current},text));
-export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quickDates=null,dated=true,extraDate=false,locale=()=>'ar'}){
+export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quickDates=null,dated=true,extraDate=false,optionalSecond=false,locale=()=>'ar'}){
   const T=(ar,en)=>locale()==='en'?en:ar;
   const form=h('form',{class:'mp-period-fields'});
   const sheet=h('dialog',{class:'mp-picker-sheet mp-report-filter-sheet',dir:'rtl','aria-labelledby':'mp-report-filter-title'},
@@ -22,19 +22,19 @@ export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quic
   function open(){
     sheet.lang=locale();sheet.dir=sheet.lang==='en'?'ltr':'rtl';sheet.querySelector('h2').textContent=typeof title==='function'?title():title||T('تصفية وفرز','Filter and sort');sheet.querySelector('header button').lastChild.textContent=T('إلغاء','Cancel');
     const current=get(),boxes=new Map(),note=h('p',{class:'mp-register-error',role:'alert'}),fields=[];
-    const renderDates=(fromKey,toKey,label,allowSingle)=>{
-      const from=h('input',{id:'filter-'+fromKey,type:'date',value:current[fromKey],required:true}),to=h('input',{id:'filter-'+toKey,type:'date',value:current[toKey],required:true});
+    const renderDates=(fromKey,toKey,label,allowSingle,optional=false)=>{
+      const from=h('input',{id:'filter-'+fromKey,type:'date',value:current[fromKey],required:!optional}),to=h('input',{id:'filter-'+toKey,type:'date',value:current[toKey],required:!optional});
       const toWrap=field(to.id,T('إلى','To'),to),fromWrap=field(from.id,T('من','From'),from);
       const mode=h('select',{id:'filter-mode'},opts([['range',T('فترة','Date range')],['day',T('يوم محدد','Single day')]],current[fromKey]===current[toKey]?'day':'range'));
-      const update=()=>{toWrap.hidden=allowSingle&&mode.value==='day';to.required=!toWrap.hidden;fromWrap.firstChild.textContent=toWrap.hidden?T('التاريخ','Date'):T('من','From');};
+      const update=()=>{toWrap.hidden=allowSingle&&mode.value==='day';to.required=!optional&&!toWrap.hidden;fromWrap.firstChild.textContent=toWrap.hidden?T('التاريخ','Date'):T('من','From');};
       mode.addEventListener('change',update);update();
       boxes.set(fromKey,()=>from.value);boxes.set(toKey,()=>toWrap.hidden?from.value:to.value);
       const quick=allowSingle&&quickDates&&h('select',{id:'filter-quick-dates'},opts([['',T('اختَر اختصاراً','Choose a shortcut')],...quickDates().map(([key,label])=>[key,label])],''));
       if(quick)quick.addEventListener('change',()=>{const preset=quickDates().find(([key])=>key===quick.value);if(!preset)return;[from.value,to.value]=preset[2]();mode.value=from.value===to.value?'day':'range';update();});
       if(quick)for(const control of [mode,from,to])control.addEventListener('change',()=>{quick.value='';});
-      return h('div',{class:'mp-report-date-group'},extraDate?h('strong',{},label):null,quick?field(quick.id,T('اختصارات الفترة','Quick dates'),quick):null,allowSingle?field(mode.id,T('طريقة اختيار التاريخ','Date selection'),mode):null,h('div',{class:'mp-profile-period-pair'},fromWrap,toWrap));
+      return h('div',{class:'mp-report-date-group'},extraDate?h('strong',{},label):null,optional?h('p',{class:'mp-compare-fallback'},T('أي تاريخ تتركه فارغاً يأخذ التاريخ المقابل من الفترة الأولى.','Leave either date blank to use its matching date from the first period.')):null,quick?field(quick.id,T('اختصارات الفترة','Quick dates'),quick):null,allowSingle?field(mode.id,T('طريقة اختيار التاريخ','Date selection'),mode):null,h('div',{class:'mp-profile-period-pair'},fromWrap,toWrap));
     };
-    if(dated)fields.push(renderDates('from','to',T('الفترة الأولى','First period'),!extraDate));if(extraDate)fields.push(renderDates('f2','t2',T('الفترة الثانية','Second period'),false));
+    if(dated)fields.push(renderDates('from','to',T('الفترة الأولى','First period'),!extraDate||optionalSecond));if(extraDate)fields.push(renderDates('f2','t2',T('الفترة الثانية','Second period'),false,optionalSecond));
     for(const [key,label,values] of dimensions()){
       const id='filter-'+key,select=h('select',{id},opts(values,current[key]));fields.push(field(id,label,select));boxes.set(key,()=>select.value);
     }
@@ -42,7 +42,7 @@ export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quic
     form.replaceChildren(...fields,note,h('div',{class:'mp-report-export-actions'},h('button',{type:'submit',class:'btn mp-primary',id:'report-filter-apply'},T('تطبيق','Apply')),clear));
     form.onsubmit=e=>{
       e.preventDefault();const next={...current,...Object.fromEntries([...boxes].map(([k,read])=>[k,read()]))};
-      if(dated&&!statementRange(next.from,next.to)||extraDate&&!statementRange(next.f2,next.t2)){note.textContent=T('اختَر تاريخ بداية قبل أو نفس تاريخ النهاية.','The start date must be on or before the end date.');return;}
+      if(dated&&!statementRange(next.from,next.to)||extraDate&&!statementRange(next.f2||(optionalSecond?next.from:''),next.t2||(optionalSecond?next.to:''))){note.textContent=T('اختَر تاريخ بداية قبل أو نفس تاريخ النهاية.','The start date must be on or before the end date.');return;}
       onApply(next,{shortcut:!!form.querySelector('#filter-quick-dates')?.value});sheet.close();
     };
     if(!sheet.open)sheet.showModal();

@@ -1904,7 +1904,8 @@ export function classicDatedDestination(ctx,applyTheme){
   const selected=view==='statement-classic'?'statement':key,active=()=>permitted(classicDatedAccess[selected]);
   if(!active())return null;
   const copy=workspaceLocale(),company=ctx.businesses.find(x=>x.id===biz),list=REPORTS.filter(([item])=>permitted(classicDatedAccess[item]));
-  const period=view==='statement-classic'?statementRange(from,to):statementRange(params.get('from'),params.get('to'));
+  const first=statementRange(params.get('from'),params.get('to'));
+  const period=view==='statement-classic'?statementRange(from,to):selected==='compare'?{...first,second:statementRange(params.get('f2'),params.get('t2'))}:first;
   if(selected==='statement')return classicStatementDestination({ctx,company,copy,list,period,biz,active,applyTheme,id:view==='statement-classic'?id:null,deep:view==='statement-classic',origin});
   return datedClassicShell({key,ctx,company,copy,list,report:reportTab(key,period,{copy,biz,active,paper:true}),applyTheme});
 }
@@ -2164,6 +2165,12 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
         tbl([[T('البند','Line item'),x=>x[1]],[T('القيمة','Value'),x=>Number(r[x[0]])]],SUM,{title:T('تفاصيل الملخص','Summary line items'),titleId:'rdp-summary-lines',primary:0,kind:null,precision:2}));
     }
     else if (k === 'summary') { const r = result; rows = [[T('البند',"Line item"), T('القيمة',"Value")], ...SUM.map(([a, b]) => [b, Number(r[a])])]; el = h('div', {}, kpis([[T('صافي المبيعات',"Net sales"), money(r.net_sales), 'k-pos', 'shopping-cart'], [T('مجمل الربح',"Gross profit"), money(r.gross_profit), 'k-pos', 'trending-up'], [T('صافي الربح',"Net profit"), money(r.net_profit), r.net_profit >= 0 ? 'k-pos' : 'k-neg', 'trending-up'], [T('مصاريف تشغيلية',"Operating expenses"), money(r.operating_expenses), 'k-warn', 'receipt'], [T('قيمة المخزون',"Inventory value"), money(r.stock_value_now), 'k-info', 'package'], [T('ديون الزبائن',"Customer receivables"), money(r.receivables), 'k-warn', 'receipt'], [T('ديون الموردين',"Supplier payables"), money(r.payables), 'k-warn', 'receipt'], [T('إجمالي الصناديق',"Total cash accounts"), money(r.cash_total), 'k-pos', 'wallet']]), dataTable([[T('البند',"Line item"), x => x[1]], [T('القيمة',"Value"), x => money(r[x[0]]), 'num']], SUM)); }
+    else if(k==='compare'&&paper){
+      const r=result;
+      const printScope=h('dl',{class:'rdp-comparison-print-scope'},[r.period1,r.period2].map((period,i)=>h('div',{},h('dt',{},i?T('الفترة الثانية','Second period'):T('الفترة الأولى','First period')),h('dd',{},h('bdi',{dir:'ltr'},period.from+' / '+period.to)))));
+      const lines=tbl([[T('البند','Line item'),x=>x[1]],[T('الفترة 1','First period'),x=>Number(r.period1[x[0]])],[T('الفترة 2','Second period'),x=>Number(r.period2[x[0]])],[T('الفرق','Difference'),x=>Number(r.period1[x[0]])-Number(r.period2[x[0]])]],SUM,{title:T('تفاصيل المقارنة','Comparison line items'),titleId:'rdp-comparison-lines',primary:0,kind:null,precision:2});
+      el=h('div',{},printScope,lines);
+    }
     else if (k === 'compare') { const r = result; rows = [[T('البند',"Line item"), T('الفترة 1',"First period"), T('الفترة 2',"Second period"), T('الفرق',"Difference")], ...SUM.map(([a, b]) => [b, Number(r.period1[a]), Number(r.period2[a]), Number(r.period1[a]) - Number(r.period2[a])])]; el = dataTable([[T('البند',"Line item"), x => x[1]], [T('الفترة 1',"First period"), x => money(r.period1[x[0]]), 'num'], [T('الفترة 2',"Second period"), x => money(r.period2[x[0]]), 'num'], [T('الفرق',"Difference"), x => money(r.period1[x[0]] - r.period2[x[0]]), 'num']], SUM); }
     else if(k==='profit'&&paper){
       const d=result;
@@ -2249,7 +2256,7 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
   setTimeout(()=>{const card=out.parentElement;if(card?.parentElement&&out.isConnected)observer.observe(card.parentElement,{childList:true});else{dispose();life.abort();}},0);
   if(k==='summary'||k==='compare')setTimeout(()=>{if(out.isConnected)run();},0);
   if(paper&&!hasRange)return classicSnapshotActions({N,run,exportRows,print:()=>{if(active())printPage();},out});
-  if(paper)return datedActions({N,bind,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary',run,exportRows,print:()=>{if(active())printPage();},out});
+  if(paper)return datedActions({N,bind,from,to,secondFrom:f2,secondTo:t2,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary'||k==='compare',run,exportRows,print:()=>{if(active())printPage();},out});
   return h('div',{class:'card'},chips,h('div',{class:'row noprint'},hasRange?[field(N('من','From'),from),field(N('إلى','To'),to)]:null,extra,h('button',{class:'btn',type:'button',id:'run-report',onclick:run},N('عرض','Show report'))),ex,out);
 }
 
