@@ -1331,13 +1331,23 @@ async function finance(ctx) {
   const financePage=(...body)=>{const root=workspace(N('مساحة العمل','Workspace'),N('المال والحسابات','Money and accounts'),N('اختَر الحركة اللي بدك تسجّلها أو تراجعها.','Choose a transaction to record or review.'),'wallet',...body);root.classList.add('mk-classic-finance');copy.mount(root);return root;};
   const scoped=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&location.hash===route;
   const allowed=permission=>scoped()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,permission);
+  const formScope=(same,required='finance.manage')=>{
+    const canRead=permission=>same()&&allowed(required)&&(!permission||allowed(permission));
+    const access=permission=>canRead(permission)&&allowed('sync.use');
+    const save=(type,payload,label,success,btn,permission)=>{
+      if(access(permission))return submitDoc(type,payload,label,success,btn,{ok:()=>access(permission)});
+      if(same())financeToast(copy,'ما قدرنا نثبت صلاحية تسجيل الحركة.','Could not verify permission to record this transaction.');
+      return Promise.resolve({status:'blocked'});
+    };
+    return {copy,biz,same,save,access,canRead};
+  };
   if(!actor||!biz||!ctx.businesses.some(x=>x.id===biz))return financePage(h('p',{role:'alert'},N('ما قدرنا نتحقق من الحساب والمنشأة.','Could not verify the account and business.')));
   if(!allowed('finance.manage')){
-    if(allowed('documents.reverse'))return financePage(workPanel(N('عكس مستند','Reverse a document'),null,'undo-2',h('div',{lang:'ar',dir:'rtl'},await reverseDocs())));
+    if(allowed('documents.reverse'))return financePage(workPanel(N('عكس مستند','Reverse a document'),null,'undo-2',financeDocumentList(formScope(scoped,'documents.reverse'),true)));
     return financePage(workPanel(N('الوصول مقيّد','Access restricted'),null,'lock',h('p',{role:'alert'},N('ما عندك صلاحية لعرض عمليات الحسابات.','You do not have access to finance transactions.')),h('a',{class:'btn sec',href:'#/dashboard'},N('رجوع للرئيسية','Back to Home'))));
   }
   const sections=[['receive','قبض من زبون','Customer receipt','arrow-down-left'],['pay','دفع لمورد','Supplier payment','arrow-up-right'],['expense','تسجيل مصروف','Record an expense','receipt'],['transfer','تحويل بين حسابين','Transfer between accounts','refresh-cw'],['unitemized','مبيعات غير مفصّلة','Unitemized sales','shopping-cart'],['settle','تسوية غير المفصّلة','Settle unitemized sales','circle-check'],['workers','العمال','Employees','users'],['owners','الملاك','Owners','users'],['discount','خصم مورد','Supplier discount','tag'],['opening','رصيد افتتاحي','Opening balance','wallet'],...(allowed('documents.reverse')?[['reverse','عكس مستند','Reverse a document','undo-2']]:[])];
-  const remaining=new Set(['settle','workers','owners','opening','reverse']);
+  const remaining=new Set(['workers','owners']);
   const manualLink=(sales)=>allowed(sales?'sales.create':'purchases.create')?h('a',{class:'btn',href:sales?'#/finance/customer-receipt':'#/finance/supplier-pay'},iconEl('wallet'),sales?N('قبض من عميل للتوزيع اليدوي','Customer receipt with manual allocation'):N('دفعة بتوزيع يدوي','Supplier payment with manual allocation')):null;
   const content=h('div',{class:'mk-ops-stack'});let current=location.hash==='#/finance/pay'?'pay':'receive',serial=0;
   const open=h('button',{type:'button',class:'btn sec mk-ops-choose',id:'fin-choose',onclick:()=>{
@@ -1349,10 +1359,8 @@ async function finance(ctx) {
     const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},N('جارٍ التحميل…','Loading…')));
     content.replaceChildren(workPanel(N(ar,eng),null,glyph,old?h('p',{class:'mk-classic-finance-language-note muted'},N('النموذج الكلاسيكي بالعربي.','This Classic form is still in Arabic.')):null,inner));
     const same=()=>job===serial&&inner.isConnected&&scoped();
-    const access=permission=>same()&&allowed('finance.manage')&&allowed('sync.use')&&(!permission||allowed(permission));
-    const save=(type,payload,label,success,btn,permission)=>{if(access(permission))return submitDoc(type,payload,label,success,btn,{ok:()=>access(permission)});if(same())financeToast(copy,'ما قدرنا نثبت صلاحية تسجيل الحركة.','Could not verify permission to record this transaction.');return Promise.resolve({status:'blocked'});};
-    const form={copy,biz,same,save,access};
-    const render={receive:()=>h('div',{},manualLink(true),paymentForm('customer',form)),pay:()=>h('div',{},manualLink(false),paymentForm('supplier',form)),expense:()=>expenseForm(form),transfer:()=>transferForm(form),unitemized:()=>unitemizedForm(form),discount:()=>discountForm(form),workers:workersForm,owners:ownersForm,opening:openingForm,reverse:reverseDocs,settle:settleUnitemized};
+    const form=formScope(same);
+    const render={receive:()=>h('div',{},manualLink(true),paymentForm('customer',form)),pay:()=>h('div',{},manualLink(false),paymentForm('supplier',form)),expense:()=>expenseForm(form),transfer:()=>transferForm(form),unitemized:()=>unitemizedForm(form),discount:()=>discountForm(form),workers:workersForm,owners:ownersForm,opening:()=>openingForm(form),reverse:()=>financeDocumentList(form,true),settle:()=>financeDocumentList(form,false)};
     try{const result=await render[key]();if(job===serial)inner.replaceChildren(old?h('div',{lang:'ar',dir:'rtl'},result):result);}
     catch{if(job===serial)inner.replaceChildren(h('p',{role:'alert'},N('ما قدرنا نعرض الحركة. اخترها من جديد للمحاولة.','Could not show this transaction. Choose it again to retry.')));}
     finally{inner.removeAttribute('aria-busy');}
@@ -1434,52 +1442,90 @@ async function ownersForm() {
   const add = h('button', { class: 'btn sec', id: 'new-owner', onclick: () => entityForm('owners', 'مالك', [{ k: 'name', label: 'الاسم', req: true }, { k: 'ownership_ratio', label: 'نسبة الملكية (0–1)', type: 'number', def: 1 }], {}) }, '+ مالك');
   return h('div', {}, add, list.length ? await simpleTx('owner_tx', 'owner_id', list.map(x => [x.owner_id, x.name]), [['capital_contribution', 'إيداع رأس مال'], ['personal_withdrawal', 'سحب شخصي']]) : h('p', { class: 'muted' }, 'أضف مالكاً أولاً'));
 }
-const KINDS = [['payments', 'قبض ودفع'], ['expenses', 'مصاريف'], ['cash_transfers', 'تحويلات'], ['employee_transactions', 'حركات العمال'], ['owner_transactions', 'حركات الملاك'], ['supplier_discounts', 'خصومات الموردين']];
-const STATUS_AR = { posted: 'مرحّل', reversed: 'معكوس', pending: 'معلّق', settled: 'مسوّى' };
-// سبب إلزامي (≥3 أحرف) + تأكيد، ثم العملية تمر عبر المزامنة كأي مستند (تُحفظ في السجل)
-function reasonModal({ title, warn, okLabel, icon, cls, onOk }) {
-  const reason=h('input',{id:'rv-reason',placeholder:'ثلاثة أحرف على الأقل',autocomplete:'off'});
-  const body=h('div',{class:'mk-ops-stack'},warning(warn),h('div',{class:'mk-ops-reason'},field('السبب (يُحفظ في سجل التدقيق)',reason)));
-  const save=h('button',{type:'button',class:'btn '+cls,id:'rv-ok',onclick:async ev=>{const btn=ev.currentTarget;if(btn.disabled)return;
-    if(reason.value.trim().length<3){reason.classList.add('invalid');return toast('اكتب السبب','error');}
-    btn.disabled=true;try{if(await onOk(reason.value.trim()))sheet.close();}catch(e){toast(errText(e),'error');}finally{btn.disabled=false;}
-  }},iconEl(icon),okLabel);
-  const safe=h('button',{type:'button',class:'btn sec',onclick:()=>sheet.close()},'إلغاء');
-  const sheet=workSheet(title,null,icon,body,workActions(save,safe));reason.focus();
+const FINANCE_KINDS = [['payments','قبض ودفع','Receipts and payments'],['expenses','مصاريف','Expenses'],['cash_transfers','تحويلات','Transfers'],['employee_transactions','حركات العمال','Employee transactions'],['owner_transactions','حركات الملاك','Owner transactions'],['supplier_discounts','خصومات الموردين','Supplier discounts']];
+const FINANCE_STATUS = {posted:['مرحّل','Posted'],reversed:['معكوس','Reversed'],pending:['معلّق','Pending'],settled:['مسوّى','Settled']};
+function financeBadge(N,status){return h('span',{class:'badge '+(status==='reversed'?'discarded':status==='pending'?'pending':'processed')},Object.hasOwn(FINANCE_STATUS,status)?N(...FINANCE_STATUS[status]):status);}
+function financeTable(copy,cols,rows,empty){
+  const {node:N,text:T,attr}=copy;
+  if(!rows.length)return h('p',{class:'muted'},N(...empty));
+  const table=dataTable(cols.map(([labels,draw,cls])=>[T(...labels),draw,cls]),rows,{stack:true});
+  table.querySelectorAll('th').forEach((el,i)=>el.replaceChildren(N(...cols[i][0])));
+  table.querySelectorAll('td').forEach((el,i)=>attr(el,'data-label',...cols[i%cols.length][0]));
+  return table;
 }
-async function reverseDocs() {
-  const kind = sel(KINDS, 'payments', { id: 'rv-kind' }); const from = dateField(iso(new Date(Date.now() - 30 * 864e5)), 'rv-from'), to = dateField(today(), 'rv-to'); const box = h('div'); let serial=0;
-  const load = guardOnline(async () => { const job=++serial,table=kind.value,biz=B(); box.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); const rows = await rpc('list_finance_documents', { p_business: biz, p_kind: table, p_from: from.value, p_to: to.value, p_limit: 200 });
-    if(job!==serial||biz!==B())return;
-    box.replaceChildren(dataTable([['التاريخ', r => r.date], ['البيان', r => r.label + (r.doc_no ? ' — ' + r.doc_no : '')], ['الصندوق', r => r.account || ''], ['المبلغ', r => money(r.amount), 'num'], ['الحالة', r => h('span', { class: 'badge ' + (r.status === 'reversed' ? 'discarded' : 'processed') }, STATUS_AR[r.status] || r.status)],
-      ['', r => r.status === 'reversed' ? null : (r.landed ? h('span', { class: 'muted' }, 'موزَّع على التكلفة: لا يُعكس') : h('button', { class: 'btn sm bad', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'عكس ' + r.label, warn: `يُنشأ قيد عكسي بمبلغ ${money(r.amount)} بتاريخ اليوم، ويبقى المستند الأصلي في السجل. لا يمكن التراجع.`, okLabel: 'عكس المستند', icon: 'undo-2', cls: 'reverse',
-        onOk: async reason => { if(job!==serial||biz!==B()||!box.isConnected)return false; const op = await submitDoc('reverse_document', { table, id: r.id, reason }, 'عكس ' + r.label, 'تم عكس المستند'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('undo-2'), 'عكس'))]], rows, { empty: 'لا توجد مستندات في هذه الفترة', stack:true })); });
-  [kind, from.input, to.input].forEach(x => x.addEventListener('change', load)); load();
-  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'العكس يحتاج صلاحية «عكس المستندات» ويُسجَّل بسبب إلزامي. القوائم تحتاج اتصالاً.'), field('النوع', kind),controls(field('من', from), field('إلى', to)),box);
+function financeReason({copy,title,documentLabel,warn,action,icon,danger,valid,onOk}){
+  const {node:N,attr}=copy;
+  const reason=attr(h('input',{id:'rv-reason',autocomplete:'off',dir:'auto'}),'placeholder','ثلاثة أحرف على الأقل','At least three characters');
+  const body=h('div',{class:'mk-ops-stack'},warning(N(...warn)),h('div',{class:'mk-ops-reason'},field(N('السبب (يُحفظ في سجل التدقيق)','Reason (kept in the audit log)'),reason)));
+  reason.addEventListener('input',()=>reason.classList.remove('invalid'));
+  let sending=false;
+  const save=h('button',{type:'button',class:'btn '+(danger?'reverse':''),id:'rv-ok',onclick:async()=>{
+    if(sending)return;
+    if(!valid()){financeToast(copy,'تغيّرت القائمة أو الصلاحية. افتح المستند من جديد.','The list or your access changed. Open the document again.');sheet.close();return;}
+    const value=reason.value.trim();if(value.length<3){reason.classList.add('invalid');reason.focus();financeToast(copy,'اكتب السبب','Enter a reason.');return;}
+    sending=true;save.disabled=true;
+    try{if(await onOk(value))sheet.close();}finally{sending=false;save.disabled=false;}
+  }},iconEl(icon),N(...action));
+  const safe=h('button',{type:'button',class:'btn sec',onclick:()=>sheet.close()},N('إلغاء','Cancel'));
+  const sheet=workSheet(N(...title),documentLabel?h('bdi',{},documentLabel):null,icon,body,workActions(save,safe),{locale:currentLanguage()});
+  attr(sheet.querySelector('.mk-ops-sheet-close'),'aria-label','إغلاق','Close');copy.mount(sheet);
+  const leave=()=>sheet.close();window.addEventListener('hashchange',leave,{once:true});sheet.addEventListener('close',()=>window.removeEventListener('hashchange',leave),{once:true});
+  safe.focus({preventScroll:true});
 }
-async function settleUnitemized() {
-  const st = sel([['pending', 'معلّقة'], ['settled', 'مسوّاة'], ['', 'الكل']], 'pending', { id: 'un-status' }); const box = h('div');
-  const load = guardOnline(async () => { const rows = await rpc('list_unitemized_sales', { p_business: B(), p_status: st.value || null });
-    box.replaceChildren(dataTable([['التاريخ', r => r.date], ['الوصف', r => r.description || ''], ['الصندوق', r => r.account], ['المبلغ', r => money(r.amount), 'num'], ['الحالة', r => h('span', { class: 'badge ' + (r.status === 'settled' ? 'processed' : 'pending') }, STATUS_AR[r.status])],
-      ['', r => r.status === 'pending' ? h('button', { class: 'btn sm sec', dataset: { id: r.id }, onclick: () => reasonModal({ title: 'تسوية مبيعات غير مفصلة', warn: `تُغلق هذه الدفعة (${money(r.amount)}) كمسوّاة بعد أن صُنّفت تكلفتها من الجرد. تُحفظ ملاحظتك في السجل.`, okLabel: 'تسوية', icon: 'check', cls: '',
-        onOk: async reason => { const op = await submitDoc('settle_unitemized', { id: r.id, reason }, 'تسوية غير مفصلة', 'تمت التسوية'); if (op.status === 'processed') { load(); return true; } return op.status === 'pending'; } }) }, iconEl('check'), 'تسوية') : (r.settle_reason ? h('span', { class: 'muted' }, r.settle_reason) : null)]], rows, { empty: 'لا توجد مبيعات غير مفصلة', stack:true })); });
-  st.addEventListener('change', load); load();
-  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'المبالغ المقبوضة دون تفصيل أصناف تبقى معلّقة حتى تسوّيها بعد مطابقتها مع الجرد.'), field('الحالة', st), box);
+function financeDocumentList({copy,biz,same,canRead,access,save:submit},reverse){
+  const {node:N}=copy,permission=reverse?'documents.reverse':undefined;
+  const kind=reverse?sel(FINANCE_KINDS.map(([id,...label])=>[id,N(...label)]),'payments',{id:'rv-kind'}):sel([['pending',N('معلّقة','Pending')],['settled',N('مسوّاة','Settled')],['',N('الكل','All')]],'pending',{id:'un-status'});
+  const date=(day,id)=>dateField(day,id,{todayLabel:N('اليوم','Today'),yesterdayLabel:N('أمس','Yesterday')});
+  const from=reverse?date(iso(new Date(Date.now()-30*864e5)),'rv-from'):null,to=reverse?date(today(),'rv-to'):null;
+  const box=h('div',{id:reverse?'mk-reversal-results':'mk-settlement-results'});let serial=0;
+  const notice=(ar,en,retry=false)=>box.replaceChildren(h('p',{class:'muted',role:'status'},N(ar,en)),retry?h('button',{type:'button',class:'btn sec',onclick:load},N('حاول من جديد','Try again')):null);
+  const load=async()=>{
+    const job=++serial,selected=kind.value,start=from?.value,end=to?.value;
+    const valid=()=>job===serial&&kind.value===selected&&from?.value===start&&to?.value===end&&same()&&canRead(permission)&&box.isConnected;
+    if(!canRead(permission))return notice('ما قدرنا نثبت صلاحية عرض القائمة.','Could not verify access to this list.');
+    if(reverse&&(!start||!end||start>end))return notice('اختَر فترة صحيحة.','Choose a valid date range.');
+    if(!navigator.onLine)return notice('اتصل بالإنترنت لعرض القائمة.','Connect to the internet to load the list.',true);
+    notice('جارٍ التحميل…','Loading…');
+    try{
+      const rows=await rpc(reverse?'list_finance_documents':'list_unitemized_sales',reverse?{p_business:biz,p_kind:selected,p_from:start,p_to:end,p_limit:200}:{p_business:biz,p_status:selected||null},{signal:AbortSignal.timeout(12000)});
+      if(!valid())return;
+      if(!Array.isArray(rows)||rows.some(r=>!validPartyAccountId(r?.id)||typeof r.date!=='string'||r.amount==null||!Number.isFinite(Number(r.amount))))throw Error('UNVERIFIED_DOCUMENTS');
+      const copyValue=value=>h('bdi',{},value??'');
+      const action=r=>{
+        if(reverse&&r.status==='reversed')return null;
+        if(reverse&&r.landed)return h('span',{class:'muted'},N('موزَّع على التكلفة: لا يُعكس','Allocated to stock cost: cannot reverse'));
+        if(!reverse&&r.status==='settled')return r.settle_reason?copyValue(r.settle_reason):null;
+        if(r.status!==(reverse?'posted':'pending'))return null;
+        return h('button',{type:'button',class:'btn sm '+(reverse?'bad':'sec'),dataset:{id:r.id},onclick:()=>{
+          if(!valid()||!access(permission))return financeToast(copy,'ما قدرنا نثبت صلاحية تسجيل الحركة.','Could not verify permission to record this transaction.');
+          financeReason({copy,title:reverse?['عكس المستند','Reverse document']:['تسوية مبيعات غير مفصلة','Settle unitemized sales'],documentLabel:reverse?(r.label??'')+(r.doc_no?' · '+r.doc_no:''):r.description,
+            warn:reverse?[`يُسجَّل عكس للمستند (${money(r.amount)}) بتاريخ الترحيل، ويبقى الأصل في السجل. لا يمكن التراجع.`,`A reversal for this document (${money(r.amount)}) is dated when it is posted. The original stays in the records. This cannot be undone.`]:[`تُعلّم الدفعة (${money(r.amount)}) كمسوّاة، ويُسجَّل قيد يخفض رصيد الصندوق بهذا المبلغ. يُحفظ السبب في السجل.`,`This marks the payment (${money(r.amount)}) as settled and posts an entry that reduces its cash account balance by that amount. The reason is kept in the audit log.`],
+            action:reverse?['عكس المستند','Reverse document']:['تسوية','Settle'],icon:reverse?'undo-2':'check',danger:reverse,valid:()=>valid()&&access(permission),
+            onOk:async reason=>{
+              const op=await submit(reverse?'reverse_document':'settle_unitemized',reverse?{table:selected,id:r.id,reason}:{id:r.id,reason},reverse?'عكس '+r.label:'تسوية غير مفصلة',reverse?['تم عكس المستند','Document reversed.']:['تمت التسوية','Settlement recorded.'],null,permission);
+              if(op.status==='processed'&&valid())load();return ['processed','pending'].includes(op.status);
+            }});
+        }},iconEl(reverse?'undo-2':'check'),reverse?N('عكس','Reverse'):N('تسوية','Settle'));
+      };
+      box.replaceChildren(financeTable(copy,[[['التاريخ','Date'],r=>copyValue(r.date)],[reverse?['البيان','Description']:['الوصف','Description'],r=>copyValue(reverse?(r.label??'')+(r.doc_no?' · '+r.doc_no:''):r.description)],[['الصندوق','Cash account'],r=>copyValue(r.account)],[['المبلغ','Amount'],r=>money(r.amount),'num'],[['الحالة','Status'],r=>financeBadge(N,r.status)],[['',''],action]],rows,reverse?['لا توجد مستندات في هذه الفترة','No documents in this date range.']:['لا توجد مبيعات غير مفصلة','No unitemized sales match this filter.']));
+    }catch{if(valid())notice('ما قدرنا نحمّل القائمة.','Could not load the list.',true);}
+  };
+  [kind,from?.input,to?.input].filter(Boolean).forEach(el=>el.addEventListener('change',load));load();
+  return h('div',{class:'mk-ops-form'},h('p',{class:'muted'},reverse?N('العكس يحتاج صلاحية خاصة وسبباً. القوائم تحتاج اتصالاً.','Reversing a document needs permission and a reason. An internet connection is required to load the list.'):N('المبالغ المقبوضة دون تفصيل أصناف تبقى معلّقة. راجع الجرد قبل التسوية.','Payments received without item details stay pending. Check the stock count before settling them.')),field(reverse?N('النوع','Type'):N('الحالة','Status'),kind),reverse?controls(field(N('من','From'),from),field(N('إلى','To'),to)):null,box);
 }
 function discountForm({copy,save:submit,same}) {
   const {node:N}=copy,s=sel(partyOpts(['supplier','both']),'',{id:'ds-sup'}),amt=numInput({kind:'money',attrs:{id:'ds-amount'}}),date=financeDate(copy);
   const save=h('button',{class:'btn',id:'save-discount',onclick:async()=>{const op=await submit('supplier_discount',{date:date.value,supplier_id:s.value,amount:num(amt.value)},'خصم مورد',['تم تسجيل الخصم','Supplier discount recorded.'],save);if(same()&&op.status==='processed')amt.value='';}},N('حفظ','Save'));
   return h('div',{class:'mk-ops-form'},controls(field(N('المورد','Supplier'),s),field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),workActions(save));
 }
-function openingForm() {
-  const biz=B(),actor=getSession()?.user?.id,route=location.hash;
-  const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor&&location.hash===route&&w.isConnected;
-  const kind = sel([['party','زبون/مورد'],['cash','صندوق/بنك'],['employee','عامل']], 'party', { id:'op-kind' });
-  const ent=h('select',{id:'op-entity'}), dir=sel([['party_owes_business','الطرف مدين لنا'],['business_owes_party','نحن مدينون للطرف']], '', {id:'op-dir'});
-  const amt=numInput({kind:'money',value:'',attrs:{id:'op-amount'}}),date=dateInput();
-  const status=h('p',{role:'status',class:'muted'}),direction=field('الاتجاه',dir);
+function openingForm({copy,biz,same,save:submit,canRead}) {
+  const {node:N}=copy,active=()=>same()&&canRead()&&w.isConnected;
+  const kind = sel([['party',N('زبون/مورد','Customer or supplier')],['cash',N('صندوق/بنك','Cash or bank account')],['employee',N('عامل','Employee')]], 'party', { id:'op-kind' });
+  const ent=h('select',{id:'op-entity'}), dir=sel([['',N('اختر…','Choose…')],['party_owes_business',N('الطرف مدين لنا','They owe us')],['business_owes_party',N('نحن مدينون للطرف','We owe them')]], '', {id:'op-dir'});
+  const amt=numInput({kind:'money',value:'',attrs:{id:'op-amount'}}),date=financeDate(copy);
+  const status=h('p',{role:'status',class:'muted'}),direction=field(N('الاتجاه','Direction'),dir);
   let seq=0,options=new Set(),sending=false;
-  const choose = list => { options=new Set(list.map(([id])=>id)); ent.replaceChildren(h('option',{value:''},'اختر…'),...list.map(([id,name])=>h('option',{value:id},name))); ent.disabled=!options.size; save.disabled=!options.size||sending; };
+  const choose = list => { options=new Set(list.map(([id])=>id)); ent.replaceChildren(h('option',{value:''},N('اختر…','Choose…')),...list.map(([id,name])=>h('option',{value:id},name))); ent.disabled=!options.size; save.disabled=!options.size||sending; };
   const fill = async () => {
     const req=++seq,key=kind.value;direction.hidden=key!=='party';status.textContent='';
     if(key!=='employee'){
@@ -1487,28 +1533,28 @@ function openingForm() {
       choose(rows.filter(x=>x.business_id===biz&&x.is_active!==false).map(x=>[x.id,x.name]));return;
     }
     choose([]);
-    if(!navigator.onLine){status.textContent='اتصل بالإنترنت للتحقق من قائمة العمال.';return;}
-    status.textContent='جارٍ التحقق من العمال…';
+    if(!navigator.onLine){status.replaceChildren(N('اتصل بالإنترنت للتحقق من قائمة العمال.','Connect to the internet to verify the employee list.'));return;}
+    status.replaceChildren(N('جارٍ التحقق من العمال…','Checking employees…'));
     try {
       const q=new URLSearchParams({select:'id,business_id,name,is_active',business_id:'eq.'+biz,is_active:'eq.true',order:'name.asc,id.asc'});
       const rows=await dbSelect('employees',q.toString(),{signal:AbortSignal.timeout(12000)});
       if(req!==seq||!active())return;
       if(!Array.isArray(rows)||rows.some(x=>x.business_id!==biz||x.is_active!==true||!validPartyAccountId(x.id)||typeof x.name!=='string'||!x.name.trim()))throw Error('UNVERIFIED_EMPLOYEES');
-      choose(rows.map(x=>[x.id,x.name]));status.textContent=rows.length?'':'لا يوجد عمال نشطون في هذه المنشأة.';
-    }catch{if(req===seq&&active())status.textContent='ما قدرنا نتحقق من قائمة العمال. اختر نوعاً آخر ثم أعد المحاولة.';}
+      choose(rows.map(x=>[x.id,x.name]));status.replaceChildren(rows.length?'':N('لا يوجد عمال نشطون في هذه المنشأة.','This business has no active employees.'));
+    }catch{if(req===seq&&active())status.replaceChildren(N('ما قدرنا نتحقق من قائمة العمال. اختر نوعاً آخر ثم أعد المحاولة.','Could not verify the employee list. Choose another type and then try again.'));}
   };
   const save = h('button',{class:'btn',id:'save-opening',onclick:async()=>{
     if(sending||!active())return;
     const key=kind.value,entity=ent.value,amount=num(amt.value);
-    if(!options.has(entity)||!(amount>0)||!date.value||(key==='party'&&!dir.value))return toast('اختر الجهة وأدخل مبلغاً أكبر من صفر وتاريخاً واتجاهاً عند الحاجة.','error');
+    if(!options.has(entity)||!(amount>0)||!date.value||(key==='party'&&!dir.value))return financeToast(copy,'اختر الجهة وأدخل مبلغاً أكبر من صفر وتاريخاً واتجاهاً عند الحاجة.','Choose an account or employee, enter an amount greater than zero and select a date. Choose a direction if required.');
     sending=true;save.disabled=true;
     try {
       const payload={kind:key,entity_id:entity,amount,date:date.value,...(key==='party'?{direction:dir.value}:{})};
-      const op=await submitDoc('opening_balance',payload,'رصيد افتتاحي','تم تسجيل الرصيد الافتتاحي');
+      const op=await submit('opening_balance',payload,'رصيد افتتاحي',['تم تسجيل الرصيد الافتتاحي','Opening balance recorded.']);
       if(active()&&op.status==='processed')amt.value='';
-    }catch(e){if(active())toast(errText(e),'error');}finally{sending=false;save.disabled=!options.size;}
-  }},'حفظ');
-  const w=h('div',{class:'mk-ops-form'},h('p',{class:'muted'},'رصيد افتتاحي واحد لكل طرف أو صندوق أو عامل. جرد البضاعة الافتتاحي من المخزون والجرد.'),controls(field('النوع',kind),field('الجهة',ent),direction,field('المبلغ',amt),field('التاريخ',date)),status,workActions(save));
+    }finally{sending=false;save.disabled=!options.size;}
+  }},N('حفظ','Save'));
+  const w=h('div',{class:'mk-ops-form'},h('p',{class:'muted'},N('رصيد افتتاحي واحد لكل طرف أو صندوق أو عامل. جرد البضاعة الافتتاحي من المخزون والجرد.','One opening balance per customer, supplier, cash account or employee. Use Inventory and Counts for starting stock.')),controls(field(N('النوع','Type'),kind),field(N('الجهة','Account or employee'),ent),direction,field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),status,workActions(save));
   kind.addEventListener('change',fill);fill();return w;
 }
 

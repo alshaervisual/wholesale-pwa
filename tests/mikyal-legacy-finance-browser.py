@@ -12,7 +12,7 @@ REASON='اختبار محلي لا مرحّل فعلياً'
 
 
 def setup(b,origin,theme,role,lang='ar',width=390):
-    state={'settled':False,'reversed':False,'reject_transfer':True,'checks':[],'invoices_available':True,'open_invoices':True}
+    state={'settled':False,'reversed':False,'reject_transfer':True,'checks':[],'invoices_available':True,'open_invoices':True,'settlement_available':True,'employee_available':True}
     expected={
       'expense':dict(date=DAY,category_id='operating',cash_account_id='cash',amount=30,notes='فاتورة تجريبية'),
       'transfer':dict(date=DAY,from_account_id='cash',to_account_id='bank',amount=20,fee=2),
@@ -21,6 +21,7 @@ def setup(b,origin,theme,role,lang='ar',width=390):
       'owner_tx':dict(date=DAY,owner_id=OWNER,type='capital_contribution',amount=250,cash_account_id='bank'),
       'supplier_discount':dict(date=DAY,supplier_id='supplier',amount=15),
       'settle_unitemized':dict(id=UN,reason=REASON),
+      'opening_balance':dict(kind='employee',entity_id=EMP,amount=35,date=DAY),
       'reverse_document':dict(table='expenses',id=DOC,reason=REASON),
     }
     def hook(r,k,args,u,perms,sent,tstate):
@@ -36,7 +37,12 @@ def setup(b,origin,theme,role,lang='ar',width=390):
         if k=='report_cash_movement':
             assert args['p_business']==BIZ and 'finance.manage' in perms
             r.fulfill(json=[{'cash_account_id':'cash','closing':500},{'cash_account_id':'bank','closing':1400}]);return True
+        if k=='employees':
+            q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['is_active']==['eq.true'] and 'finance.manage' in perms
+            if not state['employee_available']:r.fulfill(status=503,json={'message':'fixture employees unavailable'});return True
+            r.fulfill(json=[dict(id=EMP,business_id=BIZ,name='عامل التجربة',is_active=True)]);return True
         if k=='list_unitemized_sales':
+            if not state['settlement_available']:r.fulfill(status=503,json={'message':'fixture list unavailable'});return True
             assert args['p_business']==BIZ and 'finance.manage' in perms
             status='settled' if state['settled'] else 'pending';r.fulfill(json=[{'id':UN,'date':DAY,'amount':45,'description':'دفعة تجريبية','account':'صندوق تجريبي','status':status,'settle_reason':REASON if state['settled'] else None}] if args['p_status'] in (None,status) else []);return True
         if k=='list_finance_documents':
@@ -47,7 +53,7 @@ def setup(b,origin,theme,role,lang='ar',width=390):
             assert args['p_business']==BIZ and args['p_device']=='purchase-pilot-device'
             reply=[]
             for op in args['p_ops']:
-                name=op['type'];assert role=='owner' and (name in expected or name=='payment'),op
+                name=op['type'];assert role in ('owner','reverse') and (role!='reverse' or name=='reverse_document') and (name in expected or name=='payment'),op
                 if name=='payment':
                     body=dict(op['payload']);pid=body.pop('id');assert pid and body['date']==DAY and body['amount']==30 and body['cash_account_id']=='cash';sent.append(op);reply.append(dict(op_id=op['op_id'],status='processed',result={'id':pid,'doc_no':'PAY-QA'}));continue
                 body=dict(op['payload']);pid=body.pop('id');want=dict(expected[name]);assert pid if 'id' not in want else pid==want.pop('id'),op

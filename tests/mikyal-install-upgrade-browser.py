@@ -36,7 +36,8 @@ try:
   if NEW=='mikyal-product-scan-c01':p.evaluate("caches.open('mikyal-classic-sale-edit-locale-c01')")
   if NEW=='mikyal-classic-statement-locale-c01':p.evaluate("caches.open('mikyal-product-scan-c01')")
   if NEW=='mikyal-standalone-payment-locale-c01':p.evaluate("caches.open('mikyal-classic-statement-locale-c01')")
-  if NEW=='mikyal-classic-finance-core-locale-c01':p.evaluate("caches.open('mikyal-standalone-payment-locale-c01')")
+  if NEW in ('mikyal-classic-finance-core-locale-c01','mikyal-classic-finance-controls-locale-c01'):p.evaluate("caches.open('mikyal-standalone-payment-locale-c01')")
+  if NEW=='mikyal-classic-finance-controls-locale-c01':p.evaluate("caches.open('mikyal-classic-finance-core-locale-c01')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
@@ -61,7 +62,8 @@ try:
    assert p.evaluate("async()=>typeof (await import('/js/mikyal-product-scan.js')).productScan==='function'")
   if NEW=='mikyal-classic-statement-locale-c01':assert not p.evaluate("caches.has('mikyal-product-scan-c01')")
   if NEW=='mikyal-standalone-payment-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-statement-locale-c01')")
-  if NEW=='mikyal-classic-finance-core-locale-c01':assert not p.evaluate("caches.has('mikyal-standalone-payment-locale-c01')")
+  if NEW in ('mikyal-classic-finance-core-locale-c01','mikyal-classic-finance-controls-locale-c01'):assert not p.evaluate("caches.has('mikyal-standalone-payment-locale-c01')")
+  if NEW=='mikyal-classic-finance-controls-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-finance-core-locale-c01')")
   c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/index.html' and not old and cc is not None for path,old,cc in EVENTS),EVENTS
   b.close()
  print('Old service worker with 10-minute HTTP cache migrated: new index and versioned manifest present before browser navigation, old cache retired, both online and offline show Mikyal.')
