@@ -128,7 +128,16 @@ def stocks(b,theme):
         expect(profile.get_by_text('الرصيد آخر الفترة',exact=True)).to_be_visible();assert any(k=='report_item_movement' and d['p_product']==pid for k,d in calls)
         if not active:
             expect(profile.locator('.mp-head')).to_contain_text(name)
-            if status=='discontinued':p.screenshot(path=out/f'product-inactive-history-{theme}.png',animations='disabled')
+            if status=='discontinued':
+                tools=profile.get_by_role('group',name='إجراءات حركة الصنف');f=tools.get_by_role('button',name='تصفية وفرز');e=tools.get_by_role('button',name='معاينة وتصدير')
+                for w in (320,390,960):
+                    p.set_viewport_size({'width':w,'height':920});expect(e).to_be_enabled()
+                    x,y=f.bounding_box(),e.bounding_box()
+                    assert abs(x['y']-y['y'])<=1 and abs(x['width']-y['width'])<=1 and min(x['height'],y['height'])>=44,(w,x,y)
+                    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+                p.set_viewport_size({'width':390,'height':920});p.screenshot(path=out/f'product-inactive-history-{theme}.png',animations='disabled')
+                f.click();s=p.get_by_role('dialog',name='تصفية وفرز');expect(s).to_be_visible();s.locator('#filter-moveOrder').select_option('oldest');s.locator('#report-filter-apply').click();expect(s).not_to_be_visible()
+                expect(e).to_be_enabled();e.click();export=p.get_by_role('dialog',name='معاينة التقرير');expect(export).to_be_visible();p.keyboard.press('Escape');expect(export).not_to_be_visible()
             before=sum(k=='report_stock' for k,_ in calls);go(p,f'#/items/file/{pid}/overview')
             expect(profile.get_by_role('heading',name='الرصيد المسجّل الآن',exact=True)).to_be_visible()
             expect(profile.get_by_text('تقرير القيمة ما بيشمل الأصناف غير الفعّالة.')).to_be_visible();assert sum(k=='report_stock' for k,_ in calls)==before
