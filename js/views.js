@@ -2006,8 +2006,8 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     const timer=setTimeout(done,120000);window.addEventListener('afterprint',done,{once:true});try{printPage();}catch{done();}
   };
   const control=(id,label,onclick,glyph,tone)=>paper?datedPaperAction(label,{id,onclick,glyph,tone}):h('button',{id,type:'button',class:id==='run-report'?'btn':'btn sm sec',onclick},label);
-  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:designed,issuer:result.issuer.name,brand:statementIdentity(T).brand,issuedBy:statementIdentity(T).issuedBy,issuerContact:issuerDetails(result.issuer,T).map(([label,value])=>label+' '+value).join('  ·  ')}));},'download');
-  const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));},'download');
+  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:designed,issuer:result.issuer.name,brand:statementIdentity(T).brand,issuedBy:statementIdentity(T).issuedBy,issuerContact:issuerDetails(result.issuer,T).map(([label,value])=>label+' '+value).join('  ·  ')}));},'layout-grid');
+  const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));},'list');
   const printControl=control(paper?'exp-print':'exp-pdf',paper?N('طباعة','Print'):N('PDF / طباعة','PDF / Print'),()=>{closeExport();print();},'printer');
   const imageFeedback=h('p',{class:'mse-art-status',role:'status',hidden:true});
   const setImageFeedback=(ar,en,phase='info')=>{imageFeedback.hidden=!ar;imageFeedback.dataset.phase=phase;imageFeedback.textContent=ar?T(ar,en):'';};
@@ -2029,7 +2029,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
       else setImageFeedback('ما قدرنا نجهّز الصورة. جرّب مرة ثانية أو نزّل PDF.','Could not prepare the image. Try again or download a PDF.','failed');
     }finally{if(imageJob===ctrl){imageJob=null;if(lang!==currentLanguage())setImageFeedback('','');syncExports();}}
   }
-  const pdf=control('exp-pdf-download',N('PDF','PDF'),()=>void saveVisual('pdf'),'download');
+  const pdf=control('exp-pdf-download',N('PDF','PDF'),()=>void saveVisual('pdf'),'file-text');
   copy.attr(pdf,'aria-label','تنزيل PDF','Download PDF');
   const png=control('exp-png','PNG',()=>void saveVisual('png'),'download');
   const svg=control('exp-svg','SVG',()=>void saveVisual('svg'),'download');
