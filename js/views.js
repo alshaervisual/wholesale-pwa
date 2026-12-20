@@ -2110,7 +2110,7 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
   const container=out;const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();dispose();life.abort();request?.abort();}});
   setTimeout(()=>{const card=out.parentElement;if(card?.parentElement&&out.isConnected)observer.observe(card.parentElement,{childList:true});else{dispose();life.abort();}},0);
   if(k==='summary'||k==='compare')setTimeout(()=>{if(out.isConnected)run();},0);
-  if(paper)return datedActions({N,from,to,product:prod,presets:PRESETS.map(([ar,fn],i)=>[N(ar,['Today','This week','This month','Last month','This year'][i]),()=>{[from.value,to.value]=fn();}]),run,exportRows,print:()=>{if(active())printPage();},out});
+  if(paper)return datedActions({N,bind,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),run,exportRows,print:()=>{if(active())printPage();},out});
   return h('div',{class:'card'},chips,h('div',{class:'row noprint'},hasRange?[field(N('من','From'),from),field(N('إلى','To'),to)]:null,extra,h('button',{class:'btn',type:'button',id:'run-report',onclick:run},N('عرض','Show report'))),ex,out);
 }
 

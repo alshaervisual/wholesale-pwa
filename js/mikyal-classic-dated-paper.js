@@ -1,3 +1,5 @@
+import {filterAction,filterDefault,reportFilters} from './mikyal-report-filters.js';
+import {purchaseRangeLabel} from './mikyal-purchase-register.js';
 import {h,fmt} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {currentLanguage} from './mikyal-more.js';
@@ -8,11 +10,17 @@ export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
 const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
 export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
-export function datedActions({N,from,to,product,presets,run,exportRows,print,out}){
-  const controls=h('div',{class:'rdp-controls'},h('div',{class:'rdp-dates'},field(N('من','From'),from,true),field(N('إلى','To'),to,true)),product?field(N('الصنف','Product'),product):null);
-  const shortcuts=h('div',{class:'rdp-presets'},presets.map(([label,onclick])=>action(label,{onclick})));
+export function datedActions({N,bind,from,to,quickDates,onPeriodChange,run,exportRows,print,out}){
+  const selected=h('bdi',{class:'rdp-period-value',id:'rdp-period-value'});
+  const refresh=()=>{selected.textContent=purchaseRangeLabel(from.value,to.value,currentLanguage());};
+  const filter=reportFilters({title:()=>currentLanguage()==='en'?'Date range':'الفترة',locale:currentLanguage,
+    get:()=>({from:from.value,to:to.value}),defaults:filterDefault,quickDates,
+    onApply:next=>{const changed=next.from!==from.value||next.to!==to.value;from.value=next.from;to.value=next.to;refresh();if(changed)onPeriodChange();}});
+  const filterButton=filterAction(N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
+  const controls=h('div',{class:'rdp-period-block'},h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);
   const exports=h('div',{class:'rdp-exports'},action('Excel',{id:'exp-xlsx',onclick:()=>exportRows('xlsx')}),action('CSV',{id:'exp-csv',onclick:()=>exportRows('csv')}),action(N('PDF / طباعة','PDF / Print'),{glyph:'printer',id:'exp-pdf',onclick:print}));
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},controls,shortcuts,h('div',{class:'rdp-toolbar'},action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),exports)),out);
+  from.type=to.type='hidden';refresh();bind(refresh);
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},from,to,controls,filter.sheet,h('div',{class:'rdp-toolbar'},action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),exports)),out);
 }
 export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[]}){
   const format=(value,i)=>typeof value==='number'?h('bdi',{dir:'ltr'},fmt(value,3)):value==null||value===''?'':h('bdi',{dir:i===primary?'auto':null},String(value));

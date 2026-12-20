@@ -14,7 +14,7 @@ export const filterDateLabel=({from,to})=>from===to?from:`${from} إلى ${to}`;
 export const filterChip=(label,value)=>h('span',{class:'mp-report-chip'},label?label+' · ':null,h('bdi',{},value));
 const field=(id,label,input)=>h('label',{for:id},label,input);
 const opts=(choices,current)=>choices.map(([key,text])=>h('option',{value:key,selected:key===current},text));
-export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],dated=true,extraDate=false,locale=()=>'ar'}){
+export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quickDates=null,dated=true,extraDate=false,locale=()=>'ar'}){
   const T=(ar,en)=>locale()==='en'?en:ar;
   const form=h('form',{class:'mp-period-fields'});
   const sheet=h('dialog',{class:'mp-picker-sheet mp-report-filter-sheet',dir:'rtl','aria-labelledby':'mp-report-filter-title'},
@@ -29,7 +29,10 @@ export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],date
       const update=()=>{toWrap.hidden=allowSingle&&mode.value==='day';to.required=!toWrap.hidden;fromWrap.firstChild.textContent=toWrap.hidden?T('التاريخ','Date'):T('من','From');};
       mode.addEventListener('change',update);update();
       boxes.set(fromKey,()=>from.value);boxes.set(toKey,()=>toWrap.hidden?from.value:to.value);
-      return h('div',{class:'mp-report-date-group'},extraDate?h('strong',{},label):null,allowSingle?field(mode.id,T('طريقة اختيار التاريخ','Date selection'),mode):null,h('div',{class:'mp-profile-period-pair'},fromWrap,toWrap));
+      const quick=allowSingle&&quickDates&&h('select',{id:'filter-quick-dates'},opts([['',T('اختَر اختصاراً','Choose a shortcut')],...quickDates().map(([key,label])=>[key,label])],''));
+      if(quick)quick.addEventListener('change',()=>{const preset=quickDates().find(([key])=>key===quick.value);if(!preset)return;[from.value,to.value]=preset[2]();mode.value=from.value===to.value?'day':'range';update();});
+      if(quick)for(const control of [mode,from,to])control.addEventListener('change',()=>{quick.value='';});
+      return h('div',{class:'mp-report-date-group'},extraDate?h('strong',{},label):null,quick?field(quick.id,T('اختصارات الفترة','Quick dates'),quick):null,allowSingle?field(mode.id,T('طريقة اختيار التاريخ','Date selection'),mode):null,h('div',{class:'mp-profile-period-pair'},fromWrap,toWrap));
     };
     if(dated)fields.push(renderDates('from','to',T('الفترة الأولى','First period'),!extraDate));if(extraDate)fields.push(renderDates('f2','t2',T('الفترة الثانية','Second period'),false));
     for(const [key,label,values] of dimensions()){

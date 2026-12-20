@@ -46,7 +46,10 @@ def suite(b,origin,lang,theme,out):
     def screenshot(key):
         p.evaluate("async key=>{await document.fonts.ready;if(['stock','counts','item','summary','people','empty'].includes(key)){document.querySelector('#run-report').scrollIntoView({block:'start'});window.scrollBy(0,-72);}else window.scrollTo(0,0);}",key);assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.screenshot(path=out/f'classic-report-{key}-{lang}-{theme}.png',animations='disabled')
     def toggle(lang):p.evaluate("l=>{localStorage.setItem('mikyal.home.language',l);window.dispatchEvent(new CustomEvent('mikyal:language',{detail:{language:l}}))}",lang)
-    def dates():p.locator('#r-from').fill(START);p.locator('#r-to').fill(DAY)
+    def dates():
+        if p.locator('#rdp-filter-period').count():
+            p.locator('#rdp-filter-period').click();p.locator('#filter-mode').select_option('range');p.locator('#filter-from').fill(START);p.locator('#filter-to').fill(DAY);p.locator('#report-filter-apply').click()
+        else:p.locator('#r-from').fill(START);p.locator('#r-to').fill(DAY)
     def download(selector):
         with p.expect_download() as pending:p.locator(selector).click()
         return pending.value
