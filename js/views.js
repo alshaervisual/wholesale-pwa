@@ -1,5 +1,5 @@
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
-import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults} from './mikyal-classic-dated-paper.js';
+import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicIntegrityResult} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
@@ -2080,6 +2080,11 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     }
     else if (k === 'profit') { const d = result; el = h('div', {}, kpis([[T('المبيعات',"Sales"), money(sumBy(d, r => r.sales)), 'k-info', 'shopping-cart'], [T('التكلفة',"Cost"), money(sumBy(d, r => r.cogs)), 'k-warn', 'receipt'], [T('الربح',"Profit"), money(sumBy(d, r => r.profit)), sumBy(d, r => r.profit) >= 0 ? 'k-pos' : 'k-neg', 'trending-up']]), tbl([[T('الصنف',"Product"), r => r.name], [T('الكمية',"Quantity"), r => Number(r.qty_base)], [T('المبيعات',"Sales"), r => Number(r.sales)], [T('التكلفة',"Cost"), r => Number(r.cogs)], [T('الربح',"Profit"), r => Number(r.profit)], [T('الهامش',"Margin"), r => r.margin == null ? '' : (r.margin * 100).toFixed(1) + '%']], d)); }
     else if (k === 'stock') { const d = result; el = h('div', {}, kpis([[T('قيمة المخزون',"Inventory value"), money(sumBy(d, r => r.value)), 'k-info', 'package'], [T('عدد الأصناف',"Product count"), String(d.length), 'k-info', 'package'], [T('تحت حد الطلب',"At or below reorder level"), String(d.filter(r => r.below_reorder).length), d.some(r => r.below_reorder) ? 'k-warn' : 'k-pos', 'receipt']]), tbl([[T('الصنف',"Product"), r => r.name], [T('الكمية',"Quantity"), r => Number(r.qty_base)], [T('القيمة',"Value"), r => Number(r.value)], [T('متوسط التكلفة',"Average cost"), r => r.avg_unit_cost == null ? '' : Number(r.avg_unit_cost)], [T('تحت حد الطلب',"At or below reorder level"), r => r.below_reorder ? T('نعم',"Yes") : '']], d)); }
+    else if(k==='debts'&&paper){
+      const d=result;
+      el=h('div',{class:'rdp-results rdp-performance'},datedPerformanceMetrics({heading:T('ملخص الأرصدة','Balances summary'),metrics:[[T('لنا عند الزبائن','Customer receivables'),money(sumBy(d,r=>Math.max(Number(r.balance),0))),'users'],[T('علينا للموردين','Supplier payables'),money(sumBy(d,r=>Math.max(-Number(r.balance),0))),'wallet']]}),
+        tbl([[T('الطرف','Account'),r=>r.name],[T('النوع','Type'),r=>enumName(CLASSIC_PARTY_TYPES,r.type)],[T('الرصيد (موجب = مدين لنا)','Balance (positive means owed to us)'),r=>Number(r.balance)]],d,{title:T('الأرصدة حسب الطرف','Balances by account'),titleId:'rdp-account-balances',primary:0,kind:'users',badges:[1]}));
+    }
     else if (k === 'debts') { const d = result; el = h('div', {}, kpis([[T('لنا عند الزبائن',"Customer receivables"), money(sumBy(d, r => Math.max(Number(r.balance), 0))), 'k-warn', 'users'], [T('علينا للموردين',"Supplier payables"), money(sumBy(d, r => Math.max(-Number(r.balance), 0))), 'k-warn', 'users']]), tbl([[T('الطرف',"Account"), r => r.name], [T('النوع',"Type"), r => enumName(CLASSIC_PARTY_TYPES,r.type)], [T('الرصيد (موجب = مدين لنا)',"Balance (positive means owed to us)"), r => Number(r.balance)]], d)); }
 
     else if(k==='cash'){
@@ -2104,6 +2109,11 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     }
     else if (k === 'people') { const r = result; el = h('div', {}, h('h4', {}, T('العمال',"Employees")), tbl([[T('العامل',"Employee"), x => x.name], [T('مستحق له',"Amount owed"), x => Number(x.due_to_employee)], [T('استحقاق الفترة',"Accrued in period"), x => Number(x.period_accrued)], [T('مدفوع الفترة',"Paid in period"), x => Number(x.period_paid)]], r.employees), h('h4', {}, T('الملاك',"Owners")), tbl([[T('المالك',"Owner"), x => x.name], [T('إيداعات',"Contributions"), x => Number(x.contributions)], [T('سحوبات',"Withdrawals"), x => Number(x.withdrawals)]], r.owners)); }
     else if (k === 'item') { const r = result; el = h('div', {}, h('p', {}, T('الرصيد الافتتاحي: ',"Opening quantity: ") + fmt(r.opening_qty, 3)), tbl([[T('التاريخ',"Date"), x => x.date], [T('النوع',"Type"), x => enumName(CLASSIC_MOVEMENT_TYPES,x.type)], [T('الكمية',"Quantity"), x => Number(x.qty)], [T('التكلفة',"Cost"), x => Number(x.cost)]], r.rows)); }
+    else if(k==='integrity'&&paper){
+      const r=result;
+      el=h('div',{class:'rdp-results'},classicIntegrityResult({ok:r.ok,T}),
+        tbl([[T('الفحص','Check'),x=>enumName(CLASSIC_LEDGER_CHECKS,x[0])],[T('القيمة','Value'),x=>checkValue(x[1])]],Object.entries(r),{title:T('تفاصيل الفحص','Check details'),titleId:'rdp-check-details',primary:0,kind:null,nowrap:[1]}));
+    }
     else if (k === 'integrity') { const r = result; rows = [[T('الفحص',"Check"), T('القيمة',"Value")], ...Object.entries(r).map(([a,b])=>[enumName(CLASSIC_LEDGER_CHECKS,a),checkValue(b)])]; el = h('div', {}, h('p', { class: r.ok ? 'ok' : 'bad', id: 'integrity-result' }, iconEl(r.ok?'circle-check':'triangle-alert'), r.ok ? T(' سليم: ميزان المراجعة متوازن والمخزون في الدفتر يساوي المخزون في الحركات ولا دفعة سالبة'," No differences beyond the check limits. The ledger and inventory movements agree, and no batch is negative.") : T(' يوجد خلل — راجع القيم'," A check failed. Review the values.")), dataTable([[T('الفحص',"Check"), x => enumName(CLASSIC_LEDGER_CHECKS,x[0])], [T('القيمة',"Value"), x => checkValue(x[1]), 'num']], Object.entries(r))); }
     out.replaceChildren(el);
   }
@@ -2140,6 +2150,7 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
   const container=out;const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();dispose();life.abort();request?.abort();}});
   setTimeout(()=>{const card=out.parentElement;if(card?.parentElement&&out.isConnected)observer.observe(card.parentElement,{childList:true});else{dispose();life.abort();}},0);
   if(k==='summary'||k==='compare')setTimeout(()=>{if(out.isConnected)run();},0);
+  if(paper&&!hasRange)return classicSnapshotActions({N,run,exportRows,print:()=>{if(active())printPage();},out});
   if(paper)return datedActions({N,bind,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary',run,exportRows,print:()=>{if(active())printPage();},out});
   return h('div',{class:'card'},chips,h('div',{class:'row noprint'},hasRange?[field(N('من','From'),from),field(N('إلى','To'),to)]:null,extra,h('button',{class:'btn',type:'button',id:'run-report',onclick:run},N('عرض','Show report'))),ex,out);
 }

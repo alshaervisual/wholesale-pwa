@@ -50,3 +50,11 @@
 .rdp-performance-section[data-tone=hero] .rdp-mark{background:transparent;color:var(--hero-ink);border:1px solid var(--hero-rule)}
 @media screen and (max-width:550px){.rdp-performance-values{grid-template-columns:repeat(2,minmax(0,1fr))}.rdp-performance-values:has(>:nth-child(3):last-child)>div:first-child,.rdp-performance-values:has(>:only-child)>div{grid-column:1/-1}.rdp-performance-values>div{padding:var(--s2) var(--s3)}.mk-classic-dated-paper[data-report-key=summary] .rdp-table-shell tbody tr{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s2);align-items:center}.mk-classic-dated-paper[data-report-key=summary] .rdp-table-shell tbody th{grid-column:1}.mk-classic-dated-paper[data-report-key=summary] .rdp-table-shell .rdp-field-name{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
 @media print{.rdp-performance-section .rdp-performance-values,.rdp-performance-section .rdp-performance-values>div{background:white!important;color:black!important;break-inside:avoid}.rdp-performance-section .rdp-performance-values :is(dt,dd){color:black!important}.rdp-performance .rdp-mark{display:none}}
+
+.rdp-integrity-result{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) var(--s4);border:1px solid var(--rule);border-radius:var(--r-card)}
+.rdp-integrity-result[data-status=ok]{background:var(--ok-bg);color:var(--ok)}
+.rdp-integrity-result[data-status=warn]{background:var(--warn-bg);color:var(--warn)}
+.rdp-integrity-result .rdp-mark{background:transparent;border:1px solid currentColor;color:inherit}
+.rdp-integrity-result h2{font-size:1rem;line-height:1.5}.rdp-integrity-result p{font-size:.8125rem;line-height:1.5;margin-block-start:var(--s1)}
+@media screen and (max-width:999px){.mk-classic-dated-paper[data-report-key=integrity] .rdp-table-shell tbody tr{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s2);align-items:center}.mk-classic-dated-paper[data-report-key=integrity] .rdp-table-shell tbody th{grid-column:1}.mk-classic-dated-paper[data-report-key=integrity] .rdp-table-shell .rdp-field-name{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
+@media print{.rdp-integrity-result[data-status]{color:black!important;background:white!important;break-inside:avoid}.rdp-integrity-result .rdp-mark{display:none}}

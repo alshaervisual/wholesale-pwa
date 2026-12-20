@@ -6,6 +6,8 @@ import {currentLanguage} from './mikyal-more.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 
 const kindInfo={
+  debts:{title:['الديون','Account balances'],description:['أرصدة الأطراف الحالية. الرصيد الموجب إلنا، والسالب علينا.','Current account balances. Positive means owed to us; negative means we owe it.']},
+  integrity:{title:['فحص السلامة','Ledger checks'],description:['فحص ميزان المراجعة والمخزون في الدفتر وحركاته والدفعات السالبة.','Checks the trial balance, ledger inventory, stock movements, and negative batches.']},
   cash:{title:['حركة الصناديق','Cash account activity'],description:['رصيد كل صندوق في بداية الفترة ونهايتها، والمبالغ الداخلة والخارجة.','Opening and closing balances, money in and money out by cash account for the selected period.']},
   expenses:{title:['المصاريف','Expenses'],description:['المصاريف حسب التصنيف في الفترة المحددة، وما يُضاف منها إلى تكلفة المخزون.','Expenses by category for the selected period, including categories added to stock cost.']},
   summary:{title:['الملخص وصافي الربح','Summary and net profit'],description:['نتائج الفترة المحددة، مع الأرصدة الحالية وقيمة المخزون.','Results for the selected period, with current balances and inventory value.']},
@@ -15,6 +17,18 @@ export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
 const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
 export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
+const reportActions=({N,run,exportRows,print})=>h('div',{class:'rdp-toolbar'},
+  action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),
+  h('div',{class:'rdp-exports'},action('Excel',{id:'exp-xlsx',onclick:()=>exportRows('xlsx')}),action('CSV',{id:'exp-csv',onclick:()=>exportRows('csv')}),action(N('PDF / طباعة','PDF / Print'),{glyph:'printer',id:'exp-pdf',onclick:print})));
+export function classicSnapshotActions({N,run,exportRows,print,out}){
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},reportActions({N,run,exportRows,print})),out);
+}
+export function classicIntegrityResult({ok,T}){
+  return h('div',{class:'rdp-integrity-result',id:'integrity-result',dataset:{status:ok?'ok':'warn'}},
+    h('span',{class:'rdp-mark','aria-hidden':'true'},icon(ok?'circle-check':'triangle-alert')),
+    h('div',{},h('h2',{},ok?T('الفحص سليم','Check passed'):T('الفحص كشف خللاً','A check failed')),
+      h('p',{},ok?T('ميزان المراجعة متوازن، والمخزون في الدفتر يطابق الحركات ضمن حدود الفحص، وما في دفعات سالبة.','No differences beyond the check limits. The ledger and inventory movements agree, and no batch is negative.'):T('راجع قيم الفحص أدناه.','Review the values below.'))));
+}
 export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
   const selected=h('bdi',{class:'rdp-period-value',id:'rdp-period-value'});
   const refresh=()=>{selected.textContent=purchaseRangeLabel(from.value,to.value,currentLanguage());};
@@ -23,9 +37,8 @@ export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunSh
     onApply:(next,choice)=>{const changed=next.from!==from.value||next.to!==to.value;from.value=next.from;to.value=next.to;refresh();if(autoRunShortcut&&choice?.shortcut)run();else if(changed)onPeriodChange();}});
   const filterButton=filterAction(N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
   const controls=h('div',{class:'rdp-period-block'},h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);
-  const exports=h('div',{class:'rdp-exports'},action('Excel',{id:'exp-xlsx',onclick:()=>exportRows('xlsx')}),action('CSV',{id:'exp-csv',onclick:()=>exportRows('csv')}),action(N('PDF / طباعة','PDF / Print'),{glyph:'printer',id:'exp-pdf',onclick:print}));
   from.type=to.type='hidden';refresh();bind(refresh);
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},from,to,controls,filter.sheet,h('div',{class:'rdp-toolbar'},action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),exports)),out);
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},from,to,controls,filter.sheet,reportActions({N,run,exportRows,print})),out);
 }
 export function datedLineDetails({base,parts,unitCost,T}){
   const format=n=>h('bdi',{dir:'ltr'},fmt(n,6));
