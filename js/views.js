@@ -1,3 +1,4 @@
+import {classicStatementExportPaper} from './mikyal-statement-export-paper.js';
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
 import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
@@ -1992,16 +1993,17 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   const screenTable=()=>datedRecordTable({labels:cols(),rows:rows(),empty:T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'),title:T('حركات الحساب','Account transactions'),titleId:'rdp-statement-lines',primary:1,kind:null,precision:6,nowrap:[0]});
   const screenBalances=()=>datedPerformanceMetrics({heading:T('الأرصدة','Balances'),metrics:[[T('الرصيد الافتتاحي','Opening balance'),amount(result.report.opening),'wallet'],[T('الرصيد الختامي','Closing balance'),amount(result.report.closing),'wallet']]});
   const balances=()=>h('dl',{class:'mp-metrics mk-classic-statement-balances'},h('div',{},h('dt',{},T('الرصيد الافتتاحي','Opening balance')),h('dd',{},amount(result.report.opening))),h('div',{},h('dt',{},T('الرصيد الختامي','Closing balance')),h('dd',{},amount(result.report.closing))));
+  const designed=paper;
   const print=()=>{
     if(!canExport()||document.getElementById('mk-ledger-print'))return;
     const lang=currentLanguage(),range=result.range;
-    const paper=h('div',{id:'mk-ledger-print',lang,dir:lang==='en'?'ltr':'rtl'},h('p',{dir:'auto'},company.name),h('h1',{},title()),h('p',{},T('الفترة: ','Period: '),h('bdi',{dir:'ltr'},range.from),T(' إلى ',' to '),h('bdi',{dir:'ltr'},range.to)),balances(),result.note?h('p',{dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData());
+    const paper=designed?classicStatementExportPaper({lang,T,company,account:result.entry.name,range,opening:result.report.opening,closing:result.report.closing,note:statementNote(result.note,currentLanguage()),columns:cols(),rows:rows()}):h('div',{id:'mk-ledger-print',lang,dir:lang==='en'?'ltr':'rtl'},h('p',{dir:'auto'},company.name),h('h1',{},title()),h('p',{},T('الفترة: ','Period: '),h('bdi',{dir:'ltr'},range.from),T(' إلى ',' to '),h('bdi',{dir:'ltr'},range.to)),balances(),result.note?h('p',{dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData());
     document.body.append(paper);document.body.classList.add('mk-ledger-printing');
     const done=()=>{clearTimeout(timer);window.removeEventListener('afterprint',done);paper.remove();document.body.classList.remove('mk-ledger-printing');};
     const timer=setTimeout(done,120000);window.addEventListener('afterprint',done,{once:true});try{printPage();}catch{done();}
   };
   const control=(id,label,onclick,glyph,tone)=>paper?datedPaperAction(label,{id,onclick,glyph,tone}):h('button',{id,type:'button',class:id==='run-report'?'btn':'btn sm sec',onclick},label);
-  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en'}));});
+  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:designed}));});
   const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));});
   const pdf=control('exp-pdf',N('PDF / طباعة','PDF / Print'),print,'printer');
   const runBtn=control('run-report',N('عرض','Show statement'),()=>run(),'chart-bar','primary');
