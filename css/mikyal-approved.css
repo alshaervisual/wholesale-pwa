@@ -15,3 +15,4 @@
 .mk-sale .ms-brand-name{display:block}.mk-sale .ms-header .ms-language{min-width:48px}.mk-sale .ms-hero{grid-template-columns:minmax(0,1fr)}.mk-reg-back:dir(rtl) .ic{transform:scaleX(-1)}.mk-reg-back:dir(ltr) .ic{transform:none}
 .mk-home .mk-rail-nav .mk-nav-main>.mk-icon-btn{width:100%;justify-content:flex-start;padding-inline:.5rem}.mk-home .mk-content{align-content:start}
 .mk-home:not(.mk-sale) .mk-business-text>span{font-size:.875rem;color:var(--ink);font-weight:810}.mk-home:not(.mk-sale) .mk-business-text>bdi{display:block;color:var(--dim);font-size:.72rem;font-weight:610}.mk-home .mk-hero dd{display:flex;gap:.35rem;align-items:baseline;justify-content:flex-start}.mk-home .mk-hero .mk-hero-currency{margin:0}.mk-home:not(.mk-sale) .mk-summary{background:var(--paper)}
+.auth .mk-auth-mark{background:var(--brand);color:var(--on-brand);box-shadow:none}.auth .mk-auth-mark::after{content:none}.mk-auth-wordmark{font-weight:760;line-height:1.2;color:var(--ink)}

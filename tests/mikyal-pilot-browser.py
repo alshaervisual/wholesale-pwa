@@ -82,7 +82,7 @@ def setup(browser,origin,width=390,height=920,mode='light',delay=0,original=Fals
         else:failures.append(name);route.abort();return
         route.fulfill(json=result)
     ctx.route('**/*',handle); p=ctx.new_page();p.on('pageerror',lambda e:failures.append(str(e)))
-    p.goto(origin+'/fixture-boot');p.evaluate('''async ([b,t])=>{const d=await import('/js/idb.js');await d.kvSet('session',{access_token:'fixture-test-only',expires_at:Date.now()+3600000,user:{id:'fixture-owner'}});await d.kvSet('device_'+b,'fixture-device');localStorage.setItem('theme',t);}''',[BIZ,mode]);
+    p.goto(origin+'/fixture-boot');p.evaluate('''async ([b,t,original])=>{const d=await import('/js/idb.js');await d.kvSet('session',{access_token:'fixture-test-only',expires_at:Date.now()+3600000,user:{id:'fixture-owner'}});await d.kvSet('device_'+b+(original?'':':fixture-owner'),'fixture-device');localStorage.setItem('theme',t);}''',[BIZ,mode,original]);
     return ctx,p,calls,sent,saved,failures,state
 
 def gallery(browser,origin,out,axe_path):

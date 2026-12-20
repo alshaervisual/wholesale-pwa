@@ -33,3 +33,31 @@ export async function clear(store) { const t = (await db()).transaction(store, '
 export async function replaceAll(store, vals) { const t = (await db()).transaction(store, 'readwrite'); const s = t.objectStore(store); s.clear(); vals.forEach(v => s.put(v)); return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); }); }
 export const kvGet = async k => (await get('kv', k))?.value;
 export const kvSet = (k, value) => put('kv', { key: k, value });
+
+export const CATALOG_STORES = STORES.slice(2);
+// A catalog and its authorization marker are one snapshot, including across tabs.
+export async function replaceCatalog(rows, metadata, active) {
+  const d=await db(); if(!active())return false;
+  const t=d.transaction(['kv',...CATALOG_STORES],'readwrite');
+  try {
+    for(const store of CATALOG_STORES){const s=t.objectStore(store);s.clear();for(const row of rows[store])s.put(row);}
+    for(const [key,value] of Object.entries(metadata))t.objectStore('kv').put({key,value});
+  } catch(e) { t.abort(); throw e; }
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onabort=()=>rej(t.error);t.onerror=()=>rej(t.error);});
+  return true;
+}
+export async function scopedCatalog(business, user) {
+  if(!business||!user)return CATALOG_STORES.map(()=>[]);
+  const d=await db();const t=d.transaction(['kv',...CATALOG_STORES]);
+  return new Promise((resolve,reject)=>{
+    const req=t.objectStore('kv').get('mikyal_sale_access');
+    t.onabort=()=>reject(t.error);
+    req.onerror=()=>reject(req.error);
+    // Queue the reads during the IDB callback to keep the transaction active on WebKit.
+    req.onsuccess=()=>{
+      const marker=req.result?.value;
+      if(marker?.business!==business||marker.user!==user){resolve(CATALOG_STORES.map(()=>[]));return;}
+      Promise.all(CATALOG_STORES.map(k=>wrap(t.objectStore(k).getAll()))).then(resolve,reject);
+    };
+  });
+}

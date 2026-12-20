@@ -6,6 +6,7 @@ import { loadCatalog, can } from './data.js';
 
 export const ctx = { business: null, businesses: [], perms: [], user: null };
 import { iconEl as icon } from './icons.js';
+import { mikyalMark } from './mikyal-pilot-ui.js';
 const NAVICON = { dashboard: 'layout-grid', sales: 'shopping-cart', purchases: 'arrow-down-left', items: 'package', inventory: 'clipboard-list', finance: 'wallet', reports: 'chart-bar', invoices: 'receipt', sync: 'refresh-cw', settings: 'settings' };
 const NAV = [
   ['dashboard', 'لوحة التحكم', 'dashboard', null], ['sales', 'المبيعات', 'sales', 'sales.create'], ['purchases', 'المشتريات', 'purchases', 'purchases.create'],
@@ -25,8 +26,10 @@ async function boot() {
   try { await enterBusiness(); } catch (e) { if (e.offline) await enterOffline(); else { toast(errText(e), 'error'); renderLogin(); } }
 }
 async function enterOffline() {   // بدون اتصال: نستخدم آخر منشأة محفوظة محلياً
-  const b = await D.kvGet('business'); if (!b) { toast('لا اتصال ولا بيانات محلية: اتصل بالإنترنت أول مرة', 'error'); return renderLogin(); }
-  ctx.business = b.id; ctx.businesses = [b]; ctx.perms = (await D.kvGet('permissions')) || [];
+  const b = await D.kvGet('business'); const a = await D.kvGet('mikyal_sale_access');
+  const actor = API.getSession()?.user?.id;
+  if (!actor || !b || a?.business !== b.id || a.user !== actor) { toast('لا توجد بيانات محلية لهذا الحساب. اتصل بالإنترنت وسجّل الدخول أولاً.', 'error'); return renderLogin(); }
+  ctx.business = b.id; ctx.businesses = [b]; ctx.perms = a.permissions || [];
   await startApp(b.id);
 }
 async function enterBusiness() {
@@ -38,52 +41,84 @@ async function enterBusiness() {
 }
 let readyForCatalog = Promise.resolve();
 async function startApp(bid, online) {
-  const oldDevice = await D.kvGet('device_' + bid);
-  // Cached permissions are only a fallback offline. The new-sale screen also
-  // checks its own business-and-account-bound catalog scope before posting.
-  ctx.perms = online ? [] : (await D.kvGet('permissions')) || [];
+  const actor = API.getSession()?.user?.id;
+  const key = 'device_' + bid + ':' + actor;
+  const oldDevice = actor ? await D.kvGet(key) : null;
+  if (online) ctx.perms = [];
   await SY.init(bid, oldDevice);
   readyForCatalog = (async () => {
-    if (!online || !navigator.onLine) return;
+    if (!actor || !online || !navigator.onLine) return;
+    if (!oldDevice) {
+      try {
+        // Migrate only with a positive current server match. Never transfer a device or queue to a different actor.
+        const dev = await accountDevice(bid, actor);
+        if (API.getSession()?.user?.id !== actor || SY.state.business !== bid) return;
+        if (dev) {
+          await D.kvSet(key, dev); SY.state.device = dev;
+          await SY.recoverSending();
+        }
+      } catch { /* server reads can still work with no device */ }
+    }
     try {
-      if (!oldDevice) {
-        const dev = await API.rpc('register_device', { p_business: bid, p_label: navigator.userAgent.slice(0, 60), p_fingerprint: await fingerprint() });
-        await D.kvSet('device_' + bid, dev); SY.state.device = dev;
-      }
       await SY.flush();
       if (!SY.state.pullAccess) await SY.pull();
-      if (SY.state.pullAccess?.business === bid) ctx.perms = SY.state.pullAccess.permissions;
+      if (SY.state.pullAccess?.business === bid && API.getSession()?.user?.id === actor) ctx.perms = SY.state.pullAccess.permissions;
     } catch { /* individual routes render unavailable/offline states */ }
   })();
   routed = true;
   route();
 }
-async function fingerprint() { let f = await D.kvGet('fingerprint'); if (!f) { f = crypto.randomUUID(); await D.kvSet('fingerprint', f); } return f; }
+async function accountDevice(bid, actor) {
+  const legacy = await D.kvGet('device_' + bid);
+  const physical = await D.kvGet('fingerprint');
+  if (legacy || physical) {
+    const q = new URLSearchParams({business_id:'eq.'+bid,user_id:'eq.'+actor,select:'id,user_id,business_id,is_active,revoked_at',limit:'2'});
+    if (physical) q.set('device_fingerprint','eq.'+physical);
+    else q.set('id','eq.'+legacy);
+    const rows = await API.select('devices', q.toString());
+    if (rows.length > 1) return null;
+    if (rows.length === 1) {
+      const d = rows[0];
+      return d.business_id === bid && d.user_id === actor && d.is_active === true && !d.revoked_at ? d.id : null;
+    }
+  }
+  const key = 'fingerprint:' + actor;
+  let fp = await D.kvGet(key);
+  if (!fp) { fp = crypto.randomUUID(); await D.kvSet(key, fp); }
+  if (API.getSession()?.user?.id !== actor) return null;
+  return API.rpc('register_device', { p_business: bid, p_label: navigator.userAgent.slice(0, 60), p_fingerprint: fp });
+}
 
-const authShell = (title, sub, ...content) => h('main', { class: 'auth' }, h('div', { class: 'auth-brand' }, h('div', { class: 'auth-logo', 'aria-hidden': 'true' }, icon('store')), h('h1', {}, title), h('p', {}, sub)), ...content);
+const clearAuthNotices = () => $('#toasts')?.replaceChildren();
+const authToast = (message, kind) => { clearAuthNotices(); toast(message,kind); };
+const authShell = (title, sub, ...content) => h('main', { class: 'auth' }, h('div', { class: 'auth-brand' }, h('div', { class: 'auth-logo mk-auth-mark', 'aria-hidden': 'true' }, mikyalMark()), h('span', {class:'mk-auth-wordmark'}, 'مكيال'), h('h1', {}, title), h('p', {}, sub)), ...content);
 function renderLogin(mode = 'login') {
   const em = h('input', { type: 'email', id: 'email', autocomplete: 'username', required: true, inputmode: 'email', dir: 'ltr', placeholder: 'name@example.com', autocapitalize: 'none', spellcheck: 'false' });
   const pw = h('input', { type: 'password', id: 'pw', autocomplete: mode === 'login' ? 'current-password' : 'new-password', required: true, minlength: 8, dir: 'ltr', placeholder: mode === 'login' ? 'كلمة المرور' : '8 أحرف على الأقل' });
   const eye = h('button', { type: 'button', class: 'eye', id: 'pw-eye', 'aria-label': 'إظهار كلمة المرور', 'aria-pressed': 'false', onclick: () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(show)); eye.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'); eye.replaceChildren(icon(show ? 'eye-off' : 'eye')); } }, icon('eye'));
+  let waiting = false;
   const f = h('form', { class: 'login card', onsubmit: async ev => {
     ev.preventDefault();
+    if (waiting) return;
+    waiting = true; f.setAttribute('aria-busy','true'); f.querySelectorAll('button').forEach(x=>x.disabled=true);
     try {
-      if (mode === 'signup') { await API.signup(em.value, pw.value); toast('تم إنشاء الحساب. إن طُلب تأكيد البريد فأكّده ثم سجّل الدخول', 'ok'); return renderLogin(); }
-      await API.login(em.value, pw.value); await boot();
-    } catch (e) { toast(e.offline ? 'يلزم اتصال بالإنترنت لتسجيل الدخول' : errText(e), 'error'); }
+      if (mode === 'signup') { await API.signup(em.value, pw.value); renderLogin(); return authToast('تم إنشاء الحساب. إن طُلب تأكيد البريد فأكّده ثم سجّل الدخول', 'ok'); }
+      await API.login(em.value, pw.value); clearAuthNotices(); await boot();
+    } catch (e) { authToast(e.offline ? 'يلزم اتصال بالإنترنت لتسجيل الدخول' : errText(e), 'error'); }
+    finally { waiting=false; f.removeAttribute('aria-busy'); f.querySelectorAll('button').forEach(x=>x.disabled=false); }
   } }, h('h2', {}, mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب'),
     h('label', { for: 'email' }, 'البريد الإلكتروني'), h('div', { class: 'field-ic' }, icon('mail'), em),
     h('label', { for: 'pw' }, 'كلمة المرور'), h('div', { class: 'field-ic has-eye' }, icon('lock'), pw, eye),
     h('button', { class: 'btn', style: 'width:100%;margin-top:20px', id: 'loginbtn' }, mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب'),
     h('div', { class: 'auth-links' },
-      mode === 'login' ? h('button', { type: 'button', class: 'lnk', id: 'forgot', onclick: async () => { if (!em.value.trim()) return toast('اكتب بريدك أولاً ثم اضغط «نسيت كلمة المرور»', 'error'); try { await API.recover(em.value.trim()); toast('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور', 'ok'); } catch (x) { toast(errText(x), 'error'); } } }, 'نسيت كلمة المرور؟') : null,
+      mode === 'login' ? h('button', { type: 'button', class: 'lnk', id: 'forgot', onclick: async () => { if (!em.value.trim()) return authToast('اكتب بريدك أولاً ثم اضغط «نسيت كلمة المرور»', 'error'); try { await API.recover(em.value.trim()); authToast('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور', 'ok'); } catch (x) { authToast(errText(x), 'error'); } } }, 'نسيت كلمة المرور؟') : null,
       h('div', { class: 'auth-or' }, 'أو'),
-      h('button', { type: 'button', class: 'btn sec', id: 'authswitch', onclick: () => renderLogin(mode === 'login' ? 'signup' : 'login') }, mode === 'login' ? 'إنشاء حساب جديد' : 'لديّ حساب — تسجيل الدخول')));
-  $('#app').replaceChildren(authShell('نظام محل الجملة', mode === 'login' ? 'سجّل الدخول لمتابعة المبيعات والمخزون والحسابات' : 'أنشئ حسابك ثم أعدّ منشأتك', f, h('div', { class: 'auth-foot' }, 'يعمل دون اتصال ويزامن تلقائياً عند عودة الشبكة')));
+      h('button', { type: 'button', class: 'btn sec', id: 'authswitch', onclick: () => (clearAuthNotices(), renderLogin(mode === 'login' ? 'signup' : 'login')) }, mode === 'login' ? 'إنشاء حساب جديد' : 'لديّ حساب — تسجيل الدخول')));
+  $('#app').replaceChildren(authShell(mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب', mode === 'login' ? 'سجّل الدخول لمتابعة المبيعات والمخزون والحسابات' : 'أنشئ حسابك ثم أعدّ منشأتك', f, h('div', { class: 'auth-foot' }, 'أول تسجيل دخول يحتاج إنترنت. بعدها يمكن العمل دون اتصال على هذا الجهاز.')));
 }
 function renderSetup() {
   const nm = h('input', { id: 'bname', required: true, placeholder: 'اسم المحل' });
-  $('#app').replaceChildren(authShell('إعداد منشأتك', 'سيُنشأ المستودع الرئيسي والصندوق وشجرة الحسابات والأدوار تلقائياً. أنت المالك.', h('form', { class: 'login card', onsubmit: async ev => { ev.preventDefault(); try { await API.rpc('create_business', { p_name: nm.value }); await boot(); } catch (e) { toast(errText(e), 'error'); } } },
+  $('#app').replaceChildren(authShell('إعداد منشأتك', 'سيُنشأ المستودع الرئيسي والصندوق وشجرة الحسابات والأدوار تلقائياً. أنت المالك.', h('form', { class: 'login card', onsubmit: async ev => { ev.preventDefault(); const btn=ev.currentTarget.querySelector('button'); if(btn.disabled)return; const name=nm.value.trim(); if(!name){authToast('اكتب اسم المحل أولاً','error');return;} btn.disabled=true; try { await API.rpc('create_business', { p_name: name }); clearAuthNotices(); await boot(); } catch (e) { authToast(errText(e), 'error'); } finally { btn.disabled=false; } } },
     h('label', { for: 'bname' }, 'اسم المحل'), nm, h('button', { class: 'btn', style: 'width:100%;margin-top:20px', id: 'createbiz' }, 'إنشاء المنشأة'))));
 }
 

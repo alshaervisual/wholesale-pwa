@@ -15,11 +15,12 @@ export function tabs(list, start, render) {
 }
 export function modal(content, opts = {}) {
   if(opts.native){const el=h('dialog',{class:opts.className,'aria-labelledby':opts.labelledBy,dir:'rtl'},h('div',{class:'modal'},content));el.addEventListener('close',()=>el.remove(),{once:true});document.body.append(el);el.showModal();return {el,close:()=>el.close()};}
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); }; const esc = e => { if (e.key === 'Escape') close(); };
+  let closed = false;
+  const close = (confirmed = false) => { if(closed)return; closed=true; bg.remove(); document.removeEventListener('keydown', esc); opts.onClose?.(confirmed === true); }; const esc = e => { if (e.key === 'Escape') close(); };
   const bg = h('div', { class: 'modal-bg' + (opts.className ? ' ' + opts.className : ''), onclick: e => { if (e.target === bg) close(); } }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': opts.labelledBy }, content));
   document.addEventListener('keydown', esc); document.body.append(bg); return { close, el: bg };
 }
-export function confirmBox(msg) { return new Promise(res => { const m = modal(h('div', {}, h('p', {}, msg), h('div', { class: 'row' }, h('button', { class: 'btn', id: 'confirm-yes', onclick: () => { m.close(); res(true); } }, 'تأكيد'), h('button', { class: 'btn sec', onclick: () => { m.close(); res(false); } }, 'إلغاء')))); }); }
+export function confirmBox(msg) { return new Promise(res => { const m = modal(h('div', {}, h('p', {}, msg), h('div', { class: 'row' }, h('button', { type:'button', class: 'btn', id: 'confirm-yes', onclick: () => m.close(true) }, 'تأكيد'), h('button', { type:'button', class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))), {onClose:res}); m.el.querySelector('.btn.sec')?.focus(); }); }
 // اختيار صنف: بحث بالاسم/الرمز/الباركود. Enter على باركود مطابق يضيف فوراً (الماسح USB يعمل هنا). زر كاميرا اختياري.
 const RK = 'recent:prod';
 export const recentIds = (k = RK) => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch { return []; } };

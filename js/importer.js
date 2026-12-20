@@ -2,7 +2,7 @@
 // القراءة محلية بالكامل في المتصفح (ZIP + XML دون مكتبات)، ثم تُرسل حمولة منظَّمة إلى RPC import_opening_data (معاينة ثم تنفيذ ذرّي).
 import { h, toast, errText, money } from './util.js';
 import { field, confirmBox } from './ui.js';
-import { rpc } from './api.js';
+import { rpc, getSession } from './api.js';
 import * as SY from './sync.js';
 
 // ---------- قراءة xlsx ----------
@@ -107,7 +107,7 @@ export async function buildPayload(buf, fileName, openingDateOverride) {
     if (counts.every(x => x === 0) && numv(cell('جرد_فعلي', 'I', r))) { warn.push(`«${pn}» (الصف ${r}): الجرد بعدد مسح الباركود فقط — لم يُستورد، أدخله يدوياً`); continue; }
     const qty = counts.reduce((a, c, k) => a + (k < cv.length ? c * cv[k] : 0), 0);
     const c1 = numv(cell('جرد_فعلي', 'J', r));
-    if (qty > 0 && !(c1 >= 0)) { problems.push(`جرد افتتاحي «${pn}» (الصف ${r}): تكلفة الوحدة 1 مطلوبة`); continue; }
+    if (qty > 0 && (!Number.isFinite(c1) || c1 < 0)) { problems.push(`جرد افتتاحي «${pn}» (الصف ${r}): تكلفة الوحدة 1 مطلوبة`); continue; }
     if (stock[pn]) { problems.push(`جرد افتتاحي مكرر للصنف «${pn}» (الصف ${r}): اجمعه في صف واحد`); continue; }
     stock[pn] = { product: pn, qty_base: qty, unit_cost_base: qty > 0 ? c1 / cv[0] : null };
   }
@@ -118,36 +118,57 @@ export async function buildPayload(buf, fileName, openingDateOverride) {
 }
 
 // ---------- الشاشة ----------
-export function importCard(B) {
+export const captureImportScope = () => ({ actor:getSession()?.user?.id, business:SY.state.business, route:location.hash });
+export const sameImportScope = (a, root) => !!a.actor && !!a.business && a.actor === getSession()?.user?.id && a.business === SY.state.business && a.route === location.hash && root.isConnected;
+export function importCard() {
   const file = h('input', { type: 'file', id: 'imp-file', accept: '.xlsx' }); const date = h('input', { type: 'date', id: 'imp-date' });
-  const out = h('div', { id: 'imp-out' }); let current = null;
+  const out = h('div', { id: 'imp-out', 'aria-live':'polite' }); let current = null, busy = false;
+  const root = h('div', { class:'card', id:'import-card' }), scope = captureImportScope();
+  const active = () => sameImportScope(scope, root);
   const show = (kind, items) => items.length ? h('ul', { class: kind === 'err' ? 'warn' : 'muted', dataset: { kind } }, ...items.map(x => h('li', {}, typeof x === 'string' ? x : x.message))) : null;
-  const summaryTable = s => h('div', { class: 'row', id: 'imp-summary' }, ...[['الأصناف', s.products], ['الوحدات', s.units], ['الباركودات', s.barcodes], ['الزبائن', s.customers], ['الموردون', s.suppliers], ['العمال', s.employees], ['الصناديق', s.cash_accounts], ['أسطر المخزون الافتتاحي', s.opening_stock_lines], ['قيمة المخزون الافتتاحي', money(s.opening_stock_value)]].map(([k, v]) => h('div', { class: 'kpi' }, h('b', {}, v), h('span', {}, k))));
+  const summaryTable = s => h('div', { class: 'row', id: 'imp-summary' }, ...[['الأصناف', s.products], ['الوحدات', s.units], ['الباركودات', s.barcodes], ['الزبائن', s.customers], ['الموردون', s.suppliers], ['العمال', s.employees], ['الصناديق', s.cash_accounts], ['أسطر الجرد', s.opening_stock_lines], ['قيمة المخزون', money(s.opening_stock_value)]].map(([k,v])=>h('div',{class:'kpi'},h('span',{},k),h('b',{},String(v)))));
+  const lock = state => { busy = state; [file,date,checkBtn,root.querySelector('#imp-run')].filter(Boolean).forEach(x=>x.disabled=state); };
+  const changed = () => { if(!current && !out.children.length)return; current = null; out.replaceChildren(h('p',{class:'muted'}, 'تغيّر الملف أو التاريخ. افحص الملف مرة ثانية قبل التنفيذ.')); };
+  file.addEventListener('change',changed); date.addEventListener('input',changed);
   const check = async () => {
+    if (busy || !active()) return;
     out.replaceChildren(); current = null; const f = file.files[0]; if (!f) return toast('اختر ملف Excel', 'error');
     if (!navigator.onLine) return toast('الاستيراد يحتاج اتصالاً بالإنترنت', 'error');
+    lock(true); out.replaceChildren(h('p',{class:'muted'},'جارٍ فحص الملف، بلا كتابة…'));
     try {
-      const { payload, problems, warn } = await buildPayload(await f.arrayBuffer(), f.name, date.value || '');
-      if (!payload) { out.append(show('err', problems)); return; }
+      const dateInput = date.value;
+      const { payload, problems, warn } = await buildPayload(await f.arrayBuffer(), f.name, dateInput);
+      if (!active()) return;
+      if (!payload || problems.length) { out.replaceChildren(show('err', problems)); return; }
+      const r = await rpc('import_opening_data', { p_business: scope.business, p_payload: payload, p_dry_run: true });
+      if (!active() || file.files[0] !== f || date.value !== dateInput) return;
       if (!date.value && payload.opening_date) date.value = payload.opening_date;
-      const r = await rpc('import_opening_data', { p_business: B(), p_payload: payload, p_dry_run: true });
-      const errs = [...problems.map(m => ({ message: m })), ...r.errors];
-      out.append(summaryTable(r.summary), show('err', errs), show('warn', [...warn, ...r.warnings.map(w => w.message)]));
-      if (!errs.length && r.ok) { current = payload; out.append(h('p', { class: 'ok', id: 'imp-ok' }, 'الفحص ناجح: لن يُكتب شيء قبل أن تضغط «تنفيذ الاستيراد».'), h('button', { class: 'btn fix', id: 'imp-run', onclick: run }, 'تنفيذ الاستيراد')); }
+      out.replaceChildren(...[summaryTable(r.summary), show('err', r.errors), show('warn', [...warn, ...r.warnings.map(w => w.message)])].filter(Boolean));
+      if (r.ok && !r.errors.length) { current = { payload, file:f, date:date.value }; out.append(h('p', { class: 'ok', id: 'imp-ok' }, 'الفحص ناجح: لن يُكتب شيء قبل أن تضغط «تنفيذ الاستيراد».'), h('button', { type:'button', class:'btn', id:'imp-run', disabled:true, onclick:run }, 'تنفيذ الاستيراد')); }
       else out.append(h('p', { class: 'bad', id: 'imp-blocked' }, 'لا يمكن الاستيراد قبل إصلاح الأخطاء أعلاه في الملف.'));
-    } catch (e) { toast(errText(e), 'error'); }
+    } catch (e) { if(active()) out.replaceChildren(h('p',{class:'bad',role:'alert'},'ما قدرنا نفحص الملف. ' + errText(e))); }
+    finally { lock(false); }
   };
   const run = async () => {
-    if (!current) return; current.opening_date = date.value || current.opening_date;
-    if (!(await confirmBox('سيُنشأ الأصناف والأرصدة الافتتاحية دفعة واحدة ولا يمكن تكرار نفس الملف. متابعة؟'))) return;
+    const snap = current;
+    if (busy || !snap || !active() || file.files[0] !== snap.file || date.value !== snap.date) return;
+    lock(true);
     try {
-      const r = await rpc('import_opening_data', { p_business: B(), p_payload: current, p_dry_run: false });
-      if (!r.ok) { out.replaceChildren(show('err', r.errors)); return; }
-      await SY.pull().catch(() => {}); current = null;
+      if (!(await confirmBox(`سيتم استيراد «${snap.file.name}» بتاريخ ${snap.payload.opening_date} مرة واحدة. متابعة؟`)) || !active() || current !== snap || file.files[0] !== snap.file || date.value !== snap.date) return;
+      if (!navigator.onLine) return toast('الاستيراد يحتاج اتصالاً بالإنترنت', 'error');
+      current = null;
+      out.replaceChildren(h('p',{class:'muted'},'جارٍ التنفيذ. انتظر نتيجة الخادم…'));
+      const r = await rpc('import_opening_data', { p_business:scope.business, p_payload:snap.payload, p_dry_run:false });
+      if (!active()) return;
+      if (!r.ok) { out.replaceChildren(...[show('err', r.errors), h('p',{class:'bad'},'رفض الخادم الاستيراد.')].filter(Boolean)); return; }
       out.replaceChildren(h('p', { class: 'ok', id: 'imp-done' }, 'تم الاستيراد بنجاح'), summaryTable(r.summary)); toast('تم الاستيراد', 'ok');
-    } catch (e) { toast(errText(e), 'error'); }
+      await SY.pull().catch(() => {});
+    } catch (e) { if(active()) out.replaceChildren(h('p',{class:'bad',role:'alert'}, e.offline ? 'لم يصل تأكيد التنفيذ. افحص نفس الملف مرة ثانية للتحقق قبل إعادة المحاولة.' : 'ما قدرنا نؤكد التنفيذ. ' + errText(e))); }
+    finally { lock(false); }
   };
-  return h('div', { class: 'card', id: 'import-card' }, h('h3', {}, 'استيراد من Excel (النظام v7.4)'),
+  const checkBtn = h('button', { type:'button', class: 'btn', id: 'imp-check', onclick: check }, 'فحص الملف');
+  root.append(h('h3', {}, 'استيراد من Excel (النظام v7.4)'),
     h('p', { class: 'muted' }, 'يستورد: الأصناف ووحداتها وباركوداتها، والأرصدة الافتتاحية (الزبائن، الموردون، العمال، الصناديق، المخزون الافتتاحي). لا يستورد الفواتير ولا الحركات التاريخية. يُفحص الملف أولاً بلا أي كتابة.'),
-    h('div', { class: 'row' }, field('ملف v7.4 (.xlsx)', file), field('تاريخ الأرصدة الافتتاحية', date), h('button', { class: 'btn', id: 'imp-check', onclick: check }, 'فحص الملف')), out);
+    h('div', { class: 'row' }, field('ملف v7.4 (.xlsx)', file), field('تاريخ الأرصدة الافتتاحية', date), checkBtn), out);
+  return root;
 }

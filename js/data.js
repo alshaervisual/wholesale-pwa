@@ -1,9 +1,15 @@
 // وصول للكتالوج المحلي (IndexedDB) + بحث + باركود
 import * as D from './idb.js';
 import { norm } from './util.js';
+import { getSession } from './api.js';
+import { state } from './sync.js';
 export let cat = { products: [], units: [], barcodes: [], parties: [], warehouses: [], cash: [], expcats: [], stock: {} };
 export async function loadCatalog() {
-  const [p, u, b, pa, w, c, e, s, pc, ps, bc] = await Promise.all(['products', 'product_units', 'product_barcodes', 'parties', 'warehouses', 'cash_accounts', 'expense_categories', 'stock', 'product_categories', 'product_suppliers', 'barcode_conflicts'].map(D.all));
+  const business=state.business, user=getSession()?.user?.id;
+  const snapshot=await D.scopedCatalog(business,user);
+  if(state.business!==business||getSession()?.user?.id!==user)return cat;
+  const records=Object.fromEntries(D.CATALOG_STORES.map((key,i)=>[key,snapshot[i]]));
+  const {products:p,product_units:u,product_barcodes:b,parties:pa,warehouses:w,cash_accounts:c,expense_categories:e,stock:s,product_categories:pc,product_suppliers:ps,barcode_conflicts:bc}=records;
   cat = { products: p.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), units: u, barcodes: b, parties: pa.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), warehouses: w.filter(x => x.is_active !== false), cash: c.filter(x => x.is_active !== false).sort((a, b) => a.name.localeCompare(b.name, 'ar')), expcats: e, stock: {} };
   cat.categories = [...pc].sort((a, b) => a.name.localeCompare(b.name, 'ar')); cat.catById = Object.fromEntries(pc.map(x => [x.id, x]));
   for (const r of s) cat.stock[r.k] = Number(r.qty_base);

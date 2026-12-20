@@ -84,3 +84,7 @@ Stock value is a current authorized snapshot, never a period KPI. The warehouse 
 The existing replacement RPC transfers posted payment allocations, but does not migrate independent supplier-discount or landed-cost links. The new purchase correction stops when those are present, or when the cost scope cannot prove they are absent. For sale edits without the separate permission on raw line records, do not infer old stock impact from today’s unit conversion. History shows verified stored before/after amounts and exact record links; the editor’s name is not exposed. No database change is included.
 
 The correction leave sheet keeps edits in the form until the person explicitly leaves without saving. The guard is separate from the send review. A draft is not stored or sent by opening either sheet.
+
+### Legacy access, settings and imports (v27 parity proof, not an accepted board)
+
+No dedicated sign-in, setup, settings or import board exists in the accepted books' manifest or PDFs. The legacy routes remain in place. Sign-in/setup use the existing shell with the approved مكيال wordmark and layered icon. Settings keeps member actions, document settings, signature section and log links; member rows stack on mobile. Both import routes keep their separate file formats and workflows. Reviewing a file does not write. Changed source, mapping, rows or date must be checked again. A checked snapshot and a result confirmed by the server are different states.

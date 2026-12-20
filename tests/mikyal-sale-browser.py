@@ -74,7 +74,7 @@ def suite(browser,origin,output):
         c.route('**/*',handle)
         p=c.new_page();p.on('pageerror',lambda e:err.append(str(e)))
         p.goto(origin+'/fixture-boot')
-        p.evaluate('''async ([biz,user,theme,lang])=>{ const d=await import('/js/idb.js'); await d.kvSet('session',{access_token:'synthetic',expires_at:Date.now()+3600000,user:{id:user}}); await d.kvSet('device_'+biz,'device-demo'); localStorage.setItem('theme',theme); localStorage.setItem('mikyal.home.language',lang); }''',[BIZ,user,theme,lang])
+        p.evaluate('''async ([biz,user,theme,lang])=>{ const d=await import('/js/idb.js'); await d.kvSet('session',{access_token:'synthetic',expires_at:Date.now()+3600000,user:{id:user}}); await d.kvSet('device_'+biz+':'+user,'device-demo'); localStorage.setItem('theme',theme); localStorage.setItem('mikyal.home.language',lang); }''',[BIZ,user,theme,lang])
         p.goto(origin+'/index.html#/sales')
         expect(p.locator('.mk-sale')).to_be_visible()
         assert not unexpected and not err,(unexpected,err)

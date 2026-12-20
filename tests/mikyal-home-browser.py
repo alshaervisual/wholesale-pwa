@@ -151,12 +151,16 @@ def suite(browser, origin, output):
                 p = route.request.post_data_json
                 assert p['p_business'] == 'b'
                 route.fulfill(json={'from':p['p_from'], 'to':p['p_to'], 'net_sales':1234.5, 'gross_profit':220, 'net_profit':215}); return
+            if name in ('purchase_invoices','sales_invoices','report_debts'):
+                route.fulfill(json=[]); return
+            if name=='report_counts_damage':
+                route.fulfill(json={'counts':[],'damage':[]}); return
             unexpected.append(name); route.abort(); return
         route.continue_()
     ctx.route('**/*', handle)
     p = ctx.new_page()
     p.goto(origin + '/fixture-boot')
-    p.evaluate('''async () => {const d=await import('/js/idb.js'); await d.kvSet('session',{access_token:'fixture',expires_at:Date.now()+3600000}); await d.kvSet('device_b','fixture-device');}''')
+    p.evaluate('''async () => {const d=await import('/js/idb.js'); await d.kvSet('session',{access_token:'fixture',expires_at:Date.now()+3600000,user:{id:'fixture-home'}}); await d.kvSet('device_b:fixture-home','fixture-device');}''')
     p.goto(origin + '/index.html')
     expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','ok')
     assert rpc_requests.count('report_summary') == 1
