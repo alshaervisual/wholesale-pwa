@@ -75,6 +75,12 @@ const actions={edit_sale:'تعديل فاتورة بيع',edit_purchase:'تعد�
 const localStatus={pending:['بانتظار الإرسال','info'],sending:['قيد الإرسال','info'],processed:['سجّلها مكيال','ok'],rejected:['مرفوضة','warn'],conflict:['راجع التعارض','warn'],discarded:['ملغاة محلياً','neutral']};
 const serverStatus={queued:['وصلت، لم تُسجّل','info'],accepted:['مقبولة للإجراء','info'],processed:['سجّلها مكيال','ok'],rejected:['مرفوضة','warn'],conflict:['تعارض','warn']};
 const reasons={EDIT_CONFLICT:'الفاتورة تغيّرت قبل التسجيل.',INSUFFICIENT_STOCK:'رصيد الصنف ما بكفّي للعملية.',OVER_ALLOCATION:'توزيع الدفعة صار أكبر من المتبقي.',STOCK_COUNT_STALE:'رصيد الصنف تغيّر قبل التسجيل، فما تسجّل العدّ.',HAS_RETURNS:'على الفاتورة مرتجع مسجّل.',PURCHASE_CONSUMED:'طلع جزء من بضاعة فاتورة الشراء من المخزون.'};
+const knownLabel=(table,key)=>Object.hasOwn(table,key)?table[key]:key;
+export const logCopy=(group,key,language)=>{
+  const table={type:localTypes,table:tables,action:actions,code:reasons}[group];
+  const ar=knownLabel(table,key);
+  return mkText(ar,Object.hasOwn(english,ar)?english[ar]:ar,language);
+};
 const presentTime=str=>typeof str==='string'&&Number.isFinite(Date.parse(str));
 const time=(str,d,lang)=>new Intl.DateTimeFormat(lang==='en'?'en-GB':'ar-PS',{...(d?{dateStyle:'medium'}:{}),timeStyle:'short',numberingSystem:'latn'}).format(new Date(str));
 const list=(...rows)=>h('div',{class:'mp-archive-list'},rows);

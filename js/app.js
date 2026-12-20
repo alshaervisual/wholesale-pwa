@@ -16,7 +16,7 @@ const NAV = [
   ['invoices', 'كاشف الفواتير', 'invoices', null], ['reports', 'التقارير', 'reports', 'reports.view'], ['sync', 'المزامنة', 'sync', null], ['settings', 'الإعدادات', 'settings', null]];
 const LEGACY_NAV_EN={dashboard:'Home',sales:'Sales',purchases:'Purchases',items:'Products and contacts',inventory:'Inventory',finance:'Money and accounts',invoices:'Invoice finder',reports:'Reports',sync:'Sync',settings:'Settings'};
 const NAV_SHORT={items:'الأصناف',inventory:'المخزون',finance:'المال',invoices:'الفواتير'};
-const localizeLegacyShell=()=>['settings','items'].includes(current);
+const localizeLegacyShell=()=>['settings','items','sync'].includes(current);
 const localizedShellEnglish=()=>localizeLegacyShell()&&currentLanguage()==='en';
 function paintLocalizedShell(){
   const side=document.querySelector('.shell>.side');if(!side)return;
@@ -280,7 +280,7 @@ async function updateBar() {
   const bar = $('#statusbar'); if (!bar) return; const c = await SY.counts(); const S = SY.state;
   if(bar!==$('#statusbar'))return;
   const en=localizedShellEnglish(),T=(ar,eng)=>en?eng:ar;bar.lang=en?'en':'ar';
-  const st=!navigator.onLine?['off',T('غير متصل — تعمل محلياً','Offline · working on this device')]:S.flushing?['sync',T('جارٍ المزامنة…','Syncing…')]:c.pending?['sync',T('بانتظار المزامنة','Waiting to sync')]:['',T('متصل ومتزامن','Online and synced')];
+  const st=!navigator.onLine?['off',T('غير متصل — تعمل محلياً','Offline · working on this device')]:S.flushing?['sync',T('جارٍ المزامنة…','Syncing…')]:c.pending?['sync',T('بانتظار المزامنة','Waiting to sync')]:current==='sync'&&c.failed?['',T('متصل','Online')]:['',T('متصل ومتزامن','Online and synced')];
   bar.replaceChildren(h('span',{id:'conn'},h('i',{class:'dot '+st[0]}),st[1]),
     h('span',{class:'tools'},c.pending?h('a',{href:'#/sync',id:'pendingcount'},T(`معلّقة: ${c.pending}`,`Pending: ${c.pending}`)):'',' ',c.failed?h('a',{href:'#/sync',class:'bad',id:'failedcount'},icon('triangle-alert'),T(` فاشلة: ${c.failed}`,` Failed: ${c.failed}`)):'',
       S.lastSync?h('span',{class:'muted'},T(' آخر مزامنة ',' Last sync ')+new Date(S.lastSync).toLocaleTimeString(en?'en-GB':'ar')):'',

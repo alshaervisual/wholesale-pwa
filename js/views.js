@@ -11,7 +11,7 @@ import { mountPartyStatement, statementPath, statementRange } from './mikyal-par
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
 import { mountInvoiceFinder, kinds as correctionKinds, findPath, invoicePath } from './mikyal-invoice-finder.js';
-import { mountOperationLogs } from './mikyal-operation-logs.js';
+import { mountOperationLogs, logCopy } from './mikyal-operation-logs.js';
 import { mountSupplierReport } from './mikyal-report-supplier.js';
 import { mountReportsBoard, reportPages } from './mikyal-reports-board.js';
 import { mountInventoryReport } from './mikyal-inventory-reports.js';
@@ -1437,31 +1437,68 @@ async function syncView(ctx) {
   const mayServer=()=>active()&&can(perms(),'users.manage');
   const mayAudit=()=>active()&&(can(perms(),'reports.view_cost')||mayServer());
   const mayInvoice=kind=>active()&&['sale','purchase'].includes(kind)&&(can(perms(),kind==='sale'?'sales.create':'purchases.create')||can(perms(),'reports.view')||can(perms(),'reports.view_cost'));
-  if(!business||!active())return h('div',{},top('المزامنة'),h('p',{role:'alert'},'ما قدرنا نتحقق من المنشأة والسجل.'));
+  if(!business||!active())return h('div',{},top(mkText('المزامنة','Sync')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من المنشأة والسجل.','Could not verify the business and log.')));
   return mountOperationLogs({onLanguage:(_lang,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-logs'));},ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }
+const logDate=(s,language)=>Number.isFinite(Date.parse(s))?new Date(s).toLocaleString(language==='en'?'en-GB':'ar'):'—';
+const logDirection=s=>s?h('bdi',{dir:'auto'},s):'';
+const logStates={pending:['معلّقة','Waiting to send'],sending:['قيد الإرسال','Sending'],processed:['تمت','Recorded by Mikyal'],conflict:['تعارض','Conflict'],rejected:['مرفوضة','Rejected'],discarded:['ملغاة','Discarded on this device'],queued:['وصلت، لم تُسجّل','Received, not recorded'],accepted:['مقبولة للإجراء','Accepted for processing']};
+const logState=(key,T)=>Object.hasOwn(logStates,key)?T(...logStates[key]):logDirection(key);
 async function syncClassicView() {
-  const box = h('div'); const draw = async () => { const ops = await SY.list(); const c = await SY.counts();
-    box.replaceChildren(h('div', { class: 'row' }, h('div', { class: 'kpi' }, h('b', {}, c.pending), h('span', {}, 'معلّقة')), h('div', { class: 'kpi' }, h('b', {}, c.failed), h('span', {}, 'فاشلة')), h('div', { class: 'kpi' }, h('b', {}, c.processed), h('span', {}, 'تمت')), h('button', { class: 'btn fix', id: 'sync-now', onclick: async () => { await SY.flush(); draw(); } }, 'مزامنة الآن')),
-      SY.state.lastError ? h('p', { class: 'warn' }, 'آخر خطأ: ' + SY.state.lastError) : null,
-      dataTable([['الوقت', o => new Date(o.created_at).toLocaleString('ar')], ['العملية', o => o.label || o.type], ['الحالة', o => h('span', { class: 'badge ' + o.status, dataset: { status: o.status } }, { pending: 'معلّقة', sending: 'قيد الإرسال', processed: 'تمت', conflict: 'تعارض', rejected: 'مرفوضة', discarded: 'ملغاة' }[o.status] || o.status)], ['التفاصيل', o => o.status === 'processed' ? (o.result?.doc_no || '') : errText({ message: o.error || '' })],
-        ['', o => (o.status === 'conflict' || o.status === 'rejected') ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { await SY.retry(o); draw(); } }, 'إعادة المحاولة'), h('button', { class: 'btn sm bad', onclick: async () => { if (await confirmBox('تجاهل هذه العملية نهائياً؟ لن تُسجَّل في النظام.')) { await SY.discard(o); draw(); } } }, 'تجاهل')) : null]], ops, { empty: 'لا توجد عمليات' })); };
-  window.addEventListener('syncstate', draw, { once: true }); await draw(); return h('div', {}, top('المزامنة وسجل العمليات',h('a',{href:'#/sync/local',class:'btn sec'},'إرسال هذا الجهاز')), h('div', { class: 'card' }, box));
+  const copy=workspaceLocale(),{node:N,text:T,bind}=copy,root=h('div',{class:'mk-workspace mk-classic-sync'}),box=h('div',{class:'mk-work-panel',id:'mk-classic-outbox'});
+  const scope={actor:getSession()?.user?.id,business:B(),route:location.hash},device=SY.state.device;
+  const matches=()=>!!scope.actor&&scope.actor===getSession()?.user?.id&&scope.business===B()&&scope.route===location.hash&&device===SY.state.device;
+  const active=()=>matches()&&root.isConnected;
+  let snap=null,job=0,busy=false;
+  const language=()=>currentLanguage();
+  const safeError=(o)=>{const local=o.error_code?logCopy('code',o.error_code,language()):null;return local&&local!==o.error_code?local:logDirection(o.error||o.error_code);};
+  const liveRow=async o=>{if(!active())return null;const rows=await SY.list();return active()?rows.find(x=>x.op_id===o.op_id&&['conflict','rejected'].includes(x.status)):null;};
+  const act=fn=>async()=>{if(busy||!active())return;busy=true;try{await fn();}catch{toast(T('تعذّر تأكيد التغيير. راجع السجل قبل إعادة المحاولة.','Could not confirm the change. Check the log before trying again.'),'error',language());}finally{busy=false;if(active())void load();}};
+  const paint=()=>{
+    if(!snap){box.replaceChildren(h('p',{role:'status'},T('جارٍ قراءة سجل الجهاز…','Reading this device’s log…')));return;}
+    if(snap.error){box.replaceChildren(h('p',{role:'alert'},T('ما قدرنا نقرأ سجل هالجهاز.','Could not read this device’s log.')));return;}
+    const {ops,c,last}=snap;
+    box.replaceChildren(h('dl',{class:'mk-work-metrics'},[[T('معلّقة','Waiting to send'),c.pending],[T('فاشلة','Need review'),c.failed],[T('تمت','Recorded'),c.processed]].map(([name,num])=>h('div',{},h('dt',{},name),h('dd',{},String(num))))),
+      h('div',{class:'mk-work-actions'},h('button',{type:'button',class:'btn',id:'sync-now',onclick:act(async()=>{if(!navigator.onLine){toast(T('المزامنة تحتاج إنترنت.','Connect to the internet to sync.'),'error',language());return;}await SY.flush();})},T('مزامنة الآن','Sync now'))),
+      ...(last?[h('p',{class:'warn'},T('آخر خطأ: ','Last error: '),logDirection(last))]:[]),
+      dataTable([[T('الوقت','Time'),o=>logDate(o.created_at,language())],[T('العملية','Operation'),o=>{
+        const type=logCopy('type',o.type,language());return language()==='en'&&type!==o.type?h('span',{},type,o.label?h('small',{class:'mk-log-original'},logDirection(o.label)):null):logDirection(o.label||type);
+      }],[T('الحالة','Status'),o=>h('span',{class:'badge '+o.status,dataset:{status:o.status}},logState(o.status,T))],
+        [T('التفاصيل','Details'),o=>o.status==='processed'?logDirection(o.result?.doc_no):safeError(o)],
+        ['',o=>['conflict','rejected'].includes(o.status)?h('div',{class:'mk-work-actions'},h('button',{type:'button',class:'btn sm mk-log-retry',onclick:act(async()=>{const live=await liveRow(o);if(live)await SY.retry(live);})},T('إعادة المحاولة','Retry')),
+          h('button',{type:'button',class:'btn sm bad mk-log-discard',onclick:act(async()=>{if(!await liveRow(o))return;if(!await confirmBox(T('تجاهل هالعملية؟ ما رح تنعاد من هالجهاز.','Discard this operation? It won’t be retried from this device.'),{locale:language()}))return;const live=await liveRow(o);if(live)await SY.discard(live);})},T('تجاهل','Discard'))):null]],ops,{empty:T('لا توجد عمليات','No operations on this device.'),stack:true}));
+  };
+  const load=async()=>{const serial=++job;try{const ops=await SY.list();if(serial!==job||!matches())return;const c={pending:0,failed:0,processed:0};for(const o of ops){if(o.status==='pending'||o.status==='processed')c[o.status]++;else if(['conflict','rejected'].includes(o.status))c.failed++;}snap={ops,c,last:SY.state.lastError};}catch{if(serial!==job||!matches())return;snap={error:true};}paint();};
+  root.append(workspaceHeading(N('مساحة العمل','Workspace'),N('المزامنة وسجل العمليات','Sync and operation history'),N('السجل القديم وإجراءات هذا الجهاز.','Classic log and sync actions for this device.'),'refresh-cw'),h('div',{class:'mk-work-actions'},h('a',{href:'#/sync/local',class:'btn sec'},N('إرسال هذا الجهاز','This device’s outbox'))),box);
+  bind(paint);copy.mount(root);
+  const life=new AbortController();window.addEventListener('hashchange',()=>life.abort(),{once:true,signal:life.signal});window.addEventListener('syncstate',()=>{if(active())void load();},{signal:life.signal});await load();return root;
 }
-const ACTION_AR = { sale_signature_activate:'تفعيل توقيع المحل', sale_signature_disable:'إيقاف توقيع المحل', import_opening_data: 'استيراد بيانات', deactivate_member: 'إيقاف مستخدم', add_member: 'إضافة مستخدم', reverse_sale: 'عكس فاتورة بيع', reverse_document: 'عكس مستند', settle_unitemized_sale: 'تسوية غير مفصلة', override_batch: 'اختيار دفعة يدوياً' };
-function lazyCard(id, title, note, loader) {
-  const body = h('div'); let done = false; const d = h('details', { class: 'sect', id }, h('summary', {}, title), h('p', { class: 'muted' }, note), body);
-  d.addEventListener('toggle', async () => { if (!d.open || done) return; done = true; body.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…')); try { body.replaceChildren(await loader()); } catch (e) { done = false; body.replaceChildren(h('p', { class: 'muted' }, e.offline ? 'هذا السجل يحتاج اتصالاً بالإنترنت' : errText(e))); } });
-  return h('div', { class: 'card' }, d);
+function lazyCard(id,title,note,loader,render,copy,active){
+  const {node:N,text:T,bind}=copy,body=h('div'),d=h('details',{class:'sect',id},h('summary',{},N(...title)),h('p',{class:'muted'},N(...note)),body);
+  let state='idle',rows=null,error=null;
+  const paint=()=>{
+    if(state==='idle')return;
+    if(!active()){rows=null;state='denied';body.replaceChildren(h('p',{role:'alert'},T('حسابك ما معه صلاحية قراءة هالسجل.','Your account cannot read this log.')));return;}
+    if(state==='ready'){body.replaceChildren(render(rows));return;}
+    if(state==='loading'){body.replaceChildren(h('p',{class:'muted',role:'status'},T('جارٍ التحميل…','Loading the log…')));return;}
+    body.replaceChildren(h('p',{role:'alert',class:'muted'},error?.offline?T('هذا السجل يحتاج اتصالاً بالإنترنت','Connect to the internet to read this log.'):T('ما قدرنا نقرأ هالسجل.','Could not read this log.'),error?.message&&!error.offline?h('span',{class:'mk-log-original'},T('تفاصيل الخادم: ','Server details: '),logDirection(error.message)):null));
+  };
+  bind(paint);
+  d.addEventListener('toggle',async()=>{
+    if(!d.open)return;
+    if(!active()){state='denied';paint();return;}
+    if(state==='loading'||state==='ready')return;
+    state='loading';error=null;paint();
+    try{const next=await loader();if(!d.isConnected)return;if(!active()){state='denied';paint();return;}if(!Array.isArray(next))throw Error();rows=next;state='ready';paint();}catch(e){if(!d.isConnected)return;error=e;state='error';paint();}
+  });
+  return h('div',{class:'card'},d);
 }
-const serverLogCard = () => lazyCard('server-log', 'سجل المزامنة على الخادم', 'آخر العمليات الواردة من كل الأجهزة وحالتها (يشمل المرفوضة وسبب الرفض).', async () => {
-  const rows = await rpc('list_sync_log', { p_business: B(), p_limit: 100 });
-  return dataTable([['الوقت', r => new Date(r.received_at).toLocaleString('ar')], ['الجهاز', r => r.device || ''], ['العملية', r => r.type], ['الحالة', r => h('span', { class: 'badge ' + r.status }, { processed: 'نُفِّذت', rejected: 'مرفوضة', conflict: 'تعارض', pending: 'معلّقة' }[r.status] || r.status)], ['السبب', r => r.reason || r.error || '']], rows, { empty: 'لا توجد عمليات' });
-});
-const auditCard = () => lazyCard('audit-log', 'سجل التدقيق', 'العمليات الحساسة (عكس، تسوية، اختيار دفعة يدوياً، استيراد، إدارة المستخدمين) مع السبب والفاعل. للقراءة فقط.', async () => {
-  const rows = await dbSelect('audit_logs', `business_id=eq.${B()}&order=occurred_at.desc&limit=100`);
-  return dataTable([['الوقت', r => new Date(r.occurred_at).toLocaleString('ar')], ['الإجراء', r => ACTION_AR[r.action] || r.action], ['الجدول', r => r.entity_table || ''], ['السبب', r => r.reason || '']], rows, { empty: 'لا توجد سجلات' });
-});
+const serverLogCard=(copy,biz,active)=>lazyCard('server-log',['سجل المزامنة على الخادم','Server sync log'],['آخر العمليات الواردة من كل الأجهزة وحالتها (يشمل المرفوضة وسبب الرفض).','Latest operations received from all devices, including rejections and their reasons.'],()=>rpc('list_sync_log',{p_business:biz,p_limit:100}),rows=>{
+  const {text:T}=copy,l=currentLanguage();return dataTable([[T('الوقت','Time'),r=>logDate(r.received_at,l)],[T('الجهاز','Device'),r=>logDirection(r.device)],[T('العملية','Operation'),r=>logDirection(logCopy('table',r.type,l))],[T('الحالة','Status'),r=>h('span',{class:'badge '+r.status},logState(r.status,T))],[T('السبب','Reason'),r=>logDirection(r.reason||r.error)]],rows,{empty:T('لا توجد عمليات','No operations received.'),stack:true});
+},copy,active);
+const auditCard=(copy,biz,active)=>lazyCard('audit-log',['سجل التدقيق','Audit log'],['العمليات الحساسة (عكس، تسوية، اختيار دفعة يدوياً، استيراد، إدارة المستخدمين) وبيظهر السبب إذا كان مسجّل. للقراءة فقط.','Sensitive actions, including reversals, settlements, manual batch selection, imports and user management. Includes a reason when recorded. Read only.'],()=>dbSelect('audit_logs',`business_id=eq.${biz}&order=occurred_at.desc&limit=100`),rows=>{
+  const {text:T}=copy,l=currentLanguage();return dataTable([[T('الوقت','Time'),r=>logDate(r.occurred_at,l)],[T('الإجراء','Action'),r=>logDirection(logCopy('action',r.action,l))],[T('الجدول','Table'),r=>logDirection(logCopy('table',r.entity_table,l))],[T('السبب','Reason'),r=>logDirection(r.reason)]],rows,{empty:T('لا توجد سجلات','No audit entries.'),stack:true});
+},copy,active);
 function workspaceLocale(){
   const bindings=[],strings=new WeakMap(),attrs=new WeakMap();const text=(ar,en)=>mkText(ar,en);
   const bind=paint=>{bindings.push(paint);paint();};
@@ -1511,10 +1548,14 @@ async function settings(ctx){
   })},iconEl('plus'),N('إضافة مستخدم','Add user'));
   const membersPanel=canU?h('section',{class:'mk-work-panel',id:'mk-members'},sectionHead(N('المستخدمون','Users'),N('الأدوار وحالة الوصول لهالمنشأة.','Roles and access to this business.'),'users'),memberRows,
     h('details',{class:'mk-work-add',open:true},h('summary',{},N('إضافة مستخدم موجود','Add an existing user'),iconEl('chevron-down')),h('div',{class:'mk-work-fields'},field(N('بريد مستخدم مسجّل في النظام','Email of a registered user'),email),field(N('الدور','Role'),role)),add)):null;
-  const classic=(panel,label)=>panel?h('div',{class:'mk-settings-classic',lang:'ar',dir:'rtl'},h('p',{class:'mk-settings-classic-label muted',lang:'en',dir:'ltr'},label),panel):null;
+  const biz=B(),start=location.hash;
+  const logAccess=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms;
+  const logScope=()=>!!self&&self===getSession()?.user?.id&&biz===B()&&start===location.hash;
+  const mayServerLog=()=>logScope()&&can(logAccess(),'users.manage');
+  const mayAuditLog=()=>logScope()&&(can(logAccess(),'users.manage')||can(logAccess(),'reports.view_cost'));
   const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading(N('مساحة العمل','Workspace'),N('الإعدادات','Settings'),N('المستخدمون، بيانات الفاتورة وأدوات المنشأة.','Users, invoice details and business tools.'),'settings'),
     h('div',{class:'mk-settings-grid'},membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
-      canU?classic(serverLogCard(),'Classic server sync log (Arabic)'):null,(canU||can(ctx.perms,'reports.view_cost'))?classic(auditCard(),'Classic audit log (Arabic)'):null,
+      canU?serverLogCard(copy,biz,mayServerLog):null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard(copy,biz,mayAuditLog):null,
       (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard(copy):null,
       h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),
         h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await ask(T(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`,`${waiting} ${waiting===1?'operation has':'operations have'} not been sent yet. If this device’s data is cleared after you sign out, they could be lost. Continue?`))))return;doLogout();}},N('تسجيل الخروج','Sign out')))));
