@@ -165,10 +165,13 @@ def suite(browser, origin, output):
     expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','ok')
     assert rpc_requests.count('report_summary') == 1
     expect(p.locator('.mk-metric dd').first).to_have_text('1,234.50 ILS')
+    loaded_styles = lambda: p.locator('link[data-route-style]').evaluate_all('links => links.map(link => [link.hasAttribute("href"), !!link.sheet])')
+    assert loaded_styles() == [[False, False]] * 3
     # Navigate to an existing section and use browser Back; no dashboard element survives route exit.
     p.locator('.mk-rail-nav button').click(); p.locator('dialog a[href="#/items"]').click()
     expect(p.locator('#main')).to_be_visible()
     expect(p.locator('.mk-home')).to_have_count(0)
+    assert loaded_styles() == [[True, True]] * 3
     p.go_back()
     expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','ok')
     assert rpc_requests.count('report_summary') == 2
@@ -178,6 +181,13 @@ def suite(browser, origin, output):
     p.reload(wait_until='domcontentloaded')
     expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','offline')
     expect(p.locator('.mk-queue-body')).to_have_attribute('data-state','ok')
+    assert loaded_styles() == [[False, False]] * 3
+    # A reload clears the page's loaded styles. Navigation must recover them from the service-worker cache.
+    p.evaluate("location.hash='#/items'")
+    expect(p.locator('#main')).to_be_visible()
+    assert loaded_styles() == [[True, True]] * 3
+    p.go_back()
+    expect(p.locator('.mk-summary-body')).to_have_attribute('data-state','offline')
     assert rpc_requests.count('report_summary') == 2 and not unexpected, (rpc_requests, unexpected)
     ctx.close()
     assert not errors, errors
