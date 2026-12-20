@@ -16,7 +16,7 @@ const NAV = [
   ['invoices', 'كاشف الفواتير', 'invoices', null], ['reports', 'التقارير', 'reports', 'reports.view'], ['sync', 'المزامنة', 'sync', null], ['settings', 'الإعدادات', 'settings', null]];
 const LEGACY_NAV_EN={dashboard:'Home',sales:'Sales',purchases:'Purchases',items:'Products and contacts',inventory:'Inventory',finance:'Money and accounts',invoices:'Invoice finder',reports:'Reports',sync:'Sync',settings:'Settings'};
 const NAV_SHORT={items:'الأصناف',inventory:'المخزون',finance:'المال',invoices:'الفواتير'};
-const localizeLegacyShell=()=>['settings','items','sync'].includes(current);
+const localizeLegacyShell=()=>['settings','items','sync','invoices'].includes(current);
 const localizedShellEnglish=()=>localizeLegacyShell()&&currentLanguage()==='en';
 function paintLocalizedShell(){
   const side=document.querySelector('.shell>.side');if(!side)return;
