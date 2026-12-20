@@ -1459,11 +1459,11 @@ const auditCard = () => lazyCard('audit-log', 'سجل التدقيق', 'العم
   return dataTable([['الوقت', r => new Date(r.occurred_at).toLocaleString('ar')], ['الإجراء', r => ACTION_AR[r.action] || r.action], ['الجدول', r => r.entity_table || ''], ['السبب', r => r.reason || '']], rows, { empty: 'لا توجد سجلات' });
 });
 function settingsLocale(){
-  const bindings=[];const text=(ar,en)=>mkText(ar,en);
+  const bindings=[],strings=new WeakMap();const text=(ar,en)=>mkText(ar,en);
   const bind=paint=>{bindings.push(paint);paint();};
-  const node=(ar,en)=>{const n=document.createTextNode('');bind(()=>n.data=text(ar,en));return n;};
+  const node=(ar,en)=>{const n=document.createTextNode(text(ar,en));strings.set(n,[ar,en]);return n;};
   const mount=root=>{
-    const paint=()=>{root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';for(const update of bindings)update();};
+    const paint=()=>{root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';for(const update of bindings)update();const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);for(let n; (n=walk.nextNode());){const pair=strings.get(n);if(pair)n.data=text(...pair);}};
     paint();const initial=location.hash;const life=new AbortController();
     window.addEventListener('hashchange',()=>life.abort(),{once:true,signal:life.signal});
     window.addEventListener('mikyal:language',()=>{if(root.isConnected&&location.hash===initial)paint();else life.abort();},{signal:life.signal});
@@ -1510,7 +1510,7 @@ async function settings(ctx){
   const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading(N('مساحة العمل','Workspace'),N('الإعدادات','Settings'),N('المستخدمون، بيانات الفاتورة وأدوات المنشأة.','Users, invoice details and business tools.'),'settings'),
     h('div',{class:'mk-settings-grid'},membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
       canU?classic(serverLogCard(),'Classic server sync log (Arabic)'):null,(canU||can(ctx.perms,'reports.view_cost'))?classic(auditCard(),'Classic audit log (Arabic)'):null,
-      (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?classic(importCard(),'Opening data import (Arabic)'):null,
+      (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard(copy):null,
       h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),
         h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await ask(T(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`,`${waiting} ${waiting===1?'operation has':'operations have'} not been sent yet. If this device’s data is cleared after you sign out, they could be lost. Continue?`))))return;doLogout();}},N('تسجيل الخروج','Sign out')))));
   copy.mount(work);return work;

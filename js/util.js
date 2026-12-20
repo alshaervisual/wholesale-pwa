@@ -24,8 +24,8 @@ export const monthStart = () => today().slice(0, 8) + '01';
 export const num = v => { const n = parseFloat(String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
 export const fmt = (v, d = 2) => { const n = Number(v); if (!Number.isFinite(n)) return '—'; return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: d }); };
 export const money = v => fmt(v, 2);
-export function toast(msg, kind = 'info') {
-  const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' }, iconEl({ ok: 'circle-check', error: 'circle-x', warn: 'triangle-alert' }[kind] || 'info'), h('span', {}, msg)); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'error' ? 7000 : 3500);
+export function toast(msg, kind = 'info', locale) {
+  const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status', lang:locale, dir:locale?(locale==='en'?'ltr':'rtl'):null }, iconEl({ ok: 'circle-check', error: 'circle-x', warn: 'triangle-alert' }[kind] || 'info'), h('span', {}, msg)); $('#toasts').append(t); setTimeout(() => t.remove(), kind === 'error' ? 7000 : 3500);
 }
 export const ERR = {
   INSUFFICIENT_STOCK: 'المخزون غير كافٍ لهذا الصنف', BACKDATE_CONFLICT: 'لا يمكن ترحيل البيع بهذا التاريخ: يجعل فاتورة أحدث غير قابلة للتغطية من المخزون زمنياً (وحدات الدفعة الأقدم بيعت لاحقاً)', BACKDATE_BLOCKED: 'لا يمكن إعادة احتساب فاتورة أحدث لأنها تمس دفعة لها تسوية مواصلات', BACKDATE_PERMISSION_REQUIRED: 'هذا البيع بتاريخ سابق يستلزم إعادة احتساب تكلفة فواتير أحدث، ويحتاج صلاحية «بيع بتاريخ سابق» (المالك/المدير)', BACKDATE_PLAN_MISMATCH: 'تعذّر إعادة احتساب التكلفة الزمنية؛ لم يُحفظ شيء، أعد المحاولة', INSUFFICIENT_BATCH: 'كمية الدفعة غير كافية', BATCH_OVER_ISSUE: 'الكمية المطلوبة أكبر من رصيد الدفعة',

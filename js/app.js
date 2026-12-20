@@ -20,6 +20,7 @@ const settingsEnglish=()=>current==='settings'&&currentLanguage()==='en';
 function paintSettingsShell(){
   const side=document.querySelector('.shell>.side');if(!side)return;
   const en=settingsEnglish();side.lang=en?'en':'ar';
+  if(current==='settings')document.querySelector('.mk-legacy-dock-host')?.refreshLocale?.();
   for(const [key,ar] of NAV){const link=side.querySelector(`[data-nav="${key}"]`);if(!link)continue;const label=en?SETTINGS_NAV_EN[key]:ar;link.setAttribute('aria-label',label);link.querySelector('.nl-full').textContent=label;link.querySelector('.nl-short').textContent=en?label:(NAV_SHORT[key]||ar);}
 }
 function applyTheme(t) { document.documentElement.dataset.theme = t; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'dark' ? '#0E1626' : '#FAFAF7'; }
@@ -258,7 +259,7 @@ function bottomNav(perms) {
   }},icon('ellipsis'),h('span'));
   menu.addEventListener('close',()=>btn.setAttribute('aria-expanded','false'));
   const nav=h('nav',{class:'mk-legacy-dock mk-mobile-dock'},dash,inv,stock,btn);refreshLabels(currentLanguage());
-  const host=h('div',{class:'mk-legacy-dock-host'},nav,menu);host.updateLinks=()=>menu.refreshMore();return host;
+  const host=h('div',{class:'mk-legacy-dock-host'},nav,menu);host.updateLinks=()=>menu.refreshMore();host.refreshLocale=()=>refreshLabels(currentLanguage());return host;
 }
 function markNavCurrent(){
   document.querySelectorAll('[data-nav]').forEach(a => {

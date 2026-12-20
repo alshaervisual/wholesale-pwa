@@ -8,7 +8,6 @@ from xml.sax.saxutils import escape
 
 spec=importlib.util.spec_from_file_location('sales',Path(__file__).with_name('mikyal-sale-browser.py'))
 fx=importlib.util.module_from_spec(spec);spec.loader.exec_module(fx)
-out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 BIZ=fx.BIZ; A='owner-fixture'; B='cashier-fixture'; OLD='other-member-fixture'; DEV='dev-owner'; BD='dev-cashier'
 EMAIL='owner@example.invalid'; OTHER='cashier@example.invalid'; NEW='join@example.invalid'; EMP='10000000-0000-4000-8000-000000000071'
 P=['sales.create','reports.view','sync.use','users.manage','catalog.manage','inventory.adjust','finance.manage']
@@ -172,12 +171,14 @@ def suite(chrome,origin,theme):
     p.reload();expect(p.get_by_role('heading',name='تسجيل الدخول')).to_be_visible();expect(p.get_by_text('لا توجد بيانات محلية لهذا الحساب.',exact=False)).to_be_visible();expect(p.locator('#store-card')).to_have_count(0)
     assert not errors,errors;c.close()
 
-server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(fx.Handler,directory=str(fx.ROOT)))
-threading.Thread(target=server.serve_forever,daemon=True).start()
-try:
-    with sync_playwright() as pw:
-        b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); origin=f'http://127.0.0.1:{server.server_port}'
-        for theme in ['light','dark']:suite(b,origin,theme)
-        b.close()
-    print('Legacy loopback passed in both themes: auth, setup, owner and cashier, scopes and preserved queue, store settings, XLSX v7.4 dry-run/commit, CSV row exclusion and XLSX sheet selection.')
-finally:server.shutdown()
+if __name__=='__main__':
+    out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+    server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(fx.Handler,directory=str(fx.ROOT)))
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); origin=f'http://127.0.0.1:{server.server_port}'
+            for theme in ['light','dark']:suite(b,origin,theme)
+            b.close()
+        print('Legacy loopback passed in both themes: auth, setup, owner and cashier, scopes and preserved queue, store settings, XLSX v7.4 dry-run/commit, CSV row exclusion and XLSX sheet selection.')
+    finally:server.shutdown()
