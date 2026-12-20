@@ -150,13 +150,13 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
         function change(){markDirty();row.unit_id=unit.value;row.qty=count.value;row.price=price.value;row.discount=discount.value;msg.textContent='';refresh();}
         for(const n of [unit,count,price,discount])n.addEventListener('input',change);
         const before=row.prior?['قبل: ',qty(row.prior.qty),' ',row.prior.unit,' × ',m(row.prior.price)]:['بند جديد'];
-        return inset((i===0?'البند المعدّل · ':'')+(product?.name||row.prior?.name||'الصنف غير متاح'),h('div',{class:'mp-edit-line'},h('p',{class:'muted'},before),h('div',{class:'mp-edit-fields'},field('الوحدة',unit),field('الكمية',count)),field('سعر الوحدة المختارة',price),h('p',{class:'muted mp-find-caption'},'سعر الفاتورة للبند فقط؛ ما بيغيّر سعر الصنف الافتراضي.'),row.hint,h('details',{},h('summary',{},'خصم وخيارات البند'),field('خصم البند',discount),action('احذف البند من النسخة المقترحة',()=>{markDirty();rows.splice(i,1);form();},'x'))));
+        return inset((i===0?'البند المعدّل · ':'')+(product?.name||row.prior?.name||'الصنف غير متاح'),h('div',{class:'mp-edit-line'},h('p',{class:'muted'},before),h('div',{class:'mp-edit-fields'},field('الوحدة',unit),field('الكمية',count)),field('سعر الوحدة المختارة',price),h('p',{class:'muted mp-find-caption'},'سعر الفاتورة للبند فقط؛ ما بيغيّر سعر الصنف الافتراضي.'),row.hint,h('details',{},h('summary',{},'خصم وخيارات البند',icon('chevron-down')),field('خصم البند',discount),action('احذف البند من النسخة المقترحة',()=>{markDirty();rows.splice(i,1);form();},'x'))));
       });
       editBody.replaceChildren(...edits.slice(0,1));const options=content.querySelector('.mp-edit-other');if(options)options.replaceChildren(...edits.slice(1));else editBody.rest=edits.slice(1);refresh();
     }
     function extras(){
       const product=h('select',{id:'mp-edit-add-product'},h('option',{value:''},'اختَر الصنف'),basis.raw.map(x=>h('option',{value:x.id},x.name)));
-      return h('details',{class:'mp-edit-extras'},h('summary',{},'خيارات إضافية وبنود الفاتورة'),h('div',{class:'mp-edit-other'},editBody.rest||[]),field('تاريخ الفاتورة',d),field('الصنف',product),action('إضافة بند',()=>{const p=basis.raw.find(x=>x.id===product.value),u=basis.catalog.unitsByProduct.get(p?.id)?.find(x=>x.is_base);if(!p||!u){msg.textContent='اختَر صنفاً له وحدة أساس.';return;}markDirty();rows.push({product_id:p.id,unit_id:u.id,qty:'1',price:'',discount:'0'});form();},'plus'));
+      return h('details',{class:'mp-edit-extras'},h('summary',{},'خيارات إضافية وبنود الفاتورة',icon('chevron-down')),h('div',{class:'mp-edit-other'},editBody.rest||[]),field('تاريخ الفاتورة',d),field('الصنف',product),action('إضافة بند',()=>{const p=basis.raw.find(x=>x.id===product.value),u=basis.catalog.unitsByProduct.get(p?.id)?.find(x=>x.is_base);if(!p||!u){msg.textContent='اختَر صنفاً له وحدة أساس.';return;}markDirty();rows.push({product_id:p.id,unit_id:u.id,qty:'1',price:'',discount:'0'});form();},'plus'));
     }
     for(const el of [d,reason,cash])el.addEventListener('input',()=>{markDirty();msg.textContent='';});
     function preview(){

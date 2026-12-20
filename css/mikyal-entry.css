@@ -481,3 +481,11 @@ dialog select:not([multiple]):not([size]):not(.mk-catalog-select select){
 
 .mk-catalog-admin-list .btn:has(>svg){display:inline-flex;justify-content:center;align-items:center;gap:6px}
 .mk-catalog-admin-list .btn>svg{width:16px;height:16px;flex:none}
+
+.mp-edit-line>label:has(>input[id$="-price"]){width:100%}
+.mp-edit-line>details,.mp-edit-extras{padding-block:0}
+:is(.mp-edit-line>details,.mp-edit-extras)>summary{display:flex;align-items:center;gap:8px;min-height:44px;list-style:none}
+:is(.mp-edit-line>details,.mp-edit-extras)>summary::-webkit-details-marker{display:none}
+:is(.mp-edit-line>details,.mp-edit-extras)>summary>svg{width:16px;height:16px;margin-inline-start:auto;flex:none}
+:is(.mp-edit-line>details,.mp-edit-extras)[open]>summary>svg{transform:rotate(180deg)}
+.mp-edit-extras[open]{padding-block-end:12px}
