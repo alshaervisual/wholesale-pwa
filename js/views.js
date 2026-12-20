@@ -8,7 +8,7 @@ import { iconEl } from './icons.js';
 import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
-import { mountInvoiceFinder, kinds as correctionKinds, findPath } from './mikyal-invoice-finder.js';
+import { mountInvoiceFinder, kinds as correctionKinds, findPath, invoicePath } from './mikyal-invoice-finder.js';
 import { mountOperationLogs } from './mikyal-operation-logs.js';
 import { mountSupplierReport } from './mikyal-report-supplier.js';
 import { mountReportsBoard, reportPages } from './mikyal-reports-board.js';
@@ -129,7 +129,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   if(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items))throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');
   const permissions=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:appCtx.perms;
   const mayReturn=()=>same()&&!!device&&SY.state.device===device&&can(permissions(),kind==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
-  const canReverse=()=>mayReturn()&&kind==='sale'&&can(permissions(),'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
+  const canReverse=()=>mayReturn()&&kind==='sale'&&can(permissions(),'documents.reverse'); const canEditDoc=mayReturn()&&can(permissions(),'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   let m;
   const payControl = canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
@@ -200,7 +200,13 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       await commitReturn(ev,canReverse,'reverse_sale',{id:inv.id,reason},'عكس الفاتورة '+inv.doc_no+' بالكامل؟ بيرجع اللي ما رجع قبل. ما بنقدر نتراجع بعد التسجيل.','عكس فاتورة '+inv.doc_no,'تم عكس الفاتورة',reversalStatus);
     }},'عكس الفاتورة')):null;
   const oldNote=isOld ? h('p',{class:'muted',id:'inv-old-note'},'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : null;
-  const editControl=canEditDoc&&!isOld?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{m.close();editInvoice(inv,kind,onChange);}},'تعديل الفاتورة'):null;
+  const editControl=canEditDoc&&!isOld&&validPartyAccountId(inv.id)?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{
+    if(!mayReturn()||!can(permissions(),'documents.edit'))return;
+    if(kind==='purchase'){
+      if(!scope?.present)m.close();
+      location.hash=invoicePath('edit','purchase',inv.id,findPath('purchase'))+'&origin=purchase-detail';
+    }else{m.close();editLegacySaleInvoice(inv,onChange);}
+  }},'تعديل الفاتورة'):null;
   const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||''})},'طباعة / مشاركة / تصدير');
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
   m = modal(h('div', { id: 'invoice',class:'mk-workspace mk-retained-invoice' },h('header',{class:'mk-work-section-head'},h('span',{class:'mk-work-symbol'},iconEl('receipt')),h('h3',{},(kind==='sale'?'فاتورة بيع ':'فاتورة شراء ')+inv.doc_no)), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
@@ -214,7 +220,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
 });
 
 // ---------------- تعديل فاتورة (عكس + إعادة إصدار بنفس الرقم) ----------------
-async function editInvoice(inv, kind, onDone) {
+async function editLegacySaleInvoice(inv,onDone){
+  const kind='sale';if(inv?.kind!==kind)return;
   if (!navigator.onLine) return toast('فتح التعديل يحتاج اتصالاً بالإنترنت', 'error');
   let src; try { src = await rpc('get_invoice_for_edit', { p_business: B(), p_kind: kind, p_id: inv.id }); } catch (e) { return toast(errText(e), 'error'); }
   if (src.superseded_by) return toast('هذه نسخة قديمة عُدّلت؛ افتح الفاتورة الحالية بنفس الرقم', 'error');
@@ -239,8 +246,7 @@ async function editInvoice(inv, kind, onDone) {
       if (!(await confirmBox(`تعديل الفاتورة ${src.doc_no}؟ الإجمالي ${money(src.total)} ← ${money(ed.total())}`))) return;
       const doc = { id: uuid(), base_revision: src.edit_revision, date: date.value, warehouse_id: src.warehouse_id, notes: notes.value.trim() || null, items };
       if (walkin) doc.payments = [{ cash_account_id: cashSel.value, amount: ed.total(), method: 'cash' }];
-      if (kind === 'purchase') doc.invoice_no = src.invoice_no;
-      const op = await submitDoc(kind === 'sale' ? 'sale_edit' : 'purchase_edit', { invoice: inv.id, reason: rs, doc }, 'تعديل فاتورة ' + src.doc_no, 'تم تعديل الفاتورة', ev.target);
+      const op = await submitDoc('sale_edit', { invoice: inv.id, reason: rs, doc }, 'تعديل فاتورة ' + src.doc_no, 'تم تعديل الفاتورة', ev.target);
       if (op.status === 'processed') { m.close(); onDone?.(); } } }, 'اعتماد التعديل'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
 }
 async function revisionsBox(inv, kind, scope) {

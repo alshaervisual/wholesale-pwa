@@ -35,7 +35,8 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
   const invoiceLink=(view,key=id)=>invoicePath(view,kind,key,back);
   const classic=key=>'#/'+kinds[kind].legacy+'/detail/'+encodeURIComponent(key);
   const go=(title,target,glyph)=>link(title,target,glyph);
-  const navBack=(to=back,text='الفواتير')=>h('a',{class:'mp-text-btn mp-sp-back mp-correction-link',href:to},icon('left'),'رجوع ',h('span',{},' · '+text));
+  const navBack=(to=origin||back,text=origin?'تفاصيل فاتورة الشراء':'الفواتير')=>h('a',{class:'mp-text-btn mp-sp-back mp-correction-link',href:to},icon('left'),'رجوع ',h('span',{},' · '+text));
+  const origin=mode==='edit'&&kind==='purchase'&&params.get('origin')==='purchase-detail'?classic(id):'';
   const money=(value,ccy=inv?.meta.currency_code||business.currency)=>amt(ccy,value);
   const docText=()=>inv?[bdi(inv.doc_no),' · ',inv.party??'بيع نقدي']:null;
   const title=(head,desc,backTo,backText)=>header.replaceChildren(navBack(backTo,backText),h('h1',{},head),h('p',{class:'muted'},desc));
@@ -115,7 +116,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
   }
   function renderEditor(){
     const {source,basis}=verified,sale=kind==='sale';const ccy=inv.meta.currency_code;
-    title('تعديل فاتورة '+(kind==='sale'?'بيع':'شراء'),docText(),invoiceLink('current'),'الفاتورة');
+    title('تعديل فاتورة '+(kind==='sale'?'بيع':'شراء'),docText(),origin||invoiceLink('current'),'الفاتورة');
     header.append(dirtyNote);
     const d=h('input',{id:'mp-edit-date',type:'date',value:source.date,required:true});
     const reason=h('textarea',{id:'mp-edit-why',rows:2,maxlength:220,placeholder:'مثلاً: تصحيح الوحدة والكمية والسعر'});

@@ -139,7 +139,7 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
             assert d['p_kind']=='purchase' and d['p_business']==BIZ
             two=d['p_id']=='c3206d3e-0a18-45fe-a517-a29dd8e85108'
             reply={'kind':'purchase','id':d['p_id'],'doc_no':(('P-00322~1' if harness['mark_revisions'] else 'P-00321') if two else 'P-00322') if register else 'P-0090','date':'2026-12-19' if register and not two else '2026-12-18','party':('توريدات الشمال' if two else 'توريدات الوادي') if register else 'توريد الوادي','party_id':'supplier','supplier_invoice_no':None if two else 'SUP-216','subtotal':310 if two else 282 if register else 130,'discount':0 if two or not register else 6,'total':310 if two else 276 if register else 130,'outstanding':0 if two else 196 if register else 50,
-                   'items':[{'line_id':'fixture-line-1','name':'أرز بسمتي','unit':'كرتونة','qty':2,'price':96,'discount':6,'total':186},{'line_id':'fixture-line-2','name':'زيت زيتون','unit':'عبوات','qty':3,'price':30,'discount':0,'total':90}] if register and not two else [{'line_id':'fixture-line-1','name':'أرز بسمتي','unit':'كرتونة','qty':2,'price':155 if two else 65,'discount':0,'total':310 if two else 130}]}
+                   'items':[{'line_id':'44444444-0000-4000-8000-000000000003','name':'أرز بسمتي','unit':'كرتونة','qty':2,'price':96,'discount':6,'total':186},{'line_id':'44444444-0000-4000-8000-000000000004','name':'زيت زيتون','unit':'عبوات','qty':3,'price':30,'discount':0,'total':90}] if register and not two else [{'line_id':'44444444-0000-4000-8000-000000000003','name':'أرز بسمتي','unit':'كرتونة','qty':2,'price':155 if two else 65,'discount':0,'total':310 if two else 130}]}
         elif k=='purchase_invoices':
             q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ],q
             first='953ffcbe-99a2-4d14-ab1c-311bb8844042'; second='c3206d3e-0a18-45fe-a517-a29dd8e85108';rows={first:'P-00322' if register else 'P-0090',second:'P-00322~1' if harness['mark_revisions'] else 'P-00321'}
@@ -148,6 +148,9 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
                 if harness['meta_error']:r.fulfill(status=500,json={'message':'fixture metadata failed'});return
                 ids=q['id'][0][4:-1].split(',');assert q['limit']==[str(len(ids))]
                 reply=[{'id':i,'business_id':BIZ,'doc_no':rows[i],'status':'posted','superseded_by':first if i==second and harness['mark_revisions'] else None} for i in ids if i in rows]
+            elif q['select']==['id,business_id,doc_no,document_date,status,currency_code,supersedes,superseded_by,edit_revision']:
+                i=q['id'][0].removeprefix('eq.');assert q['limit']==['2']
+                reply=[dict(id=i,business_id=BIZ,doc_no=rows[i],status=harness['detail_status'],currency_code=harness['detail_currency'],document_date='2026-12-19',supersedes=None,superseded_by=None,edit_revision=0)]
             else:
                 assert q['select']==['id,business_id,doc_no,status,currency_code,superseded_by'] and q['limit']==['2'],q
                 i=q['id'][0].removeprefix('eq.');reply=[{'id':i,'business_id':BIZ,'doc_no':rows[i],'status':harness['detail_status'],'currency_code':harness['detail_currency'],'superseded_by':first if i==second and harness['mark_revisions'] else None}] if i in rows else []
