@@ -28,6 +28,7 @@ import * as D from './idb.js';
 import { rpc, select as dbSelect, getSession } from './api.js';
 import { toXlsx, toCsv, download, printPage } from './export.js';
 import { importCard } from './importer.js';
+import { decimal as invoiceDecimal } from './mikyal-sale-data.js';
 import { purchaseTotals,purchaseIssue } from './mikyal-purchase-data.js';
 import { saleSignatureCard } from './mikyal-signature-settings.js';
 import { addBarcode, linkBarcodeModal, KIND_LABEL } from './barcodes.js';
@@ -120,29 +121,83 @@ async function applyUnitEdits(edits) {
 function guardOnline(fn) { return async (...a) => { try { return await fn(...a); } catch (e) { toast(e.offline ? 'هذه الشاشة تحتاج اتصالاً بالإنترنت' : errText(e), 'error'); } }; }
 
 const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
-  let inv=scope?.invoice;try{if(!inv)inv=await rpc('get_invoice',{p_business:scope?.biz||B(),p_kind:kind,p_id:id},{signal:scope?.signal});}catch(e){if(scope?.signal.aborted||scope&&!scope.active())return;throw e;}
+  const actor=getSession()?.user?.id,biz=scope?.biz||B(),device=SY.state.device,originHash=location.hash;
+  const same=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&(!scope||scope.active())&&location.hash===originHash;
+  let inv=scope?.invoice;try{if(!inv)inv=await rpc('get_invoice',{p_business:scope?.biz||B(),p_kind:kind,p_id:id},{signal:scope?.signal});}catch(e){if(scope?.signal?.aborted||scope&&!scope.active())return;throw e;}
   const { ctx: appCtx } = await import('./app.js');
-  if(scope&&(scope.signal.aborted||!scope.active()))return;
-  if(scope&&(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items)))throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');
-  const canReverse = can(appCtx.perms, 'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
+  if(!same()||scope?.signal?.aborted)return;
+  if(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items))throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');
+  const permissions=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:appCtx.perms;
+  const mayReturn=()=>same()&&!!device&&SY.state.device===device&&can(permissions(),kind==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
+  const canReverse=()=>mayReturn()&&kind==='sale'&&can(permissions(),'documents.reverse'); const canEditDoc = can(appCtx.perms, 'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   let m;
   const payControl = canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
         h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
           const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null;
-  const returnControl = h('details', { class: 'noprint' }, h('summary', { id: 'return-toggle' }, 'تسجيل مرتجع'), h('p', { class: 'muted' }, kind === 'sale' ? 'يعود الصنف لنفس الدفعات التي خرج منها وبنفس تكلفتها، ويُخفَّض رصيد الزبون.' : 'يخرج من الدفعة الأصلية فقط (إن كانت كميتها ما زالت موجودة).'),
-      dataTable([['الصنف', r => r.name], ['الكمية', r => fmt(r.qty, 3), 'num'], ['كمية المرتجع', r => h('input', { class: 'ret-qty num', type: 'number', min: '0', step: 'any', max: r.qty, dataset: { line: r.line_id } })]], inv.items),
-      h('button', { class: 'btn bad', id: 'save-return', onclick: async ev => {
-        const its = [...m.el.querySelectorAll('.ret-qty')].filter(i => num(i.value) > 0).map(i => ({ [kind === 'sale' ? 'sales_invoice_item_id' : 'purchase_invoice_item_id']: i.dataset.line, qty: num(i.value) }));
-        if (!its.length) return toast('اكتب كمية المرتجع', 'error'); if (!(await confirmBox('تأكيد المرتجع؟ لا يمكن حذفه لاحقاً.'))) return;
-        const op = await submitDoc(kind === 'sale' ? 'sales_return' : 'purchase_return', { [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, date: today(), items: its }, 'مرتجع', 'تم تسجيل المرتجع', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'اعتماد المرتجع'));
-  const reverseControl = kind === 'sale' && canReverse ? h('details', { class: 'noprint' }, h('summary', { id: 'reverse-toggle' }, 'عكس الفاتورة بالكامل'),
-      h('p', { class: 'muted' }, 'يُسجَّل مرتجع كامل لكل ما لم يُرجَع بعد، فتعود الكميات لدفعاتها بتكلفتها الأصلية ويُخفَّض رصيد الزبون. السبب إلزامي ويُحفظ في سجل التدقيق.'),
-      field('سبب العكس', h('input', { id: 'reverse-reason', placeholder: 'ثلاثة أحرف على الأقل' })),
-      h('button', { class: 'btn bad', id: 'save-reverse', onclick: async ev => {
-        const reason = m.el.querySelector('#reverse-reason').value.trim(); if (reason.length < 3) return toast('اكتب سبب العكس', 'error');
-        if (!(await confirmBox('عكس الفاتورة ' + inv.doc_no + ' بالكامل؟ لا يمكن التراجع.'))) return;
-        const op = await submitDoc('reverse_sale', { id: inv.id, reason }, 'عكس فاتورة ' + inv.doc_no, 'تم عكس الفاتورة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'عكس الفاتورة')) : '';
+  const guardError=()=>toast('ما قدرنا نثبت إن هالنسخة مسجّلة وحالية. ما حفظنا العملية.','error');
+  async function verifiedReturnTarget(allow){
+    if(!allow()||!navigator.onLine||!m.el?.isConnected||!validPartyAccountId(inv.id))return false;
+    try{
+      const table=kind==='sale'?'sales_invoices':'purchase_invoices';
+      const q=new URLSearchParams({select:'id,business_id,doc_no,status,superseded_by',business_id:'eq.'+biz,id:'eq.'+inv.id,limit:'2'});
+      const signal=scope?.signal?AbortSignal.any([scope.signal,AbortSignal.timeout(9000)]):AbortSignal.timeout(9000);
+      const rows=await dbSelect(table,q.toString(),{signal});const r=rows?.[0];
+      return allow()&&navigator.onLine&&m.el?.isConnected&&Array.isArray(rows)&&rows.length===1&&r.id===inv.id&&r.business_id===biz&&r.doc_no===inv.doc_no&&r.status==='posted'&&r.superseded_by===null;
+    }catch{return false;}
+  }
+  let held=false;
+  async function commitReturn(ev,allow,type,body,review,label,success,status){
+    const b=ev.currentTarget;if(held||!allow()||!navigator.onLine)return guardError();
+    held=true;b.disabled=true;
+    const pendingMessage=()=>status.replaceChildren('في طلب لهالفاتورة محفوظ على هالجهاز ولسه ما تسجّل.',h('a',{href:'#/sync',onclick:()=>m.close()},'راجع المزامنة قبل إعادة المحاولة.'));
+    try{
+      if(!await confirmBox(review))return;
+      const existing=(await SY.list()).some(o=>['pending','sending'].includes(o.status)&&(['sales_return','purchase_return'].includes(o.type)&&(o.payload.sales_invoice_id===inv.id||o.payload.purchase_invoice_id===inv.id)||o.type==='reverse_sale'&&o.payload.id===inv.id));
+      if(!allow()||!m.el?.isConnected)return;
+      if(existing){pendingMessage();return;}
+      if(!await verifiedReturnTarget(allow))return guardError();
+      const op=await SY.submit(type,body,label);
+      if(!same()||!m.el?.isConnected)return;
+      await afterSubmit(op,success);
+      if(op.status==='processed'){m.close();onChange?.();return;}
+      if(['pending','sending'].includes(op.status)){
+        pendingMessage();
+        return;
+      }
+      status.textContent=['conflict','rejected'].includes(op.status)?'الخادم رفض العملية. الكمية والسبب ما تغيّروا. راجع رسالة الرفض.':'ما في تأكيد بتسجيل العملية. راجع المزامنة.';
+    }catch(e){if(same())toast(errText(e),'error');}
+    finally{
+      const pending=!!status.querySelector('a');
+      held=pending;b.disabled=pending;
+      if(pending)for(const control of m.el?.querySelectorAll('#save-return,#save-reverse')||[])control.disabled=true;
+    }
+  }
+  const status=h('p',{class:'u-hint',role:'status'});
+  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint'},h('summary',{id:'return-toggle'},'تسجيل مرتجع'),h('p',{class:'muted'},kind==='sale'?'يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.':'يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.'),
+    dataTable([['الصنف',r=>r.name],['كمية الفاتورة',r=>fmt(r.qty,3),'num'],['كمية المرتجع',r=>h('input',{class:'ret-qty num',type:'text',inputmode:'decimal',dir:'ltr','aria-label':'كمية مرتجع '+r.name,dataset:{line:r.line_id}})]],inv.items),status,
+    h('button',{class:'btn bad',id:'save-return',onclick:async ev=>{
+      const selected=[];const seen=new Set();
+      for(const i of m.el.querySelectorAll('.ret-qty')){
+        if(!i.value.trim())continue;
+        const qty=invoiceDecimal(i.value),id=i.dataset.line,src=inv.items.find(r=>r.line_id===id);
+        if(qty===0)continue;
+        if(!(qty>0)||!src||!validPartyAccountId(id)||seen.has(id)||!(qty<=Number(src.qty))){i.focus();return toast('تأكد من كمية المرتجع. ما لازم تزيد عن كمية البند بالفاتورة.','error');}
+        seen.add(id);selected.push({id,qty,src});
+      }
+      if(!selected.length)return toast('اكتب كمية المرتجع','error');
+      const key=kind==='sale'?'sales_invoice':'purchase_invoice';
+      const body={[key+'_id']:inv.id,date:today(),items:selected.map(({id,qty})=>({[key+'_item_id']:id,qty}))};
+      const review='تأكيد المرتجع؟ فاتورة '+inv.doc_no+'. '+selected.map(({qty,src})=>src.name+': '+fmt(qty,6)+' '+src.unit).join('، ')+'. ما بنقدر نحذف المرتجع بعد تسجيله.';
+      await commitReturn(ev,mayReturn,kind==='sale'?'sales_return':'purchase_return',body,review,'مرتجع','تم تسجيل المرتجع',status);
+    }},'اعتماد المرتجع')):null;
+  const reversalStatus=h('p',{class:'u-hint',role:'status'});
+  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint'},h('summary',{id:'reverse-toggle'},'عكس الفاتورة بالكامل'),h('p',{class:'muted'},'يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.'),
+    field('سبب العكس',h('input',{id:'reverse-reason',placeholder:'ثلاثة أحرف على الأقل'})),reversalStatus,
+    h('button',{class:'btn bad',id:'save-reverse',onclick:async ev=>{
+      const reason=m.el.querySelector('#reverse-reason').value.trim();if(reason.length<3)return toast('اكتب سبب العكس','error');
+      await commitReturn(ev,canReverse,'reverse_sale',{id:inv.id,reason},'عكس الفاتورة '+inv.doc_no+' بالكامل؟ بيرجع اللي ما رجع قبل. ما بنقدر نتراجع بعد التسجيل.','عكس فاتورة '+inv.doc_no,'تم عكس الفاتورة',reversalStatus);
+    }},'عكس الفاتورة')):null;
   const oldNote=isOld ? h('p',{class:'muted',id:'inv-old-note'},'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : null;
   const editControl=canEditDoc&&!isOld?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{m.close();editInvoice(inv,kind,onChange);}},'تعديل الفاتورة'):null;
   const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||''})},'طباعة / مشاركة / تصدير');
@@ -357,15 +412,11 @@ async function purchases(ctx) {
             try{const item=await history();if(!current()||!wait.isConnected)return;if(item)showPart(item);else wait.textContent='ما في تعديلات محفوظة لهالفاتورة.';}
             catch{if(wait.isConnected)wait.textContent='ما قدرنا نتحقق من تاريخ النسخ. جرّب مرة ثانية.';}
           });
-          way.append(action('معاينة الطباعة','file-text',()=>{closeMenu();printControl.click();}),action('المرتجع','undo-2',()=>showPart(returnControl)),historyBtn);
+          way.append(action('معاينة الطباعة','file-text',()=>{closeMenu();printControl.click();}),...(returnControl?[action('المرتجع','undo-2',()=>showPart(returnControl))]:[]),historyBtn);
           if(editControl)way.append(action('تعديل مع سبب','pencil',()=>editControl.click()));
           if(payControl)way.append(action('دفعة لهذه الفاتورة فقط','wallet',()=>showPart(payControl)));
-          panel=modal(h('div',{class:'mp-detail-action-content'},h('header',{},h('h2',{id:'mp-detail-action-title'},'إجراءات الفاتورة'),action('إغلاق','x',closeMenu)),way,expanded,h('p',{class:'muted'},'تظهر الإجراءات بحسب الصلاحية وحالة النسخة.')),{className:'mp-detail-backdrop',labelledBy:'mp-detail-action-title'});
-          const original=panel.close;actionModal=panel;panel.close=()=>{original();actionModal=null;if(control.isConnected)control.focus({preventScroll:true});};
-          panel.el.addEventListener('click',e=>{if(e.target===panel.el)closeMenu();});
-          panel.el.querySelector('button')?.focus({preventScroll:true});
-          // A native key handler keeps the legacy overlay's closure and our pointer in step.
-          window.addEventListener('keydown',e=>{if(e.key==='Escape'&&actionModal===panel)closeMenu();},{signal:ctrl.signal});
+          panel=modal(h('div',{class:'mp-detail-action-content'},h('header',{},h('h2',{id:'mp-detail-action-title'},'إجراءات الفاتورة'),action('إغلاق','x',closeMenu)),way,expanded,h('p',{class:'muted'},'تظهر الإجراءات بحسب الصلاحية وحالة النسخة.')),{className:'mp-detail-backdrop',labelledBy:'mp-detail-action-title',onClose:()=>{if(actionModal===panel)actionModal=null;if(control.isConnected)control.focus({preventScroll:true});}});
+          actionModal=panel;panel.el.querySelector('button')?.focus({preventScroll:true});
         });
         detail.replaceChildren(detailHead,purchaseDetailView(inv,{pay,actions:control,oldNote}));
         detailHead.querySelector('h1')?.focus({preventScroll:true});

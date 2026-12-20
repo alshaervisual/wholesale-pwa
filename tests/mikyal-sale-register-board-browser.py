@@ -12,7 +12,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,direc
 threading.Thread(target=server.serve_forever,daemon=True).start();origin=f'http://127.0.0.1:{server.server_port}'
 BIZ=t.BIZ=t.old.BIZ='750bab42-0986-40b6-b720-921127f33711'; FIRST='fe92b7c6-43e2-4871-ae37-82e1c1334253'; SECOND='60e785a0-d8c8-4331-a77a-94ecd7b96a1e'; PARTY='750bab42-0986-40b6-b720-921127f33715'; OTHER='750bab42-0986-40b6-b720-921127f33716'; CASH='750bab42-0986-40b6-b720-921127f33717'
 DOCS=[dict(id=FIRST,doc_no='S-01042',date='2026-12-19',party='متجر الساحة',total=360,outstanding=260),dict(id=SECOND,doc_no='S-01041',date='2026-12-18',party='متجر النخيل',total=480,outstanding=0)]
-ITEMS=[dict(name='أرز بسمتي',unit='كرتونة',qty=2,price=120,discount=0,total=240,line_id='synthetic-line-1'),dict(name='زيت زيتون',unit='عبوة',qty=3,price=40,discount=0,total=120,line_id='synthetic-line-2')]
+ITEMS=[dict(name='أرز بسمتي',unit='كرتونة',qty=2,price=120,discount=0,total=240,line_id='44444444-0000-4000-8000-000000000001'),dict(name='زيت زيتون',unit='عبوة',qty=3,price=40,discount=0,total=120,line_id='44444444-0000-4000-8000-000000000002')]
 
 def launch(browser,width,theme):
   flags=dict(previous=False,wrong_party=False,no_meta=False,closed=False,empty=False,malformed=False,permission=False,legacy=False)
@@ -95,7 +95,7 @@ try:
    if width==390:
     f['legacy']=True;go(p,'#/sales/detail/'+FIRST);expect(actions).to_be_visible();actions.click();drawer.get_by_role('link',name='فتح كاشف الفواتير').click()
     p.get_by_role('link',name='الكاشف القديم').click();p.locator('#fnd-q').fill('S-01042');p.locator(f'[data-open="{FIRST}"]').click();classic=p.locator('#invoice');expect(classic.get_by_role('heading')).to_contain_text('S-01042')
-    classic.locator('#return-toggle').click();line=classic.locator('[data-line="synthetic-line-1"]');expect(line).to_be_visible();line.fill('1');classic.locator('#save-return').click();expect(p.get_by_text('تأكيد المرتجع؟',exact=False)).to_be_visible();p.keyboard.press('Escape');expect(line).to_have_value('1')
+    classic.locator('#return-toggle').click();line=classic.locator('[data-line="44444444-0000-4000-8000-000000000001"]');expect(line).to_be_visible();line.fill('1');classic.locator('#save-return').click();expect(p.get_by_text('تأكيد المرتجع؟',exact=False)).to_be_visible();p.keyboard.press('Escape');expect(line).to_have_value('1')
     classic.locator('#reverse-toggle').click();classic.locator('#reverse-reason').fill('سبب تجريبي');classic.locator('#save-reverse').click();expect(p.get_by_text('عكس الفاتورة S-01042 بالكامل؟',exact=False)).to_be_visible();p.get_by_role('button',name='إلغاء',exact=True).click();expect(classic.locator('#reverse-reason')).to_have_value('سبب تجريبي');assert not ops
    assert not errors and not ops,(errors,ops);c.close()
  print('Sale register and detail passed: period and search, snapshots, stale/wrong/closed invoice handling, exact receipt preview (no confirm), copy, 320/390/1348 and both themes.')
