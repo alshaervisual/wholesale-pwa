@@ -16,7 +16,7 @@ export function tabs(list, start, render) {
 export function modal(content, opts = {}) {
   if(opts.native){const el=h('dialog',{class:opts.className,'aria-labelledby':opts.labelledBy,dir:'rtl'},h('div',{class:'modal'},content));el.addEventListener('close',()=>el.remove(),{once:true});document.body.append(el);el.showModal();return {el,close:()=>el.close()};}
   let closed = false;
-  const close = (confirmed = false) => { if(closed)return; closed=true; bg.remove(); document.removeEventListener('keydown', esc); opts.onClose?.(confirmed === true); }; const esc = e => { if (e.key === 'Escape') close(); };
+  const close = (confirmed = false) => { if(closed)return; closed=true; bg.remove(); document.removeEventListener('keydown', esc); opts.onClose?.(confirmed === true); }; const esc = e => { if (e.key === 'Escape' && [...document.querySelectorAll('.modal-bg')].at(-1) === bg && !document.querySelector('dialog[open]')) close(); };
   const bg = h('div', { class: 'modal-bg' + (opts.className ? ' ' + opts.className : ''), onclick: e => { if (e.target === bg) close(); } }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': opts.labelledBy }, content));
   document.addEventListener('keydown', esc); document.body.append(bg); return { close, el: bg };
 }

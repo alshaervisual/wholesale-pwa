@@ -12,16 +12,16 @@ server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,direc
 threading.Thread(target=server.serve_forever,daemon=True).start();origin=f'http://127.0.0.1:{server.server_port}'
 BIZ=t.BIZ=t.old.BIZ='750bab42-0986-40b6-b720-921127f33711'; FIRST='fe92b7c6-43e2-4871-ae37-82e1c1334253'; SECOND='60e785a0-d8c8-4331-a77a-94ecd7b96a1e'; PARTY='750bab42-0986-40b6-b720-921127f33715'; OTHER='750bab42-0986-40b6-b720-921127f33716'; CASH='750bab42-0986-40b6-b720-921127f33717'
 DOCS=[dict(id=FIRST,doc_no='S-01042',date='2026-12-19',party='متجر الساحة',total=360,outstanding=260),dict(id=SECOND,doc_no='S-01041',date='2026-12-18',party='متجر النخيل',total=480,outstanding=0)]
-ITEMS=[dict(name='أرز بسمتي',unit='كرتونة',qty=2,price=120,discount=0,total=240),dict(name='زيت زيتون',unit='عبوة',qty=3,price=40,discount=0,total=120)]
+ITEMS=[dict(name='أرز بسمتي',unit='كرتونة',qty=2,price=120,discount=0,total=240,line_id='synthetic-line-1'),dict(name='زيت زيتون',unit='عبوة',qty=3,price=40,discount=0,total=120,line_id='synthetic-line-2')]
 
 def launch(browser,width,theme):
-  flags=dict(previous=False,wrong_party=False,no_meta=False,closed=False,empty=False,malformed=False,permission=False)
+  flags=dict(previous=False,wrong_party=False,no_meta=False,closed=False,empty=False,malformed=False,permission=False,legacy=False)
   def hook(r,k,d,u,perms,sent,tstate):
     if k=='sync_pull':
       reply=t.old.pull('ar',[p for p in perms if not(flags['permission'] and p=='finance.manage')]);reply['parties']+=[dict(id=PARTY,business_id=BIZ,party_type='customer',name='متجر الساحة',is_active=True)]
       reply['cash_accounts']+=[dict(id=CASH,business_id=BIZ,name='الصندوق الرئيسي',is_active=True,account_type='cash')];r.fulfill(json=reply);return True
     if k=='list_documents' and d.get('p_kind')=='sale':
-      assert d['p_business']==BIZ and d['p_limit']==20
+      assert d['p_business']==BIZ and (d['p_limit']==20 or flags['legacy'] and d['p_limit'] in (100,500)),d
       rows=[row for row in DOCS if d['p_from']<=row['date']<=d['p_to']]
       r.fulfill(json=[dict(DOCS[0],date='2026-02-30')] if flags['malformed'] else [] if flags['empty'] else rows);return True
     if k=='get_invoice' and d.get('p_kind')=='sale':
@@ -42,7 +42,7 @@ def launch(browser,width,theme):
     if k=='get_sale_copy_signature_v1':r.fulfill(json={'state':'unsigned'});return True
     if k=='sync_apply':raise AssertionError('Read-only QA submitted a document')
     return False
-  ctx,page,calls,errors,ops,*_=t.setup(browser,origin,width,theme,role='manager',inventory=True,supplier_pay=True,accounts=True,extra_perms=['documents.edit'],height=844 if width<500 else 853,hook=hook)
+  ctx,page,calls,errors,ops,*_=t.setup(browser,origin,width,theme,role='manager',inventory=True,supplier_pay=True,accounts=True,extra_perms=['documents.edit','documents.reverse'],height=844 if width<500 else 853,hook=hook)
   page.set_default_timeout(5000);page.wait_for_function("async()=>!!(await import('/js/sync.js')).state.pullAccess");return ctx,page,calls,errors,ops,flags
 
 def go(p,ref):p.evaluate('href=>{location.hash=href;window.scrollTo(0,0)}',ref)
@@ -92,6 +92,11 @@ try:
    period=sale.get_by_role('button',name='الفترة',exact=True);period.click();filter_dialog=sale.get_by_role('dialog',name='فترة السجل');from_box=filter_dialog.get_by_label('من',exact=True);from_box.fill('2026-12-20');filter_dialog.get_by_role('button',name='تطبيق').click();expect(filter_dialog.get_by_role('alert')).to_contain_text('حدّد');from_box.fill('2026-12-19');filter_dialog.get_by_role('button',name='تطبيق').click();expect(matches).to_have_count(1);expect(period).to_be_focused()
    if width==320:
     f['empty']=True;search.fill('');p.reload();expect(sale.locator('.mk-reg-empty')).to_contain_text('ما في فواتير مسجّلة');expect(sale.locator('.mk-reg-info')).to_contain_text('غير الرصيد الكلي');f['malformed']=True;p.reload();expect(sale.get_by_role('button',name='حاول مرة ثانية')).to_be_visible()
+   if width==390:
+    f['legacy']=True;go(p,'#/sales/detail/'+FIRST);expect(actions).to_be_visible();actions.click();drawer.get_by_role('link',name='فتح كاشف الفواتير').click()
+    p.get_by_role('link',name='الكاشف القديم').click();p.locator('#fnd-q').fill('S-01042');p.locator(f'[data-open="{FIRST}"]').click();classic=p.locator('#invoice');expect(classic.get_by_role('heading')).to_contain_text('S-01042')
+    classic.locator('#return-toggle').click();line=classic.locator('[data-line="synthetic-line-1"]');expect(line).to_be_visible();line.fill('1');classic.locator('#save-return').click();expect(p.get_by_text('تأكيد المرتجع؟',exact=False)).to_be_visible();p.keyboard.press('Escape');expect(line).to_have_value('1')
+    classic.locator('#reverse-toggle').click();classic.locator('#reverse-reason').fill('سبب تجريبي');classic.locator('#save-reverse').click();expect(p.get_by_text('عكس الفاتورة S-01042 بالكامل؟',exact=False)).to_be_visible();p.get_by_role('button',name='إلغاء',exact=True).click();expect(classic.locator('#reverse-reason')).to_have_value('سبب تجريبي');assert not ops
    assert not errors and not ops,(errors,ops);c.close()
  print('Sale register and detail passed: period and search, snapshots, stale/wrong/closed invoice handling, exact receipt preview (no confirm), copy, 320/390/1348 and both themes.')
 finally:server.shutdown()
