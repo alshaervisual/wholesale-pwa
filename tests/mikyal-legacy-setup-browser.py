@@ -116,8 +116,8 @@ def suite(chrome,origin,theme):
     def login(em,pw='synthetic-password'):
         p.locator('#email').fill(em);p.locator('#pw').fill(pw);p.locator('#loginbtn').click()
     login(EMAIL,'wrong-password');expect(p.get_by_text('بيانات الدخول غير صحيحة')).to_be_visible();login(EMAIL)
-    expect(p.get_by_role('heading',name='إعداد منشأتك')).to_be_visible();p.screenshot(path=out/f'legacy-setup-{theme}.png',animations='disabled');p.locator('#bname').fill('   ');p.locator('#createbiz').click();assert not [x for x in calls if x[0]=='create_business'];p.locator('#bname').fill('محل تجريبي');p.locator('#createbiz').click()
-    expect(p.locator('#store-card')).to_be_visible();expect(p.get_by_text('الجهاز: '+DEV)).to_be_visible();p.screenshot(path=out/f'legacy-settings-{theme}.png',animations='disabled')
+    expect(p.get_by_role('heading',name='إعداد منشأتك')).to_be_visible();expect(p.locator('.mk-entry-setup')).to_be_visible();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'legacy-setup-{theme}.png',animations='disabled');p.locator('#bname').fill('   ');p.locator('#createbiz').click();assert not [x for x in calls if x[0]=='create_business'];p.locator('#bname').fill('محل تجريبي');p.locator('#createbiz').click()
+    expect(p.locator('#store-card')).to_be_visible();expect(p.locator('.mk-settings-workspace')).to_be_visible();expect(p.get_by_text('الجهاز: '+DEV)).to_be_visible();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'legacy-settings-{theme}.png',animations='disabled')
     nav=p.get_by_role('navigation',name='التنقل الرئيسي');expect(nav).to_be_visible();expect(nav.locator(':scope > *')).to_have_count(4)
     assert nav.locator(':scope > *').evaluate_all('nodes=>nodes.every(n=>{const r=n.getBoundingClientRect();return r.height>=44&&r.width>=44})')
     more=nav.get_by_role('button',name='المزيد');expect(more).to_have_class('morebtn on');more.click();expect(more).to_have_attribute('aria-expanded','true',timeout=800)
@@ -135,7 +135,7 @@ def suite(chrome,origin,theme):
     upload('#imp-file','missing.xlsx',workbook(missing=True));p.locator('#imp-check').click();expect(p.get_by_text('غير موجودة',exact=False)).to_be_visible()
     upload('#imp-file','cost.xlsx',workbook(blank_cost=True));p.locator('#imp-check').click();expect(p.get_by_text('تكلفة الوحدة 1 مطلوبة',exact=False)).to_be_visible()
     assert not [x for x in calls if x[0]=='import_opening_data']
-    data=workbook();upload('#imp-file','opening.xlsx',data);p.locator('#imp-check').click();expect(p.locator('#imp-run')).to_be_visible();expect(p.locator('#imp-out')).to_contain_text('جرد دوري لم يُستورد');p.locator('#imp-ok').evaluate("e=>e.scrollIntoView({block:'center'})");p.screenshot(path=out/f'legacy-v74-check-{theme}.png',animations='disabled')
+    data=workbook();upload('#imp-file','opening.xlsx',data);p.locator('#imp-check').click();expect(p.locator('#imp-run')).to_be_visible();expect(p.locator('#imp-out')).to_contain_text('جرد دوري لم يُستورد');p.locator('#imp-out .mk-work-check').evaluate("e=>{e.scrollIntoView({block:'start'});scrollBy(0,-72)}");p.screenshot(path=out/f'legacy-v74-check-{theme}.png',animations='disabled')
     p.locator('#imp-run').click();p.keyboard.press('Escape');expect(p.locator('#imp-run')).to_be_enabled();assert not writes
     p.locator('#imp-date').fill('2026-12-18');expect(p.locator('#imp-run')).to_have_count(0);p.locator('#imp-check').click();p.locator('#imp-run').click();p.locator('#confirm-yes').click();expect(p.locator('#imp-done')).to_be_visible();assert len(writes)==1
     assert writes[0]['opening_date']=='2026-12-18' and writes[0]['opening_stock']==[{'product':'صنف افتتاحي تجريبي','qty_base':3,'unit_cost_base':4}] and writes[0]['products'][0]['units'][0]['barcodes']==['001101']
@@ -144,7 +144,7 @@ def suite(chrome,origin,theme):
     p.evaluate("location.hash='#/items'");p.locator('[data-tab=import]').click();expect(p.locator('#toasts .toast')).to_have_count(0,timeout=9000)
     csv='اسم الصنف,وحدة,سعر الشراء,سعر البيع,الكمية\nصنف عام تجريبي,كرتونة,7,12,3\nصنف عام تجريبي,كرتونة,5,9,1\n'.encode()
     upload('#si-file','general.csv',csv);expect(p.locator('#si-sheet')).to_have_value('CSV');p.locator('#si-preview').click();expect(p.locator('#si-problems')).to_contain_text('اسم مكرر');p.locator('.si-inc').last.uncheck()
-    p.locator('#si-check').click();expect(p.locator('#si-run')).to_be_visible();p.locator('#si-ok').evaluate("e=>e.scrollIntoView({block:'center'})");p.screenshot(path=out/f'legacy-general-check-{theme}.png',animations='disabled')
+    p.locator('#si-check').click();expect(p.locator('#si-run')).to_be_visible();p.locator('#si-server').evaluate("e=>{e.scrollIntoView({block:'start'});scrollBy(0,-72)}");p.screenshot(path=out/f'legacy-general-check-{theme}.png',animations='disabled')
     p.locator('#si-date').fill('2026-12-16');expect(p.locator('#si-run')).to_have_count(0);p.locator('#si-check').click();p.locator('#si-run').click();p.locator('#confirm-yes').click();expect(p.locator('#si-done')).to_be_visible();expect(p.get_by_text('1 مؤكدة',exact=False)).to_be_visible();assert len(writes)==2 and len(writes[1]['products'])==1 and writes[1]['opening_date']=='2026-12-16'
     upload('#si-file','opening.xlsx',data);expect(p.locator('#si-sheet')).to_have_value('الأصناف');p.locator('#si-sheet').select_option('الزبائن');expect(p.locator('#si-head')).to_be_visible()
 

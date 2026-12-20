@@ -1,3 +1,4 @@
+import { workspaceHeading, sectionHead } from './mikyal-workspace-ui.js';
 import { h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
 import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent, barcodeSheet } from './ui.js';
@@ -404,7 +405,7 @@ async function items(ctx) {
     if(!business||!active())return h('div',{},top('ملف الصنف'),h('p',{role:'alert'},'ما عندك صلاحية لقراءة ملف المخزون.'),h('a',{href:'#/items'},'إدارة الأصناف'));
     return mountProductProfile({ctx,business,id,active,view:['overview','moves','units','suppliers','refs'].includes(tab)?tab:'overview',initial:statementRange(params.get('from'),params.get('to')),canCost:()=>active()&&can(ctx.perms,'reports.view_cost'),canOpen:source=>active()&&(source==='sales_invoices'||can(ctx.perms,'purchases.create')),read:rpc,select:dbSelect,classic:()=>product360(id,{canEdit}),backHref:'#/inventory',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
-  return tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ['conflicts', 'تعارض الباركودات' + (cat.conflicts?.length ? ` (${cat.conflicts.length})` : '')], ...(canEdit && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {
+  const workTabs=tabs([['products', 'الأصناف'], ['parties', 'الزبائن والموردون'], ['accounts', 'الصناديق والبنوك'], ['more', 'مستودعات وتصنيفات'], ['conflicts', 'تعارض الباركودات' + (cat.conflicts?.length ? ` (${cat.conflicts.length})` : '')], ...(canEdit && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust') ? [['import', 'استيراد من شيت']] : [])], 'products', async t => {
     if (t === 'products') return productsTab(canEdit);
     if (t === 'import') return sheetImport();
     if (t === 'conflicts') return conflictsTab(can(ctx.perms, 'users.manage'));
@@ -412,6 +413,7 @@ async function items(ctx) {
     if (t === 'accounts') return accountsTab(can(ctx.perms, 'finance.manage'));
     return moreTab(canEdit, can(ctx.perms, 'finance.manage'));
   });
+  return h('div',{class:'mk-workspace mk-catalog-workspace'},workspaceHeading('الكتالوج','الأصناف والجهات','الأصناف ووحداتها، والجهات المرتبطة بشغلك.','package'),workTabs);
 }
 const PSTATUS = [['active', 'فعّال'], ['paused', 'موقوف مؤقتاً'], ['no_sale', 'ممنوع البيع'], ['no_purchase', 'ممنوع الشراء'], ['discontinued', 'متوقف نهائياً']];
 const PSTATUS_VISIBLE = ['active', 'no_sale', 'no_purchase'];
@@ -1004,16 +1006,33 @@ async function storeCard() {
     h('button', { class: 'btn', id: 'store-save', onclick: guardOnline(async () => { await saveStore({ ...Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value])), thermal_default: th.input.checked }); toast('حُفظت بيانات المحل', 'ok'); }) }, 'حفظ'));
 }
 async function settings(ctx) {
-  const { doLogout } = await import('./app.js'); const canU = can(ctx.perms, 'users.manage'); let members = null; if (canU && navigator.onLine) { try { const rows=await rpc('list_members', { p_business: B() }); if(Array.isArray(rows))members=rows; } catch {} }
-  const rolesAr = {owner:'مالك',manager:'مدير',cashier:'بائع'};
-  const email = h('input', { id: 'm-email', type: 'email', dir:'ltr', autocomplete:'off' }), role = sel([['cashier', 'بائع'], ['manager', 'مدير']], 'cashier', { id: 'm-role' });
-  return h('div', {}, top('الإعدادات'), canU ? h('div', { class: 'card' }, h('h3', {}, 'المستخدمون'), members ? dataTable([['البريد', m => m.email], ['الدور', m => m.roles.map(code=>rolesAr[code]||code).join('، ')], ['نشط', m => m.active ? 'نعم' : 'لا'], ['', m => (m.active && m.user_id !== getSession()?.user?.id) ? h('button', { class: 'btn sm bad', dataset: { user: m.user_id }, onclick: async () => { if (!(await confirmBox('إيقاف المستخدم ' + m.email + '؟ لن يستطيع الدخول لهذه المنشأة، وتبقى سجلاته.'))) return; await guardOnline(async () => { await rpc('deactivate_member', { p_business: B(), p_user: m.user_id }); toast('أُوقف المستخدم', 'ok'); rerender(); })(); } }, iconEl('lock'), 'إيقاف') : null]], members, {stack:true}) : h('p',{role:'status'},navigator.onLine?'ما قدرنا نتحقق من المستخدمين. حدّث الصفحة لتعيد المحاولة.':'اتصل بالإنترنت لعرض المستخدمين.'),
-    h('div', { class: 'row' }, field('بريد مستخدم مسجّل في النظام', email), field('الدور', role), h('button', { class: 'btn', id: 'add-member', onclick: guardOnline(async () => { await rpc('add_member', { p_business: B(), p_email: email.value, p_role_code: role.value }); toast('أُضيف المستخدم', 'ok'); rerender(); }) }, 'إضافة'))) : null,
-    canU ? serverLogCard() : null, (canU || can(ctx.perms, 'reports.view_cost')) ? auditCard() : null,
-    canU ? await storeCard() : null,
-    canU ? saleSignatureCard(B()) : null,
-    (can(ctx.perms, 'catalog.manage') && can(ctx.perms, 'finance.manage') && can(ctx.perms, 'inventory.adjust')) ? importCard() : null,
-    h('div', { class: 'card' }, h('p', {}, 'الجهاز: ' + (SY.state.device || '—')), h('button', { class: 'btn bad', id: 'logout', onclick: async () => { const c = await SY.counts(), waiting = c.pending+c.sending; if (waiting && !(await confirmBox(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`))) return; doLogout(); } }, 'تسجيل الخروج')));
+  const {doLogout}=await import('./app.js');const canU=can(ctx.perms,'users.manage');let members=null;
+  if(canU&&navigator.onLine){try{const rows=await rpc('list_members',{p_business:B()});if(Array.isArray(rows))members=rows;}catch{}}
+  const rolesAr={owner:'مالك',manager:'مدير',cashier:'بائع'};
+  const email=h('input',{id:'m-email',type:'email',dir:'ltr',autocomplete:'off'}),role=sel([['cashier','بائع'],['manager','مدير']],'cashier',{id:'m-role'});
+  const self=getSession()?.user?.id;
+  const memberRows=members?(members.length?h('ul',{class:'mk-member-list'},members.map(m=>{
+    const roleText=m.roles.map(code=>rolesAr[code]||code).join('، ');
+    return h('li',{},h('span',{class:'mk-member-icon','aria-hidden':'true'},iconEl('users')),
+      h('div',{class:'mk-member-main'},h('bdi',{dir:'ltr'},m.email),h('span',{},roleText,m.user_id===self?' · حسابك':'')),
+      h('span',{class:'mk-member-status',dataset:{active:String(m.active)}},m.active?'نشط':'موقوف'),
+      m.active&&m.user_id!==self?h('button',{type:'button',class:'btn sec bad',dataset:{user:m.user_id},onclick:async()=>{
+        if(!(await confirmBox('إيقاف المستخدم '+m.email+'؟ لن يستطيع الدخول لهذه المنشأة، وتبقى سجلاته.')))return;
+        await guardOnline(async()=>{await rpc('deactivate_member',{p_business:B(),p_user:m.user_id});toast('أُوقف المستخدم','ok');rerender();})();
+      }},'إيقاف'):null);
+  })):h('p',{class:'muted'},'ما في مستخدمين مسجّلين لهالمنشأة.')):h('p',{role:'status'},navigator.onLine?'ما قدرنا نتحقق من المستخدمين. حدّث الصفحة لتعيد المحاولة.':'اتصل بالإنترنت لعرض المستخدمين.');
+  const add=h('button',{type:'button',class:'btn',id:'add-member',onclick:guardOnline(async()=>{
+    await rpc('add_member',{p_business:B(),p_email:email.value,p_role_code:role.value});toast('أُضيف المستخدم','ok');rerender();
+  })},iconEl('plus'),'إضافة مستخدم');
+  const membersPanel=canU?h('section',{class:'mk-work-panel',id:'mk-members'},sectionHead('المستخدمون','الأدوار وحالة الوصول لهالمنشأة.','users'),memberRows,
+    h('details',{class:'mk-work-add',open:true},h('summary',{},'إضافة مستخدم موجود'),h('div',{class:'mk-work-fields'},field('بريد مستخدم مسجّل في النظام',email),field('الدور',role)),add)):null;
+  const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading('مساحة العمل','الإعدادات','المستخدمون، بيانات الفاتورة وأدوات المنشأة.','settings'),
+    h('div',{class:'mk-settings-grid'},membersPanel,canU?await storeCard():null,canU?saleSignatureCard(B()):null,
+      canU?serverLogCard():null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard():null,
+      (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard():null,
+      h('section',{class:'mk-work-panel'},sectionHead('هالجهاز',null,'lock'),h('p',{},'الجهاز: '+(SY.state.device||'—')),
+        h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await confirmBox(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`)))return;doLogout();}},'تسجيل الخروج'))));
+  return work;
 }
 // ---------------- كاشف الفواتير ----------------
 async function invoices(ctx){

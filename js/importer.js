@@ -2,6 +2,7 @@
 // القراءة محلية بالكامل في المتصفح (ZIP + XML دون مكتبات)، ثم تُرسل حمولة منظَّمة إلى RPC import_opening_data (معاينة ثم تنفيذ ذرّي).
 import { h, toast, errText, money } from './util.js';
 import { field, confirmBox } from './ui.js';
+import { sectionHead, metricRows, checkNotice } from './mikyal-workspace-ui.js';
 import { rpc, getSession } from './api.js';
 import * as SY from './sync.js';
 
@@ -123,10 +124,12 @@ export const sameImportScope = (a, root) => !!a.actor && !!a.business && a.actor
 export function importCard() {
   const file = h('input', { type: 'file', id: 'imp-file', accept: '.xlsx' }); const date = h('input', { type: 'date', id: 'imp-date' });
   const out = h('div', { id: 'imp-out', 'aria-live':'polite' }); let current = null, busy = false;
-  const root = h('div', { class:'card', id:'import-card' }), scope = captureImportScope();
+  const root = h('div', { class:'mk-work-panel mk-work-import', id:'import-card' }), scope = captureImportScope();
   const active = () => sameImportScope(scope, root);
   const show = (kind, items) => items.length ? h('ul', { class: kind === 'err' ? 'warn' : 'muted', dataset: { kind } }, ...items.map(x => h('li', {}, typeof x === 'string' ? x : x.message))) : null;
-  const summaryTable = s => h('div', { class: 'row', id: 'imp-summary' }, ...[['الأصناف', s.products], ['الوحدات', s.units], ['الباركودات', s.barcodes], ['الزبائن', s.customers], ['الموردون', s.suppliers], ['العمال', s.employees], ['الصناديق', s.cash_accounts], ['أسطر الجرد', s.opening_stock_lines], ['قيمة المخزون', money(s.opening_stock_value)]].map(([k,v])=>h('div',{class:'kpi'},h('span',{},k),h('b',{},String(v)))));
+  const summaryTable=s=>{
+    const metrics=metricRows([['الأصناف',s.products],['الوحدات',s.units],['الباركودات',s.barcodes],['الزبائن',s.customers],['الموردون',s.suppliers],['العمال',s.employees],['الصناديق',s.cash_accounts],['أسطر الجرد',s.opening_stock_lines],['قيمة المخزون',s.opening_stock_value==null?null:money(s.opening_stock_value)]]);metrics.id='imp-summary';return metrics;
+  };
   const lock = state => { busy = state; [file,date,checkBtn,root.querySelector('#imp-run')].filter(Boolean).forEach(x=>x.disabled=state); };
   const changed = () => { if(!current && !out.children.length)return; current = null; out.replaceChildren(h('p',{class:'muted'}, 'تغيّر الملف أو التاريخ. افحص الملف مرة ثانية قبل التنفيذ.')); };
   file.addEventListener('change',changed); date.addEventListener('input',changed);
@@ -143,9 +146,10 @@ export function importCard() {
       const r = await rpc('import_opening_data', { p_business: scope.business, p_payload: payload, p_dry_run: true });
       if (!active() || file.files[0] !== f || date.value !== dateInput) return;
       if (!date.value && payload.opening_date) date.value = payload.opening_date;
-      out.replaceChildren(...[summaryTable(r.summary), show('err', r.errors), show('warn', [...warn, ...r.warnings.map(w => w.message)])].filter(Boolean));
-      if (r.ok && !r.errors.length) { current = { payload, file:f, date:date.value }; out.append(h('p', { class: 'ok', id: 'imp-ok' }, 'الفحص ناجح: لن يُكتب شيء قبل أن تضغط «تنفيذ الاستيراد».'), h('button', { type:'button', class:'btn', id:'imp-run', disabled:true, onclick:run }, 'تنفيذ الاستيراد')); }
-      else out.append(h('p', { class: 'bad', id: 'imp-blocked' }, 'لا يمكن الاستيراد قبل إصلاح الأخطاء أعلاه في الملف.'));
+      const review=h('section',{class:'mk-work-check'},sectionHead('نتيجة فحص الأرصدة','قراءة من الخادم، بدون تسجيل.','clipboard-list'),summaryTable(r.summary),show('err',r.errors),show('warn',[...warn,...r.warnings.map(w=>w.message)]));
+      if(r.ok&&!r.errors.length){current={payload,file:f,date:date.value};review.append(checkNotice('imp-ok','الفحص ناجح: لن يُكتب شيء قبل أن تضغط «تنفيذ الاستيراد».'),h('button',{type:'button',class:'btn',id:'imp-run',disabled:true,onclick:run},'تنفيذ الاستيراد'));}
+      else review.append(h('p',{class:'bad',id:'imp-blocked'},'لا يمكن الاستيراد قبل إصلاح الأخطاء أعلاه في الملف.'));
+      out.replaceChildren(review);
     } catch (e) { if(active()) out.replaceChildren(h('p',{class:'bad',role:'alert'},'ما قدرنا نفحص الملف. ' + errText(e))); }
     finally { lock(false); }
   };
@@ -167,8 +171,7 @@ export function importCard() {
     finally { lock(false); }
   };
   const checkBtn = h('button', { type:'button', class: 'btn', id: 'imp-check', onclick: check }, 'فحص الملف');
-  root.append(h('h3', {}, 'استيراد من Excel (النظام v7.4)'),
-    h('p', { class: 'muted' }, 'يستورد: الأصناف ووحداتها وباركوداتها، والأرصدة الافتتاحية (الزبائن، الموردون، العمال، الصناديق، المخزون الافتتاحي). لا يستورد الفواتير ولا الحركات التاريخية. يُفحص الملف أولاً بلا أي كتابة.'),
-    h('div', { class: 'row' }, field('ملف v7.4 (.xlsx)', file), field('تاريخ الأرصدة الافتتاحية', date), checkBtn), out);
+  root.append(sectionHead('استيراد الأرصدة الافتتاحية','ملف Excel v7.4 للأصناف والوحدات والباركودات وأرصدة الجهات والصناديق والمخزون. ما بيستورد فواتير أو حركات قديمة.','download'),
+    h('div',{class:'mk-work-fields'},field('ملف v7.4 (.xlsx)',file),field('تاريخ الأرصدة الافتتاحية',date)),checkBtn,out);
   return root;
 }

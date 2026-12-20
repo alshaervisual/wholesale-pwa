@@ -91,7 +91,6 @@ async function accountDevice(bid, actor) {
 
 const clearAuthNotices = () => $('#toasts')?.replaceChildren();
 const authToast = (message, kind) => { clearAuthNotices(); toast(message,kind); };
-const authShell = (title, sub, ...content) => h('main', { class: 'auth' }, h('div', { class: 'auth-brand' }, h('div', { class: 'auth-logo mk-auth-mark', 'aria-hidden': 'true' }, mikyalMark()), h('span', {class:'mk-auth-wordmark'}, 'مكيال'), h('h1', {}, title), h('p', {}, sub)), ...content);
 function entryTheme() {
   const draw = () => {
     const dark = document.documentElement.dataset.theme === 'dark';
@@ -142,9 +141,19 @@ function renderLogin(mode = 'login') {
   $('#app').replaceChildren(entryShell(mode,f));
 }
 function renderSetup() {
-  const nm = h('input', { id: 'bname', required: true, placeholder: 'اسم المحل' });
-  $('#app').replaceChildren(authShell('إعداد منشأتك', 'سيُنشأ المستودع الرئيسي والصندوق وشجرة الحسابات والأدوار تلقائياً. أنت المالك.', h('form', { class: 'login card', onsubmit: async ev => { ev.preventDefault(); const btn=ev.currentTarget.querySelector('button'); if(btn.disabled)return; const name=nm.value.trim(); if(!name){authToast('اكتب اسم المحل أولاً','error');return;} btn.disabled=true; try { await API.rpc('create_business', { p_name: name }); clearAuthNotices(); await boot(); } catch (e) { authToast(errText(e), 'error'); } finally { btn.disabled=false; } } },
-    h('label', { for: 'bname' }, 'اسم المحل'), nm, h('button', { class: 'btn', style: 'width:100%;margin-top:20px', id: 'createbiz' }, 'إنشاء المنشأة'))));
+  const nm=h('input',{id:'bname',required:true,placeholder:'مثال: متجر الساحة',autocomplete:'organization'});
+  const form=h('form',{class:'mk-entry-form mk-entry-setup-form',onsubmit:async ev=>{
+    ev.preventDefault();const btn=ev.currentTarget.querySelector('button');if(btn.disabled)return;
+    const name=nm.value.trim();if(!name){authToast('اكتب اسم المحل أولاً','error');return;}
+    btn.disabled=true;try{await API.rpc('create_business',{p_name:name});clearAuthNotices();await boot();}catch(e){authToast(errText(e),'error');}finally{btn.disabled=false;}
+  }},h('h2',{},'اسم المنشأة'),h('p',{class:'mk-entry-setup-copy'},'اختَر الاسم اللي بدك يظهر في مساحة العمل.'),
+     h('div',{class:'mk-entry-field'},h('label',{for:'bname'},'اسم المحل'),h('div',{class:'mk-entry-input'},icon('store'),nm)),
+     h('button',{type:'submit',class:'mk-entry-submit',id:'createbiz'},'إنشاء المنشأة',icon('left')));
+  const hero=h('section',{class:'mk-entry-hero'},h('span',{class:'mk-entry-kicker'},'البداية مع مكيال'),h('h1',{id:'mk-entry-title'},'إعداد منشأتك'),h('p',{},'بتبدأ بمستودع وصندوق وحسابات جاهزة. إنت المالك.'));
+  const defaults=h('ul',{class:'mk-entry-ready','aria-label':'ما يتم تجهيزه تلقائياً'},[['package','المستودع الرئيسي'],['wallet','صندوق نقدي'],['list','شجرة الحسابات والأدوار']].map(([glyph,label])=>h('li',{},icon(glyph),label)));
+  $('#app').replaceChildren(h('main',{class:'mk-entry mk-entry-setup',lang:'ar','aria-labelledby':'mk-entry-title'},h('div',{class:'mk-entry-wrap'},
+    h('header',{class:'mk-entry-top'},h('div',{class:'mk-entry-brand'},h('span',{class:'mk-entry-logo','aria-hidden':'true'},mikyalMark()),h('strong',{},'مكيال')),entryTheme()),
+    h('div',{class:'mk-entry-grid'},h('div',{class:'mk-entry-setup-side'},hero,defaults),form))));
 }
 
 let current = 'dashboard';

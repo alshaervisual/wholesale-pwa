@@ -71,3 +71,97 @@ body:has(.mk-entry){background:var(--ground);color:var(--ink)}
 @media (max-width:350px){.mk-entry{padding-inline:14px}.mk-entry-hero{padding-inline:15px}.mk-entry-form{padding-inline:12px}}
 @media print{.mk-legacy-dock-host{display:none!important}}
 @media (min-width:960px){.mk-home.mk-home-board nav.mk-bottom.mk-mobile-dock{display:none}}
+/* The administrative flows use the same foundations, including their actual inputs, rows and results. */
+.mk-entry-setup-side{display:grid;gap:12px;min-width:0}
+.mk-entry-setup .mk-entry-hero{min-height:146px}
+.mk-entry-ready{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.mk-entry-ready li{display:grid;justify-items:start;align-content:start;gap:4px;padding:9px 8px;min-width:0;border:1px solid var(--rule);border-radius:var(--r-control);background:var(--paper);color:var(--dim);font-size:11px;line-height:1.45}
+.mk-entry-ready svg.ic{width:17px;height:17px;color:var(--brand)}
+.mk-entry-setup .mk-entry-setup-form{align-content:start;align-self:start;padding-bottom:16px}
+.mk-entry-setup-form h2{font-size:19px;margin:0;line-height:1.4;color:var(--ink)}
+.mk-entry-setup-copy{margin:-8px 0 0;color:var(--dim);font-size:12px}
+.mk-entry-setup-form .mk-entry-input>input{direction:rtl;text-align:right;padding-inline:40px 10px}
+body:has(.mk-workspace){background:var(--ground);color:var(--ink)}
+#app:has(.mk-workspace) #statusbar{background:var(--paper);color:var(--dim);border-color:var(--rule);box-shadow:none;font-size:12px;padding-block:8px;gap:8px}
+#app:has(.mk-workspace) #statusbar .iconbtn{margin:0;border-color:var(--rule);border-radius:var(--r-control);color:var(--ink);background:var(--paper)}
+#app:has(.mk-workspace) #statusbar .dot{background:var(--brand)}
+#app:has(.mk-workspace) #statusbar .dot.off{background:var(--err)}
+#app:has(.mk-workspace) #statusbar .dot.sync{background:var(--warn)}
+#app:has(.mk-workspace) .shell>.side{background:var(--paper);color:var(--dim);border-inline-end:1px solid var(--rule)}
+#app:has(.mk-workspace) .shell>.side a.on{background:var(--brand-quiet);color:var(--brand)}
+#app:has(.mk-workspace) .shell>.side a:hover{background:var(--tint)}
+#app:has(.mk-workspace) .shell>.side h1{color:var(--ink)}
+#app:has(.mk-workspace) .shell>.side h1 i{background:var(--brand)}
+.mk-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:980px;margin-inline:auto;font-family:'Mikyal Arabic','Mikyal Inter',Tajawal,system-ui,sans-serif;font-size:14px;line-height:1.65;color:var(--ink)}
+.mk-workspace :is(h1,h2,h3,h4,p){margin:0}
+.mk-workspace .muted,.mk-workspace .u-hint{color:var(--dim)}
+.mk-work-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:16px 15px;background:var(--hero);color:var(--hero-ink);border-radius:var(--r-card)}
+.mk-work-kicker{font-size:11px;color:var(--hero-dim)}
+.mk-work-heading h1{font-size:26px;line-height:1.42;margin-block:2px 3px}
+.mk-work-heading p{color:var(--hero-dim);font-size:12px}
+.mk-work-symbol{display:grid;place-items:center;flex:none;inline-size:34px;block-size:34px;border-radius:10px;background:var(--brand-quiet);color:var(--brand)}
+.mk-work-symbol svg.ic{inline-size:18px;block-size:18px}
+.mk-work-heading .mk-work-symbol{background:transparent;color:var(--hero-ink);border:1px solid var(--hero-rule)}
+.mk-settings-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.mk-workspace :is(.mk-work-panel,.card){margin:0;min-width:0;padding:14px;border:1px solid var(--rule);border-radius:var(--r-card);background:var(--paper);color:var(--ink);box-shadow:none}
+.mk-workspace .mk-work-panel{display:grid;gap:12px}
+.mk-workspace .card[hidden]{display:none}
+.mk-workspace .card h3::before,.mk-workspace .card h3::after{content:none!important}
+.mk-workspace .card h3{padding:0;color:var(--ink);font-size:17px}
+.mk-work-section-head{display:flex;align-items:center;gap:9px;min-width:0}
+.mk-work-section-head h2{font-size:17px;line-height:1.45}
+.mk-work-section-head p{font-size:12px;color:var(--dim);line-height:1.62}
+.mk-member-list{display:grid;gap:0;margin:0;padding:0;list-style:none;border-block-start:1px solid var(--rule)}
+.mk-member-list li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:5px 8px;padding-block:8px;border-block-end:1px solid var(--rule);min-width:0}
+.mk-member-icon{grid-column:1;grid-row:1/span 2;display:grid;place-items:center;width:30px;height:30px;background:var(--tint);border-radius:8px;color:var(--dim)}
+.mk-member-icon svg{width:15px;height:15px}
+.mk-member-main{display:grid;gap:2px;grid-column:2;min-width:0;font-size:12px;color:var(--dim)}
+.mk-member-main bdi{font-family:'Mikyal Inter',system-ui,sans-serif;text-align:right;color:var(--ink);overflow-wrap:anywhere}
+.mk-member-status{grid-column:3;font-size:10px;padding:2px 6px;border-radius:999px;color:var(--dim);background:var(--tint);text-align:center}
+.mk-member-status[data-active=true]{color:var(--ok);background:var(--ok-bg)}
+.mk-member-list .btn{grid-column:2/-1;justify-self:start}
+.mk-work-add{display:grid;padding:9px 10px;border-radius:var(--r-control);background:var(--tint);color:var(--ink)}
+.mk-work-add>summary{cursor:pointer;font-weight:650;padding-block:4px}
+.mk-work-add[open]>summary{margin-block-end:5px}
+.mk-work-add .btn{margin-block-start:8px}
+.mk-workspace :is(.mk-work-fields,.si-map){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;align-items:end;min-width:0}
+.mk-workspace :is(.mk-work-fields,.si-map)>div{display:grid;gap:4px;min-width:0}
+.mk-workspace label{margin:0;line-height:1.5;color:var(--ink);font-size:12px;font-weight:650}
+.mk-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;min-height:46px;margin:0;padding:7px 9px;border:1px solid var(--field);border-radius:var(--r-control);background:var(--paper);color:var(--ink);font-size:16px;line-height:1.45;box-shadow:none}
+.mk-workspace input[type=file]{min-height:46px;font-size:12px;white-space:normal}
+.mk-workspace input::file-selector-button{font:inherit;padding:5px 7px;border:0;border-radius:7px;background:var(--brand-quiet);color:var(--brand);margin-inline-end:5px;cursor:pointer}
+.mk-workspace input[type=checkbox]{accent-color:var(--brand)}
+.mk-workspace .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:100%;min-height:44px;height:auto;padding:6px 12px;cursor:pointer;border:1px solid var(--brand);border-radius:var(--r-control);background:var(--brand);color:var(--on-brand);font-family:inherit;font-size:13px;font-weight:700;line-height:1.5;box-shadow:none;transform:none}
+.mk-workspace .btn:is(:hover,:active){filter:brightness(.96);box-shadow:none;transform:none}
+.mk-workspace .btn.sec{border-color:var(--rule);background:var(--paper);color:var(--brand)}
+.mk-workspace .btn.bad{border-color:var(--err);background:var(--paper);color:var(--err)}
+.mk-workspace .btn:disabled{cursor:not-allowed;opacity:.5}
+.mk-workspace :is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--brand);outline-offset:2px;box-shadow:none}
+.mk-workspace .tabs{display:flex;gap:3px;max-width:100%;overflow:auto;background:transparent;border:0;border-block-end:1px solid var(--rule);border-radius:0;padding:0;margin-block-end:12px;box-shadow:none;scrollbar-width:thin}
+.mk-workspace .tabs button{flex:none;min-height:44px;padding:5px 9px;white-space:nowrap;border:0;border-radius:0;background:none;color:var(--dim);font-size:12px;font-weight:650;box-shadow:none}
+.mk-workspace .tabs button.on{color:var(--brand);box-shadow:inset 0 -3px var(--brand);font-weight:720}
+.mk-workspace .sect{background:transparent;border:0;padding:0;margin:0}
+.mk-workspace .sect>summary{color:var(--ink);font-size:15px;padding:3px;cursor:pointer}
+.mk-workspace .mk-work-import :is(#imp-out,#si-out,#si-body):empty{display:none}
+.mk-work-stage,.mk-work-check{display:grid;gap:10px;margin:0;padding:12px;border:1px solid var(--rule);border-radius:var(--r-card);background:var(--ground);min-width:0}
+.mk-workspace .mk-work-check{margin-block-start:10px}
+.mk-work-actions{display:flex;flex-wrap:wrap;gap:5px}
+.mk-work-metrics{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;padding:1px;background:var(--rule);border-radius:var(--r-control);overflow:hidden}
+.mk-work-metrics>div{display:grid;align-content:start;gap:1px;min-width:0;padding:6px 8px;background:var(--paper)}
+.mk-work-metrics dt{font-size:11px;color:var(--dim)}
+.mk-work-metrics dd{margin:0;font-family:'Mikyal Inter','Mikyal Arabic',system-ui,sans-serif;font-size:16px;font-weight:720;color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.mk-work-notice{display:flex;align-items:flex-start;gap:6px;padding:8px;border-radius:var(--r-control);background:var(--ok-bg);color:var(--ok);font-size:12px}
+.mk-work-notice svg.ic{width:15px;height:15px;margin-top:2px}
+.mk-workspace :is(.warn,.bad):not(.btn){color:var(--err)}
+.mk-workspace .mk-work-import-rows{max-width:100%;overflow:auto}
+.mk-workspace .mk-work-import-rows :is(table,thead,tbody,tr,td){background:transparent;color:var(--ink);border-color:var(--rule);box-shadow:none}
+.mk-workspace .mk-work-import-rows td:before{color:var(--dim);font-size:11px}
+.mk-workspace .mk-work-import-rows tr{border-radius:var(--r-control)}
+.mk-workspace .mk-work-import-rows .si-in{min-width:0!important}
+body:has(.mk-workspace) .modal-bg .modal{border:1px solid var(--rule);border-radius:var(--r-sheet);background:var(--paper);color:var(--ink);box-shadow:none}
+body:has(.mk-workspace) .modal-bg .modal .btn{border:1px solid var(--brand);border-radius:var(--r-control);background:var(--brand);color:var(--on-brand);box-shadow:none;min-height:44px}
+body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);background:var(--paper);color:var(--ink)}
+@media (min-width:850px){.mk-entry-setup-side{gap:9px}.mk-entry-setup .mk-entry-hero{min-height:235px}.mk-entry-setup .mk-entry-setup-form{align-self:stretch}}
+@media (min-width:1050px){.mk-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.mk-settings-grid .mk-work-import{grid-column:1/-1}.mk-work-heading{padding:20px}.mk-work-metrics{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}}
+@media (max-width:1049px){.mk-work-metrics>div:last-child:nth-child(odd){grid-column:1/-1}}
+.mk-work-import #si-server{margin-block:0 10px}

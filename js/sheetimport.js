@@ -3,6 +3,7 @@
 // سعر الشراء لكل وحدة يُحفظ بعد الاستيراد عبر مسار الكتالوج العادي (product_units.default_purchase_price).
 import { h, toast, errText, num, fmt, today, uuid } from './util.js';
 import { field, confirmBox } from './ui.js';
+import { sectionHead, metricRows, checkNotice } from './mikyal-workspace-ui.js';
 import { readWorkbook, captureImportScope, sameImportScope } from './importer.js';
 import { cat, loadCatalog } from './data.js';
 import { rpc } from './api.js';
@@ -72,7 +73,7 @@ const sha = async o => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 
 export function sheetImport() {
   const st = { wb: null, sheets: [], sheet: '', grid: [], cols: 0, headRow: 1, map: {}, rows: [], fileName: '' };
-  const root = h('div', { class: 'card', id: 'sheet-import' });
+  const root = h('div', { class: 'mk-work-panel mk-work-import', id: 'sheet-import' });
   const scope=captureImportScope(), active=()=>sameImportScope(scope,root);
   let ready=null, busy=false, edition=0, selecting=0;
   const lock=b=>{busy=b; root.inert=b;};
@@ -121,11 +122,10 @@ export function sheetImport() {
     const sheetSel = h('select', { id: 'si-sheet', onchange: e => pickSheet(e.target.value).catch(e=>{if(active())toast(errText(e),'error');}) }, st.sheets.map(n => h('option', { value: n, selected: n === st.sheet }, n)));
     const headI = h('input', { id: 'si-head', type: 'number', min: '1', max: '50', value: st.headRow, style: 'max-width:90px', onchange: e => { st.headRow = Math.max(1, +e.target.value || 1); resetRows(); guess(); render(); } });
     const mapGrid = h('div', { class: 'si-map' }, FIELDS.map(f => field(f.label + (f.req ? ' *' : ''), h('select', { class: 'si-col', dataset: { k: f.k }, onchange: e => { st.map[f.k] = e.target.value === '' ? null : +e.target.value; resetRows(); } }, opts.map(([v, t]) => h('option', { value: v, selected: String(st.map[f.k] ?? '') === v }, t))))));
-    body.replaceChildren(
-      h('div', { class: 'row' }, field('الورقة (الشيت)', sheetSel), field('رقم سطر العناوين', headI), field('اسم الوحدة الصغرى (ثابت)', smallI)),
-      h('h4', {}, 'اربط أعمدة الملف بالحقول'), h('p', { class: 'muted' }, 'جرى تخمين الأعمدة من عناوينها؛ غيّر أي ربط أو اختر «لا تستورد». الحقل المميّز بنجمة إلزامي.'), mapGrid,
-      h('div', { class: 'row' }, field('تاريخ الجرد الافتتاحي', dateI), field('وحدة الكمية', qtyUnit)),
-      h('button', { class: 'btn', id: 'si-preview', onclick: preview }, 'معاينة وتعديل الصفوف'));
+    body.replaceChildren(h('section',{class:'mk-work-stage'},sectionHead('ربط أعمدة الملف','عدّل الحقول اللي بدك تستوردها. الحقل المميّز بنجمة إلزامي.','list'),
+      h('div',{class:'mk-work-fields'},field('الورقة (الشيت)',sheetSel),field('رقم سطر العناوين',headI),field('اسم الوحدة الصغرى (ثابت)',smallI)),mapGrid,
+      h('div',{class:'mk-work-fields'},field('تاريخ الجرد الافتتاحي',dateI),field('وحدة الكمية',qtyUnit)),
+      h('button',{type:'button',class:'btn',id:'si-preview',onclick:preview},'معاينة وتعديل الصفوف')));
   };
 
   const drawRows = () => {
@@ -135,16 +135,17 @@ export function sheetImport() {
     const { payload, problems } = toPayload(st.rows, opt); st.payload = payload; st.problems = problems;
     const inc = st.rows.filter(r => r.include).length;
     const cell = (R, k, w = 90, t = 'text') => h('input', { class: 'si-in', dataset: { k }, type: t, style: `min-width:${w}px`, value: R[k] ?? '', oninput: e => { invalidate(); R[k] = t === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value; }, onchange: drawRows });
-    const tbl = h('div', { class: 'tw stack' }, h('table', { class: 'si-table' }, h('thead', {}, h('tr', {}, ['✓', 'سطر', 'الاسم', 'الوحدة الأكبر', 'داخلها', 'سعر الشراء', 'سعر البيع', 'باركود العبوة', 'باركود الصغرى', 'الكمية', 'ملاحظات'].map(t => h('th', {}, t)))),
+    const tbl = h('div', { class: 'tw stack mk-work-import-rows' }, h('table', { class: 'si-table' }, h('thead', {}, h('tr', {}, ['✓', 'سطر', 'الاسم', 'الوحدة الأكبر', 'داخلها', 'سعر الشراء', 'سعر البيع', 'باركود العبوة', 'باركود الصغرى', 'الكمية', 'ملاحظات'].map(t => h('th', {}, t)))),
       h('tbody', {}, st.rows.map(R => h('tr', { class: R.problems?.length ? (R.exists ? 'si-skip' : 'si-bad') : '', dataset: { src: R.src } },
         h('td', { dataset: { label: 'استيراد' } }, h('input', { type: 'checkbox', class: 'si-inc', checked: R.include, 'aria-label': 'استيراد السطر ' + R.src, onchange: e => { R.include = e.target.checked; drawRows(); } })), h('td', { dataset: { label: 'السطر' } }, String(R.src)),
         h('td', { dataset: { label: 'الاسم' } }, cell(R, 'name', 160)), h('td', { dataset: { label: 'الوحدة الأكبر' } }, cell(R, 'pack', 80)), h('td', { dataset: { label: 'داخلها' } }, cell(R, 'contain', 70, 'number')), h('td', { dataset: { label: 'سعر الشراء' } }, cell(R, 'buy', 80, 'number')), h('td', { dataset: { label: 'سعر البيع' } }, cell(R, 'sale', 80, 'number')),
         h('td', { dataset: { label: 'باركود العبوة' } }, cell(R, 'bcPack', 120)), h('td', { dataset: { label: 'باركود الصغرى' } }, cell(R, 'bcSmall', 120)), h('td', { dataset: { label: 'الكمية' } }, cell(R, 'qty', 70, 'number')), h('td', { class: 'u-hint', dataset: { label: 'ملاحظات' } }, (R.problems || []).join('، ')))))));
     const s = payload;
-    out.replaceChildren(h('div', { class: 'row', id: 'si-summary' }, ...[['صفوف محددة', inc], ['ستُنشأ أصناف', s.products.length], ['بجرد افتتاحي', s.opening_stock.length], ['مشاكل', problems.length]].map(([l, v]) => h('div', { class: 'kpi' }, h('span', {}, l), h('b', {}, String(v))))),
-      problems.length ? h('ul', { class: 'warn', id: 'si-problems' }, problems.slice(0, 40).map(x => h('li', {}, x))) : null,
-      h('div', { class: 'row' }, h('button', { class: 'btn sec', onclick: () => { st.rows.forEach(r => r.include = true); drawRows(); } }, 'تحديد الكل'), h('button', { class: 'btn sec', onclick: () => { st.rows.forEach(r => r.include = false); drawRows(); } }, 'إلغاء الكل'), h('button', { class: 'btn sec', onclick: () => { st.rows.forEach(r => { if (r.problems?.length) r.include = false; }); drawRows(); } }, 'استبعاد الصفوف ذات المشاكل')),
-      tbl, h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn', id: 'si-check', disabled: !s.products.length || !!problems.length, onclick: check }, 'فحص مع الخادم (بلا كتابة)')));
+    const metrics=metricRows([['صفوف محددة',inc],['ستُنشأ أصناف',s.products.length],['بجرد افتتاحي',s.opening_stock.length],['مشاكل',problems.length]]);metrics.id='si-summary';
+    out.replaceChildren(h('section',{class:'mk-work-stage'},sectionHead('مراجعة الصفوف','اختَر الصفوف المطلوبة وراجع القيم قبل فحص الخادم.','clipboard-list'),metrics,
+      problems.length?h('ul',{class:'warn',id:'si-problems'},problems.slice(0,40).map(x=>h('li',{},x))):null,
+      h('div',{class:'mk-work-actions'},h('button',{type:'button',class:'btn sec',onclick:()=>{st.rows.forEach(r=>r.include=true);drawRows();}},'تحديد الكل'),h('button',{type:'button',class:'btn sec',onclick:()=>{st.rows.forEach(r=>r.include=false);drawRows();}},'إلغاء الكل'),h('button',{type:'button',class:'btn sec',onclick:()=>{st.rows.forEach(r=>{if(r.problems?.length)r.include=false;});drawRows();}},'استبعاد الصفوف ذات المشاكل')),
+      tbl,h('button',{type:'button',class:'btn',id:'si-check',disabled:!s.products.length||!!problems.length,onclick:check},'فحص مع الخادم (بلا كتابة)')));
   };
   const preview = () => {
     if (st.map.name == null) return toast('اربط عمود «اسم الصنف» أولاً', 'error');
@@ -152,7 +153,7 @@ export function sheetImport() {
     for (let r = st.headRow; r < st.grid.length; r++) { const row = st.grid[r] || []; const nm = txt(row[st.map.name]); if (!nm) continue; rows.push(buildRow(st.grid, r, st.map, opt)); }
     if (!rows.length) return toast('لا صفوف تحت سطر العناوين', 'error'); st.rows = rows; drawRows();
   };
-  const status = msg => {out.querySelector('#si-server')?.remove();const node=h('div',{id:'si-server'},h('p',{role:'status'},msg));out.append(node);return node;};
+  const status=(msg,title)=>{out.querySelector('#si-server')?.remove();const node=h('section',{id:'si-server',class:'mk-work-check'},title?sectionHead(title,'المعلومات اللي فحصها الخادم، قبل أي كتابة.','clipboard-list'):null,msg?h('p',{role:'status'},msg):null);out.prepend(node);return node;};
   const errors = (list, id)=>list?.length?h('ul',{class:'warn',id},list.map(x=>h('li',{},x.message))):null;
   const check = async () => {
     if(busy || !active())return;
@@ -166,11 +167,12 @@ export function sheetImport() {
       if(!active()||rev!==edition)return;
       const r = await rpc('import_opening_data', { p_business:scope.business, p_payload:p, p_dry_run:true });
       if(!active()||rev!==edition)return;
-      const box=status(`الخادم: أصناف ${r.summary.products} • وحدات ${r.summary.units} • باركودات ${r.summary.barcodes} • أسطر جرد ${r.summary.opening_stock_lines} • قيمة المخزون ${fmt(r.summary.opening_stock_value)}`);
+      const box=status(null,'نتيجة فحص جدول الأصناف');
+      box.append(metricRows([['الأصناف',r.summary.products],['الوحدات',r.summary.units],['الباركودات',r.summary.barcodes],['أسطر الجرد',r.summary.opening_stock_lines],['قيمة المخزون',r.summary.opening_stock_value==null?null:fmt(r.summary.opening_stock_value)]]));
       box.append(...[errors(r.warnings,'si-srv-warn'), errors(r.errors,'si-srv-err')].filter(Boolean));
       if(r.ok && !r.errors.length){
         ready={p,rev,rows:st.rows.filter(x=>x.include&&!x.exists&&x.buy>0).map(x=>({name:x.name,buy:x.buy,conv:x.conv,units:x.units.map(u=>({...u}))}))};
-        box.append(h('p',{class:'ok',id:'si-ok'},'الفحص ناجح: لن يُكتب شيء قبل «تنفيذ الاستيراد».'),h('button',{type:'button',class:'btn',id:'si-run',onclick:run},'تنفيذ الاستيراد'));
+        box.append(checkNotice('si-ok','الفحص ناجح: لن يُكتب شيء قبل «تنفيذ الاستيراد».'),h('button',{type:'button',class:'btn',id:'si-run',onclick:run},'تنفيذ الاستيراد'));
       }
     } catch (e) { if(active())status('تعذّر فحص الصفوف. '+errText(e)); }
     finally {lock(false);}
@@ -215,8 +217,7 @@ export function sheetImport() {
   };
   for(const input of [dateI,smallI,qtyUnit])input.addEventListener('change',()=>{if(!busy&&st.rows.length)drawRows();});
   file.addEventListener('change', loadFile);
-  root.append(h('h3', {}, 'استيراد الأصناف من شيت'),
-    h('p', { class: 'muted' }, 'من جوجل شيت: ملف ← تنزيل ← Microsoft Excel (.xlsx) أو CSV، ثم اخترْه هنا. تتحكم أنت في الورقة والأعمدة والصفوف وتعدّل أي قيمة قبل الاستيراد. يُنشئ الأصناف الجديدة فقط (الموجود مسبقاً يُتخطى ولا يُدمج صامتاً) ولا يستورد فواتير أو حركات.'),
-    field('ملف الشيت (.xlsx / .csv)', file), body, out);
+  root.append(sectionHead('استيراد جدول الأصناف','نزّل الجدول كملف Excel أو CSV. بتختار الأعمدة والصفوف، وبتراجعها قبل ما تنحفظ. الأصناف الموجودة بتنترك زي ما هي، والفواتير ما بتتنقل.','download'),
+    h('div',{class:'mk-work-fields'},field('ملف الشيت (.xlsx / .csv)',file)),body,out);
   return root;
 }
