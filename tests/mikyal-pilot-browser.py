@@ -128,7 +128,7 @@ def gallery(browser,origin,out,axe_path):
         assert [(i['unit_id'],i['qty'],i['price'],i['discount']) for i in sent[0]['payload']['items']]==[('rice-base',2,24.5,2.33),('oil-base',3,32,2.67)]
         p.screenshot(path=out/f'posted-{tag}.png',animations='disabled');assert not failures,(tag,failures);assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),tag;c.close()
 
-def compare(browser,origins,runs):
+def compare(browser,origins,runs,baseline_pilot=False):
     all_stats={}
     # Same fixture RPC latency and CPU slowdown. Cold HTTP/cache profile per run; auth session seeded identically.
     for key,origin in origins.items():
@@ -137,7 +137,10 @@ def compare(browser,origins,runs):
             c,p,calls,_,_,failures,_=setup(browser,origin,delay=110,original=key=='before')
             client=c.new_cdp_session(p);client.send('Network.enable');client.send('Network.setCacheDisabled',{'cacheDisabled':True});client.send('Emulation.setCPUThrottlingRate',{'rate':4});client.send('Network.emulateNetworkConditions',{'offline':False,'latency':100,'downloadThroughput':200000,'uploadThroughput':80000,'connectionType':'cellular3g'})
             p.goto(origin+'/index.html',wait_until='commit')
-            shell='.shell' if key=='before' else '.mk-content'; numbers='#kpis .kpi' if key=='before' else '.mk-summary-body[data-state="ok"] .mk-hero'
+            if key=='before' and not baseline_pilot:
+                shell,numbers='.shell','#kpis .kpi'
+            else:
+                shell,numbers='.mk-content','.mk-summary-body[data-state="ok"] dd bdi'
             v=p.evaluate('''async ([shell,metrics])=>{const timings={};function info(){if(!timings.firstShell && document.querySelector(shell))timings.firstShell=performance.now();if(!timings.confirmedFigures&&document.querySelector(metrics))timings.confirmedFigures=performance.now();}return new Promise((resolve,reject)=>{const watcher=new MutationObserver(()=>{info();if(timings.firstShell&&timings.confirmedFigures){watcher.disconnect();resolve(timings);}});info();if(timings.firstShell&&timings.confirmedFigures){resolve(timings);return;}watcher.observe(document,{childList:true,attributes:true,subtree:true});setTimeout(()=>{watcher.disconnect();reject(Error('Timed out watching ready markers '+JSON.stringify(timings)));},14000);});}''',[shell,numbers])
             resources=p.evaluate("performance.getEntriesByType('resource').toJSON ? performance.getEntriesByType('resource').toJSON() : performance.getEntriesByType('resource').map(x=>x.toJSON())")
             js=[x for x in resources if urlsplit(x['name']).path.endswith('.js') and '/js/' in x['name']]
@@ -147,7 +150,7 @@ def compare(browser,origins,runs):
     return all_stats
 
 if __name__=='__main__':
-    ap=argparse.ArgumentParser();ap.add_argument('--out',type=Path,required=True);ap.add_argument('--baseline',type=Path);ap.add_argument('--runs',type=int,default=10);ap.add_argument('--gallery',action='store_true');a=ap.parse_args();a.out.mkdir(parents=True,exist_ok=True)
+    ap=argparse.ArgumentParser();ap.add_argument('--out',type=Path,required=True);ap.add_argument('--baseline',type=Path);ap.add_argument('--baseline-pilot',action='store_true',help='Use the dashboard markers for a baseline that already includes the Home pilot');ap.add_argument('--runs',type=int,default=10);ap.add_argument('--gallery',action='store_true');a=ap.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     app,origin=server(ROOT)
     try:
         with sync_playwright() as pw:
@@ -155,7 +158,7 @@ if __name__=='__main__':
             if a.gallery:gallery(b,origin,a.out,os.environ.get('MIKYAL_AXE_JS'));print('Mobile & desktop pilot tests passed.')
             if a.baseline:
                 srv,before=server(a.baseline)
-                try:result=compare(b,{'before':before,'pilot':origin},a.runs)
+                try:result=compare(b,{'before':before,'pilot':origin},a.runs,a.baseline_pilot)
                 finally:srv.shutdown()
                 (a.out/'pilot-performance.json').write_text(json.dumps(result,indent=2));print(json.dumps({k:{i:v for i,v in a.items() if i!='runs'} for k,a in result.items()}))
             b.close()

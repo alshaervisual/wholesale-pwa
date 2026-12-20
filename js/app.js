@@ -20,9 +20,30 @@ if ('serviceWorker' in navigator) {
   if(document.readyState==='complete')installWorker();else addEventListener('load',installWorker,{once:true});
 }
 
+const homeModule = () => import('./mikyal-home.js');
+let routeStyleRequest;
+const routeStyles = () => routeStyleRequest ??= Promise.allSettled([...document.querySelectorAll('link[data-route-style]')].map(link => {
+  if (link.sheet) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const finish = error => {
+      link.onload = link.onerror = null;
+      if (error) { link.removeAttribute('href'); reject(Error('ROUTE_STYLE_UNAVAILABLE')); }
+      else resolve();
+    };
+    link.onload = () => finish(false);
+    link.onerror = () => finish(true);
+    link.href = link.dataset.routeStyle;
+  });
+})).then(results => {
+  if (results.some(r => r.status === 'rejected')) { routeStyleRequest = undefined; throw Error('ROUTE_STYLE_UNAVAILABLE'); }
+});
+
 async function boot() {
   await API.loadSession();
   if (!API.getSession()) return renderLogin();
+  // Fetch the Home module in parallel with business selection, without mounting or reading until the scope is ready.
+  if (!location.hash || location.hash === '#/dashboard' || location.hash === '#/') homeModule().catch(() => {});
+  else routeStyles().catch(() => {});
   try { await enterBusiness(); } catch (e) { if (e.offline) await enterOffline(); else { toast(errText(e), 'error'); renderLogin(); } }
 }
 async function enterOffline() {   // بدون اتصال: نستخدم آخر منشأة محفوظة محلياً
@@ -268,7 +289,7 @@ async function route() {
     legacyListeners?.abort(); legacyListeners = null;
     try {
       // Load only the home module on this route, without loading catalog rows for a summary.
-      const { mountHome } = await import('./mikyal-home.js');
+      const { mountHome } = await homeModule();
       if (epoch !== navigation) return;
       home = mountHome($('#app'), ctx, { applyTheme, focus: !initialRoute });
     } catch {
@@ -276,6 +297,15 @@ async function route() {
     } finally { if (epoch === navigation) initialRoute = false; }
     return;
   }
+  try { await routeStyles(); }
+  catch {
+    if (epoch === navigation) {
+      home?.dispose(); home = null;
+      $('#app').replaceChildren(h('p',{role:'alert'},'تعذّر تحميل شكل الصفحة. حدّث الصفحة وحاول مجددًا.'));
+    }
+    return;
+  }
+  if (epoch !== navigation) return;
   if (current === 'sales' && sub && sub !== 'new') {
     home?.dispose(); home = null;
     legacyListeners?.abort(); legacyListeners = null;

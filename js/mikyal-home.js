@@ -6,7 +6,6 @@ import { outboxByStatus } from './idb.js';
 import { state as sync } from './sync.js';
 import { QUEUE_STATES, monthRange, queueCounts, scopedQueueCounts, reportValues } from './mikyal-home-data.js';
 
-import {homeBalances, homeStockActivity, latestPostedDocument, postedPurchaseTotal} from './mikyal-report-sources.js';
 import {statementRange} from './mikyal-product-range.js';
 
 const TEXT = {
@@ -265,19 +264,25 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const r=new AbortController();extraTask=r;const limit={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(12500)])},range={...period},p={p_business:biz,p_from:range.from,p_to:range.to};
     const has=x=>scope.includes(x),canDocuments=k=>has(k==='sale'?'sales.create':'purchases.create')||has('reports.view')||has('reports.view_cost');
     const put=(key,value)=>{supplements[key]=value;};
+    // Keep report view modules out of the initial shell's dependency graph.
+    let sources;
+    const loadSources=()=>sources??=import('./mikyal-report-sources.js');
     function schedule(set,fn,convert){
       set({kind:'loading'});
-      Promise.resolve().then(fn).then(value=>{
-        if(sameUser()&&!r.signal.aborted&&extraKey===keys&&r===extraTask){set(convert(value));paintReport();paintSupplements();}
+      loadSources().then(source=>{
+        if(!sameUser()||r.signal.aborted||extraKey!==keys||r!==extraTask)return;
+        return Promise.resolve(fn(source)).then(value=>{
+          if(sameUser()&&!r.signal.aborted&&extraKey===keys&&r===extraTask){set(convert(value,source));paintReport();paintSupplements();}
+        });
       }).catch(()=>{if(sameUser()&&!r.signal.aborted&&extraKey===keys&&r===extraTask){set({kind:'error'});paintReport();paintSupplements();}});
     }
     if(has('reports.view_cost')){
-      schedule(x=>put('purchases',x),()=>postedPurchaseTotal(select,business,range,limit),num=>({kind:'ok',values:{total:num}}));
-      schedule(x=>put('activity',x),()=>read('report_counts_damage',p,limit),raw=>({kind:'ok',values:homeStockActivity(raw,range)}));
+      schedule(x=>put('purchases',x),source=>source.postedPurchaseTotal(select,business,range,limit),num=>({kind:'ok',values:{total:num}}));
+      schedule(x=>put('activity',x),()=>read('report_counts_damage',p,limit),(raw,source)=>({kind:'ok',values:source.homeStockActivity(raw,range)}));
     }
-    if(has('reports.view'))schedule(x=>put('balances',x),()=>read('report_debts',{p_business:biz},limit),raw=>({kind:'ok',values:homeBalances(raw)}));
+    if(has('reports.view'))schedule(x=>put('balances',x),()=>read('report_debts',{p_business:biz},limit),(raw,source)=>({kind:'ok',values:source.homeBalances(raw)}));
     const docs={};supplements.docs=docs;
-    for(const k of ['sale','purchase'])if(canDocuments(k))schedule(x=>{docs[k]=x;},()=>latestPostedDocument(select,business,k,limit),data=>({kind:'ok',document:data}));
+    for(const k of ['sale','purchase'])if(canDocuments(k))schedule(x=>{docs[k]=x;},source=>source.latestPostedDocument(select,business,k,limit),data=>({kind:'ok',document:data}));
     paintReport();paintSupplements();
   }
   function refreshHome(force=false){loadReport(force);loadSupplements(force);}
