@@ -1977,7 +1977,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   party.options[0].replaceChildren(N('اختَر الطرف','Choose account'));
   const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()});
   const out=h('div',{id:'report-out'}),root=h('div',{class:paper?'rdp-content mk-statement-paper':'card mk-classic-statement'});
-  const life=new AbortController(),signal=life.signal;let request=null,result=null,phase='idle';
+  const life=new AbortController(),signal=life.signal;let request=null,result=null,phase='idle',imageJob=null;
   const allowed=()=>active()&&!!biz&&/^[A-Z]{3}$/.test(company.currency||'');
   const usable=()=>root.isConnected&&!signal.aborted&&allowed();
   const formMatches=(id,range)=>party.value===id&&from.value===range.from&&to.value===range.to;
@@ -1994,10 +1994,11 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   const screenBalances=()=>datedPerformanceMetrics({heading:T('الأرصدة','Balances'),metrics:[[T('الرصيد الافتتاحي','Opening balance'),amount(result.report.opening),'wallet'],[T('الرصيد الختامي','Closing balance'),amount(result.report.closing),'wallet']]});
   const balances=()=>h('dl',{class:'mp-metrics mk-classic-statement-balances'},h('div',{},h('dt',{},T('الرصيد الافتتاحي','Opening balance')),h('dd',{},amount(result.report.opening))),h('div',{},h('dt',{},T('الرصيد الختامي','Closing balance')),h('dd',{},amount(result.report.closing))));
   const designed=paper;
+  const makeExportModel=()=>{const lang=currentLanguage();return {lang,T:(ar,en)=>mkText(ar,en,lang),company,account:result.entry.name,range:result.range,opening:result.report.opening,closing:result.report.closing,note:statementNote(result.note,lang),columns:cols(),rows:rows()};};
   const print=()=>{
     if(!canExport()||document.getElementById('mk-ledger-print'))return;
     const lang=currentLanguage(),range=result.range;
-    const paper=designed?classicStatementExportPaper({lang,T,company,account:result.entry.name,range,opening:result.report.opening,closing:result.report.closing,note:statementNote(result.note,currentLanguage()),columns:cols(),rows:rows()}):h('div',{id:'mk-ledger-print',lang,dir:lang==='en'?'ltr':'rtl'},h('p',{dir:'auto'},company.name),h('h1',{},title()),h('p',{},T('الفترة: ','Period: '),h('bdi',{dir:'ltr'},range.from),T(' إلى ',' to '),h('bdi',{dir:'ltr'},range.to)),balances(),result.note?h('p',{dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData());
+    const paper=designed?classicStatementExportPaper(makeExportModel()):h('div',{id:'mk-ledger-print',lang,dir:lang==='en'?'ltr':'rtl'},h('p',{dir:'auto'},company.name),h('h1',{},title()),h('p',{},T('الفترة: ','Period: '),h('bdi',{dir:'ltr'},range.from),T(' إلى ',' to '),h('bdi',{dir:'ltr'},range.to)),balances(),result.note?h('p',{dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData());
     document.body.append(paper);document.body.classList.add('mk-ledger-printing');
     const done=()=>{clearTimeout(timer);window.removeEventListener('afterprint',done);paper.remove();document.body.classList.remove('mk-ledger-printing');};
     const timer=setTimeout(done,120000);window.addEventListener('afterprint',done,{once:true});try{printPage();}catch{done();}
@@ -2006,16 +2007,38 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en',statement:designed}));});
   const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));});
   const pdf=control('exp-pdf',N('PDF / طباعة','PDF / Print'),print,'printer');
+  const imageFeedback=h('p',{class:'mse-art-status',role:'status',hidden:true});
+  const setImageFeedback=(ar,en,phase='info')=>{imageFeedback.hidden=!ar;imageFeedback.dataset.phase=phase;imageFeedback.textContent=ar?T(ar,en):'';};
+  const stopImage=()=>{imageJob?.abort();imageJob=null;setImageFeedback('','');};
+  async function saveImage(format){
+    if(!canExport()||imageJob)return;
+    const bound=result,lang=currentLanguage(),name=fileName(),ctrl=new AbortController();imageJob=ctrl;
+    const same=()=>usable()&&result===bound&&lang===currentLanguage()&&imageJob===ctrl&&!ctrl.signal.aborted&&canExport();
+    syncExports();setImageFeedback('جارٍ تجهيز الصورة…','Preparing the image…');
+    try{
+      const model=makeExportModel(),{statementImageFile}=await import('./mikyal-statement-image.js');if(!same())return;
+      const blob=await statementImageFile(model,format,AbortSignal.any([signal,ctrl.signal,AbortSignal.timeout(15000)]));if(!same())return;
+      download(name+'.'+format,blob);setImageFeedback('بدأ تنزيل '+format.toUpperCase()+'.',format.toUpperCase()+' download started.');
+    }catch(e){if(!same())return;
+      if(e.message==='STATEMENT_PNG_TOO_LONG')setImageFeedback('الكشف طويل لصورة PNG واحدة. نزّل SVG أو PDF للكشف الكامل، أو اختَر فترة أقصر.','This statement is too long for one PNG. Download SVG or PDF for the full statement, or choose a shorter period.','failed');
+      else if(e.message==='STATEMENT_IMAGE_TOO_LONG')setImageFeedback('الكشف طويل لملف صورة واحد. نزّل PDF أو Excel للكشف الكامل، أو اختَر فترة أقصر.','This statement is too long for one image. Download PDF or Excel for the full statement, or choose a shorter period.','failed');
+      else setImageFeedback('ما قدرنا نجهّز الصورة. جرّب مرة ثانية أو نزّل PDF.','Could not prepare the image. Try again or download a PDF.','failed');
+    }finally{if(imageJob===ctrl){imageJob=null;if(lang!==currentLanguage())setImageFeedback('','');syncExports();}}
+  }
+  const png=control('exp-png','PNG',()=>void saveImage('png'),'download');
+  const svg=control('exp-svg','SVG',()=>void saveImage('svg'),'download');
+  copy.attr(png,'aria-label','تنزيل PNG','Download PNG');copy.attr(svg,'aria-label','تنزيل SVG','Download SVG');
+  function syncExports(){const ready=!!canExport();for(const el of [xls,csv,pdf])el.disabled=!ready;for(const el of [png,svg])el.disabled=!ready||!!imageJob;}
   const runBtn=control('run-report',N('عرض','Show statement'),()=>run(),'chart-bar','primary');
   const stateCopy={idle:['اختَر الطرف والفترة، واضغط عرض.','Choose an account and dates, then select Show statement.'],loading:['جارٍ تحميل كشف الحساب…','Loading statement…'],offline:['كشف الحساب المؤكّد يحتاج إنترنت.','Connect to the internet to verify the statement.'],denied:['ما عندك صلاحية لعرض كشف الحساب.','You do not have access to this account statement.'],invalidParty:['اختَر الطرف أولاً.','Choose an account first.'],invalidRange:['اختر فترة صحيحة.','Enter a valid date range.'],failed:['ما قدرنا نتحقق من كشف الحساب للفترة المختارة.','Could not verify the statement for the selected dates.']};
   function paint(){
     root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';
     const state=allowed()?phase:'denied';runBtn.disabled=!allowed()||state==='loading';
-    for(const el of [xls,csv,pdf])el.disabled=!canExport();
+    syncExports();
     if(state==='ready'&&result){out.replaceChildren(...[paper?screenBalances():balances(),result.note?h('p',{class:paper?'rdp-statement-note':'muted',dir:'auto'},statementNote(result.note,currentLanguage())):null,paper?screenTable():tableData(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null].filter(Boolean));return;}
     out.replaceChildren(paper?datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state):h('p',{class:'muted',role:['failed','denied','invalidParty','invalidRange'].includes(state)?'alert':'status'},T(...stateCopy[state])));
   }
-  function reset(next='idle'){request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
+  function reset(next='idle'){stopImage();request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
   async function run(){
     if(!usable())return;
     if(!navigator.onLine){reset('offline');return;}
@@ -2036,11 +2059,12 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     }catch{if(current(ctrl,id,range))reset('failed');}
   }
   const chips=h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();reset();}},N(ar,['Today','This week','This month','Last month','This year'][i]))));
-  if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),buttons:[runBtn,xls,csv,pdf],out}));
+  if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),buttons:[runBtn,xls,csv,pdf],imageButtons:[png,svg],imageLabel:N('تنزيل صورة','Download image'),imageFeedback,out}));
   else root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party),runBtn),h('div',{class:'row noprint mk-classic-statement-exports'},xls,csv,pdf),out);
   for(const field of [from,to,party])field.addEventListener('change',()=>reset(),{signal});
   window.addEventListener('offline',()=>reset('offline'),{signal});window.addEventListener('online',()=>reset(),{signal});
-  window.addEventListener('hashchange',()=>{life.abort();request?.abort();},{once:true,signal});
+  window.addEventListener('hashchange',()=>{stopImage();life.abort();request?.abort();},{once:true,signal});
+  window.addEventListener('mikyal:language',()=>{if(root.isConnected){stopImage();syncExports();}},{signal});
   window.addEventListener('syncstate',()=>{if(root.isConnected&&!allowed())reset('denied');},{signal});
   bind(paint);if(initialParty)setTimeout(()=>{if(usable())run();},0);else setTimeout(()=>{if(usable())paint();},0);return root;
 }

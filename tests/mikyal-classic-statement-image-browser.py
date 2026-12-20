@@ -1,0 +1,64 @@
+"""Classic Account statement: real PNG/SVG downloads using synthetic local readings only."""
+from pathlib import Path
+from http.server import ThreadingHTTPServer
+from playwright.sync_api import sync_playwright, expect
+from urllib.parse import urlsplit
+import functools, importlib.util, struct, sys, threading, xml.etree.ElementTree as ET
+
+file=Path(__file__)
+s=importlib.util.spec_from_file_location('purchase',file.with_name('mikyal-purchase-browser.py'));t=importlib.util.module_from_spec(s);s.loader.exec_module(t)
+root=file.resolve().parents[1];server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,directory=root));threading.Thread(target=server.serve_forever,daemon=True).start();origin=f'http://127.0.0.1:{server.server_port}'
+out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+A='c4959ea7-cc03-4919-9484-99028f08ac3b';B='750bab42-0986-40b6-b720-921127f33715';NS={'s':'http://www.w3.org/2000/svg'}
+
+def get_file(p,button,tag,ext):
+ with p.expect_download(timeout=15000) as event:button.click()
+ d=event.value;assert d.suggested_filename.endswith('.'+ext) and '2026-12-01-2026-12-19' in d.suggested_filename
+ local=out/f'mikyal-export-{tag}.{ext}';d.save_as(local);return local
+
+def verify_png(path):
+ raw=path.read_bytes();assert raw.startswith(b'\x89PNG\r\n\x1a\n');w,h=struct.unpack('>II',raw[16:24]);assert 800<w<=4096 and 420<h<=4096 and len(raw)>20000,(w,h,len(raw))
+
+def verify_svg(path,text):
+ raw=path.read_text();xml=ET.fromstring(raw);contents=[x.text or '' for x in xml.findall('.//s:text',NS)]
+ assert all(any(v in row for row in contents) for v in text),(text,contents)
+ assert xml.findall('.//s:path',NS) and not xml.findall('.//s:image',NS) and not xml.findall('.//s:script',NS) and not xml.findall('.//s:foreignObject',NS)
+ assert not any('href' in k or k.startswith('on') for el in xml.iter() for k in el.attrib)
+ assert 'data:font/woff2;base64,' in raw and 'SIL OPEN FONT LICENSE' in raw
+ return xml
+
+def synthetic(r,k,d,u,perms,s,tstate):
+ if k=='my_businesses':
+  r.fulfill(json=[dict(id=t.BIZ,name='ساحة الاختبار · بيانات تجريبية',currency='ILS')]);return True
+ return False
+
+def open_export(p,pid=B,kind='customers'):
+ p.evaluate('v=>location.hash=v',f'#/reports/statement-classic/{pid}/{kind}/2026-12-01/2026-12-19');return p.locator('.mk-statement-paper')
+
+try:
+ with sync_playwright() as w:
+  b=w.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+  for width,lang,theme in [(390,'ar','dark'),(1280,'en','light'),(320,'ar','light')]:
+   c,p,calls,err,sent,_,state=t.setup(b,origin,width,theme,accounts=True,supplier_pay=True,height=900,hook=synthetic);p.set_default_timeout(7000)
+   expect(p.locator('#mk-launch')).to_be_hidden();state['statement_custom_memo']=True;p.evaluate("l=>localStorage.setItem('mikyal.home.language',l)",lang);r=open_export(p);tag=f'{lang}-{theme}-{width}'
+   png=r.locator('#exp-png');svg=r.locator('#exp-svg');expect(png).to_be_enabled();expect(svg).to_be_enabled();expect(r).to_contain_text('1,180');expect(r).to_contain_text('ملاحظة يدوية MIX-08')
+   p.evaluate('document.fonts.ready');assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.screenshot(path=out/f'ui-{tag}.png',animations='disabled')
+   before=len([1 for k,_ in calls if k=='report_party_statement']);pdf=r.locator('#exp-pdf');expect(pdf).to_be_enabled()
+   verify_png(get_file(p,png,tag,'png'));file_svg=get_file(p,svg,tag,'svg');verify_svg(file_svg,['بيانات تجريبية','متجر الساحة','2026-12-01','2026-12-19','920 ILS','1,180 ILS','360','100','S-01042','MIX-08'])
+   expect(r.locator('.mse-art-status')).to_contain_text('SVG');p.screenshot(path=out/f'downloaded-{tag}.png',animations='disabled');assert len([1 for k,_ in calls if k=='report_party_statement'])==before
+   tab=b.new_page(viewport={'width':1000,'height':780});observed=[];tab.on('request',lambda req:observed.append(req.url));tab.goto(file_svg.resolve().as_uri());tab.evaluate('document.fonts.ready');assert all(urlsplit(x).scheme in ('file','data') for x in observed);assert tab.locator('svg').evaluate('el=>el.getBBox().height')>440;tab.locator('svg').screenshot(path=out/f'vector-render-{tag}.png');tab.close()
+   if width==390:
+    p.evaluate('''()=>{const orig=window.fetch;window.fetch=(input,opts)=>String(input).includes('OFL-Inter.txt')?new Promise(resolve=>{window.releaseFont=()=>orig(input,opts).then(resolve,()=>resolve(new Response('',{status:503})));}):orig(input,opts);}''')
+    stale=[];p.on('download',lambda d:stale.append(d.suggested_filename));svg.click();p.wait_for_function('!!window.releaseFont');expect(svg).to_be_disabled()
+    r.locator('#rdp-filter-period').click();r.locator('#filter-mode').select_option('day');r.locator('#filter-from').fill('2026-12-01');r.locator('#report-filter-apply').click();p.evaluate('window.releaseFont()');expect(svg).to_be_disabled();expect(png).to_be_disabled();expect(r.locator('.mse-art-status')).to_be_hidden();p.wait_for_timeout(550);assert not stale
+   else:
+    c.set_offline(True);expect(svg).to_be_disabled();expect(png).to_be_disabled()
+   assert not err and not sent,(err,sent);c.close()
+  def multi(r,k,d,u,perms,s,tstate):
+   if k!='report_party_statement':return False
+   assert 'reports.view' in perms and d['p_party']==A and d['p_business']==t.BIZ
+   rows=[dict(date='2026-12-19',memo=('ملاحظة A & B <دفتر> '+str(i)+' ')+('نصف سطر بانكسار عند الحاجة ' if i%2 else ''),debit=0,credit=1,balance=-860-i-1) for i in range(130)]
+   r.fulfill(json=dict(party_id=A,opening_balance=-860,closing_balance=-990,rows=rows,note='أرقام تجريبية'));return True
+  c,p,calls,err,sent,_,_=t.setup(b,origin,390,'light',accounts=True,supplier_pay=True,hook=multi,height=900);expect(p.locator('#mk-launch')).to_be_hidden();p.evaluate("localStorage.setItem('mikyal.home.language','en')");r=open_export(p,A,'suppliers');expect(r.locator('#exp-png')).to_be_enabled();r.locator('#exp-png').click();expect(r.locator('.mse-art-status')).to_contain_text('too long for one PNG');expect(r.locator('#exp-pdf')).to_be_enabled();v=get_file(p,r.locator('#exp-svg'),'long-en','svg');xml=verify_svg(v,['-860 ILS','-990 ILS','A & B <دفتر> 129','-990']);assert int(xml.get('height'))>4096 and len(xml.findall('.//s:text',NS))>=650;assert not err and not sent,(err,sent);c.close();b.close()
+ print('Actual Classic image downloads: three viewport/theme/locale combinations, offline and stale cancellation, no writes; full 130-row SVG and explicit PNG size safeguard.')
+finally:server.shutdown()
