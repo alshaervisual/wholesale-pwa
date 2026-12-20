@@ -77,7 +77,12 @@ def sales(b,theme):
             n+=1;expect(lines).to_have_count(n);expect(lines.last).to_contain_text(name)
         else:
             expect(lines).to_have_count(n)
-            if pid=='retired':p.screenshot(path=out/f'sale-discontinued-block-{theme}.png',animations='disabled')
+            if pid=='retired':
+                p.screenshot(path=out/f'sale-discontinued-block-{theme}.png',animations='disabled')
+                # The Lucide skin retains the browser's actual clear action and input event.
+                box=q.bounding_box();p.mouse.click(box['x']+22,box['y']+box['height']/2)
+                expect(q).to_have_value('')
+                expect(picker.get_by_text('هذا الصنف مش متاح للبيع.')).to_have_count(0)
             picker.locator('[data-sheet-close]').click()
     assert not err and not ops,(err,ops)
     c.close()
