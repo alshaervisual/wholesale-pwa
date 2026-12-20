@@ -1,0 +1,34 @@
+import {h,fmt} from './util.js';
+import {iconEl as icon} from './icons.js';
+import {currentLanguage} from './mikyal-more.js';
+import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
+
+const kindInfo={counts:{title:['الجرد والتالف','Stock counts and damage'],description:['الجرد المسجّل وأحداث التالف في الفترة المحددة.','Posted stock counts and damage events in the selected period.']}};
+export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
+const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
+const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
+export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
+export function datedActions({N,from,to,product,presets,run,exportRows,print,out}){
+  const controls=h('div',{class:'rdp-controls'},h('div',{class:'rdp-dates'},field(N('من','From'),from,true),field(N('إلى','To'),to,true)),product?field(N('الصنف','Product'),product):null);
+  const shortcuts=h('div',{class:'rdp-presets'},presets.map(([label,onclick])=>action(label,{onclick})));
+  const exports=h('div',{class:'rdp-exports'},action('Excel',{id:'exp-xlsx',onclick:()=>exportRows('xlsx')}),action('CSV',{id:'exp-csv',onclick:()=>exportRows('csv')}),action(N('PDF / طباعة','PDF / Print'),{glyph:'printer',id:'exp-pdf',onclick:print}));
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},controls,shortcuts,h('div',{class:'rdp-toolbar'},action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),exports)),out);
+}
+export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[]}){
+  const format=(value,i)=>typeof value==='number'?h('bdi',{dir:'ltr'},fmt(value,3)):value==null||value===''?'':h('bdi',{dir:i===primary?'auto':null},String(value));
+  const line=(cols)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)),format(value,i))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
+  const table=h('div',{class:'rdp-table-shell'},h('table',{role:'table','aria-labelledby':titleId},h('thead',{role:'rowgroup'},h('tr',{role:'row'},labels.map(label=>h('th',{scope:'col',role:'columnheader'},label)))),h('tbody',{role:'rowgroup'},rows.map(line))));
+  return h('section',{class:'rdp-table-part'},h('h2',{id:titleId},title),rows.length?table:datedNotice(empty,'empty'));
+}
+export function datedClassicShell({key,ctx,company,copy,list,report,applyTheme}){
+  const {node:N,attr,bind,mount}=copy,info=kindInfo[key];
+  const element=h('div',{class:'mk-purchase mk-classic-dated-paper',dataset:{reportKey:key}});
+  const more=pilotMore(currentLanguage(),ctx),nav=pilotNav('more',currentLanguage(),e=>more.openMore(e.currentTarget));
+  nav.querySelector('button').setAttribute('aria-current','page');
+  const theme=attr(action(null,{tone:'outline',glyph:'moon',onclick:()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem('theme',next);}catch{}paintTheme();}}),'aria-label','تبديل الوضع الداكن','Toggle dark mode');
+  function paintTheme(){theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}
+  const brand=h('header',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark','aria-hidden':'true'},mikyalMark()),h('div',{},h('strong',{},N('مكيال','Mikyal')),company?.name?h('small',{},h('bdi',{},company.name)):null)),theme);
+  const picker=h('select',{id:'rdp-report-select',onchange:e=>{const next=e.currentTarget.value;if(next!==key&&list.some(([id])=>id===next))location.hash='#/reports/classic/'+next;}},list.map(([id,ar,en])=>h('option',{value:id,selected:id===key},N(ar,en))));
+  const main=h('main',{class:'mp-body rdp-body'},h('a',{href:'#/reports',class:'rdp-action quiet rdp-back noprint'},icon('left'),N('كل التقارير','All reports')),h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},field(N('التقرير','Report'),picker)),report);
+  element.append(brand,main,h('div',{class:'mp-dock'},nav),more);bind(()=>{paintTheme();nav.refreshLabels(currentLanguage());});mount(element);return element;
+}

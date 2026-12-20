@@ -35,9 +35,13 @@ def setup(b,origin,lang,theme,denied=False):
     return c,p,calls,errors,ops,state
 
 def suite(b,origin,lang,theme,out):
-    c,p,calls,errors,ops,state=setup(b,origin,lang,theme);root=p.locator('.mk-classic-reports');R=p.locator('#report-out');en=lang=='en';L=lambda ar,eng:eng if en else ar
+    c,p,calls,errors,ops,state=setup(b,origin,lang,theme);root=p.locator('.mk-classic-reports,.mk-classic-dated-paper');R=p.locator('#report-out');en=lang=='en';L=lambda ar,eng:eng if en else ar
     expect(root).to_have_attribute('lang',lang);expect(p.locator('#mk-launch')).to_be_hidden()
-    def tab(code):root.locator(f'[data-tab={code}]').click();expect(root.locator(f'[data-tab={code}]')).to_have_class('on')
+    def tab(code):
+        if p.locator('#rdp-report-select').count():p.locator('#rdp-report-select').select_option(code)
+        else:root.locator(f'[data-tab={code}]').click()
+        if code=='counts':expect(p.locator('.mk-classic-dated-paper[data-report-key=counts]')).to_be_visible()
+        else:expect(root.locator(f'[data-tab={code}]')).to_have_class('on')
     def run():p.locator('#run-report').click()
     def screenshot(key):
         p.evaluate("async key=>{await document.fonts.ready;if(['stock','counts','item','summary','people','empty'].includes(key)){document.querySelector('#run-report').scrollIntoView({block:'start'});window.scrollBy(0,-72);}else window.scrollTo(0,0);}",key);assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.screenshot(path=out/f'classic-report-{key}-{lang}-{theme}.png',animations='disabled')
