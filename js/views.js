@@ -1007,7 +1007,7 @@ function damageTab() {
     if (!prod || !(num(qty.value) > 0)) return toast('اختر الصنف والكمية', 'error'); if (reason.value.trim().length < 3) return toast('اكتب السبب', 'error');
     const op = await submitDoc('damage', { date: date.value, warehouse_id: wh.value, product_id: prod.id, unit_id: unit.value, qty: num(qty.value), event_type: type.value, reason: reason.value.trim() }, 'تالف', 'تم تسجيل التالف', save); if (op.status === 'processed') { qty.value = ''; reason.value = ''; }
   } }, 'تسجيل');
-  return workPanel('تسجيل تالف أو فاقد',null,'triangle-alert',productPicker(pick,{compact:true,restyled:true,placeholder:'ابحث عن صنف أو باركود'}),info,controls(field('المستودع',wh),field('الوحدة',unit),field('الكمية',qty),field('النوع',type),field('التاريخ',date)),field('السبب',reason),workActions(save));
+  return workPanel('تسجيل تالف أو فاقد',null,'triangle-alert',productPicker(pick,{compact:true,restyled:true,placeholder:'ابحث عن صنف أو باركود'}),info,controls(field('المستودع',wh),field('الوحدة',unit),field('الكمية',qty),field('النوع',type)),field('التاريخ',date),field('السبب',reason),workActions(save));
 }
 
 // ---------------- المال ----------------
