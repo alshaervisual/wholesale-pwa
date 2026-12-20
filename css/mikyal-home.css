@@ -1,6 +1,4 @@
 @import url('mikyal-motion.css');
-@font-face{font-family:'Mikyal Arabic';src:url('../fonts/mikyal/noto-sans-arabic.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFC}
-@font-face{font-family:'Mikyal Inter';src:url('../fonts/mikyal/inter-latin.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap}
 
 /* Aliases to Mikyal Core, all scoped to the first replacement screen. */
 .mk-home {
@@ -15,10 +13,10 @@
   --mk-rail:232px; --mk-header:72px;
   --mk-gutter:16px; --mk-bottom-height:64px;
   color-scheme:light; color:var(--mk-ink); background:var(--mk-ground);
-  font:400 14px/1.65 'Mikyal Inter',system-ui,sans-serif;
+  font:400 14px/1.65 'Mikyal Inter','Mikyal Arabic',system-ui,sans-serif;
   min-block-size:100dvh; display:grid; grid-template-rows:auto 1fr; align-content:start;
 }
-.mk-home[lang=ar]{font-family:'Mikyal Arabic','Mikyal Inter',Tajawal,system-ui,sans-serif}
+.mk-home[lang=ar]{font-family:'Mikyal Arabic','Mikyal Inter',system-ui,sans-serif}
 :root[data-theme=dark] .mk-home {
   --mk-canvas:#14211e; --mk-selected:#244239; --mk-ink:#eaf2ed; --mk-muted:#b9cac2;
   --mk-primary:#148069; --mk-hover:#18836b; --mk-pressed:#147c64;
@@ -90,7 +88,7 @@
 .mk-metric-caption{display:flex;align-items:center;gap:6px;min-inline-size:0;font-size:12px;font-weight:700}
 .mk-tile{inline-size:36px;block-size:36px;border-radius:8px}
 .mk-tile svg.ic{inline-size:17px;block-size:17px}
-.mk-metric dd{font-family:'Mikyal Inter',system-ui,sans-serif;text-align:end;font-size:clamp(14px,4.8vw,21px);line-height:1.25;font-weight:700;overflow-wrap:anywhere;letter-spacing:-.02em}
+.mk-metric dd{font-family:'Mikyal Inter','Mikyal Arabic',system-ui,sans-serif;text-align:end;font-size:clamp(14px,4.8vw,21px);line-height:1.25;font-weight:700;overflow-wrap:anywhere;letter-spacing:-.02em}
 .mk-missing{font-family:inherit;font-size:12px;color:var(--mk-muted)}
 .mk-loss{color:var(--mk-error-ink)}
 .mk-report-footer{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;margin-block-start:10px}
@@ -113,7 +111,7 @@
 .mk-queue-list{display:grid;gap:6px}
 .mk-queue-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--mk-divider);border-radius:var(--mk-radius-control);font-size:13px;font-weight:700}
 .mk-queue-row dt{display:flex;align-items:center;gap:8px;min-inline-size:0}
-.mk-queue-row dd{font-family:'Mikyal Inter',system-ui,sans-serif;font-size:17px;line-height:1.25}
+.mk-queue-row dd{font-family:'Mikyal Inter','Mikyal Arabic',system-ui,sans-serif;font-size:17px;line-height:1.25}
 .mk-home .mk-queue-note{margin-block-start:8px}
 
 .mk-rail{display:none}

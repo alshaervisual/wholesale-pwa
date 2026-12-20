@@ -121,7 +121,7 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,savedIm
    try {
     const [{renderCopyPages,pdfFromPages,readyPaperFont,encodeCanvas},marks]=await Promise.all([import('./mikyal-copy-paper.js'),import('./mikyal-copy-marks.js')]);
     if(disposed||run!==rev)return;
-    await readyPaperFont(dir);
+    await readyPaperFont();
     if(disposed||run!==rev)return;if(!fresh()){blocked();return;}
     paperSlot.replaceChildren(basePreview(marks));
     const pages=renderCopyPages(d,t,dir,isThermal,{signatureImage:image,testLabel});

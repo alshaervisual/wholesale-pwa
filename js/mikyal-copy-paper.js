@@ -5,9 +5,12 @@ import { outDate, outNumber, outQty } from './mikyal-copy-data.js';
 const sumNames=['subtotal','discount','total','paid','due'];
 const encoder = new TextEncoder();
 export const encodeCanvas=(cv,type='image/png')=>new Promise((resolve,reject)=>cv.toBlob(v=>v?resolve(v):reject(new Error('Image export failed')),type,.94));
-export async function readyPaperFont(dir){
- const face=dir==='rtl'?'Mikyal Arabic':'Mikyal Inter';
- for(const weight of [400,700]) if(!(await document.fonts.load(`${weight} 14px "${face}"`,dir==='rtl'?'مكيال':'Mikyal')).length)throw new Error('Paper font not ready');
+export async function readyPaperFont(){
+ // Both scripts can appear on either locale's paper. Canvas will not wait for font downloads.
+ const both=[['Mikyal Arabic','مكيال'],['Mikyal Inter','Mikyal']];
+ await Promise.all(both.flatMap(([face,sample])=>[400,700].map(async weight=>{
+  if(!(await document.fonts.load(`${weight} 14px "${face}"`,sample)).length)throw new Error('Paper font not ready');
+ })));
 }
 const maxPages=100;
 export function renderCopyPages(d,t,dir,thermal,{signatureImage=null,testLabel=false}={}){

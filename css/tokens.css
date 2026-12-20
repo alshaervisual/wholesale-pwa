@@ -1,8 +1,5 @@
 /* Project Elevate Design System v2.0 — مُستخرجة من ملف Figma (sc8h1UtuhSRjwoWLgdfPyA): Variables Color/Spacing/Shape/Motion + Text/Effect styles.
    أسماء المتغيرات الدلالية في Figma ← أسماء CSS (color/bg/page ← --bg-page) */
-@font-face{font-family:Tajawal;font-weight:400;font-display:swap;src:url(../fonts/Tajawal-Regular.ttf) format("truetype")}
-@font-face{font-family:Tajawal;font-weight:500;font-display:swap;src:url(../fonts/Tajawal-Medium.ttf) format("truetype")}
-@font-face{font-family:Tajawal;font-weight:700;font-display:swap;src:url(../fonts/Tajawal-Bold.ttf) format("truetype")}
 
 :root{
   /* Primitives */
@@ -23,7 +20,7 @@
   /* Motion */
   --dur-fast:160ms;--dur-std:240ms;--dur-emph:360ms;--dur-edit:500ms;--ease:cubic-bezier(.22,1,.36,1);
   /* Type (Text styles): Type/AR/* */
-  --font-ar:Tajawal,"Segoe UI",Tahoma,Arial,sans-serif;--font-en:Poppins,Tajawal,"Segoe UI",Arial,sans-serif;
+  --font-ar:"Mikyal Arabic","Mikyal Inter",system-ui,sans-serif;--font-en:"Mikyal Inter","Mikyal Arabic",system-ui,sans-serif;
   /* تعيين تطبيقي (ليس من Figma): شريط جانبي داكن دائماً */
   --side-bg:#202321;--side-ink:#E9ECE6;
 }

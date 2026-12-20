@@ -73,7 +73,7 @@ export async function showReportExport(model,{fresh,signal}){
   const onAbort=()=>preview.close();preview.addEventListener('close',cleanup,{once:true});signal?.addEventListener('abort',onAbort,{once:true});
   document.body.append(preview,files);preview.showModal();packet.append(xls,csv);
   try{
-    await readyPaperFont('rtl');if(lang==='en')await readyPaperFont('ltr');if(!preview.open||!fresh())throw Error();
+    await readyPaperFont();if(!preview.open||!fresh())throw Error();
     const pages=renderPages(model);const pdf=new File([await pdfFromPages(pages,false)],model.name+'.pdf',{type:'application/pdf'});
     const png=pages.length===1?new File([await encodeCanvas(pages[0])],model.name+'.png',{type:'image/png'}):null;
     if(!preview.open||!fresh())throw Error();

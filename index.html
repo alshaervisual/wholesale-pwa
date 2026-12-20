@@ -5,19 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
 <style>
+/* Inline so the launch can use the same self-hosted faces without waiting for route CSS. */
+@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-500.woff2') format('woff2');font-style:normal;font-weight:500;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-600.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Inter';src:url('fonts/mikyal/inter-latin.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap}
 :root{--mk-load-ground:#f6f6f3;--mk-load-ink:#171b1a;--mk-load-dim:#515956;--mk-load-brand:#006452;--mk-load-on:#fff;--mk-load-paper:#fff;--mk-load-rule:#d9ddd9}
 html,body{margin:0;background:var(--mk-load-ground)}
 :root[data-theme=dark]{color-scheme:dark;--mk-load-ground:#1c1f20;--mk-load-ink:#f1f4f2;--mk-load-dim:#b8c1bd;--mk-load-brand:#96e6c6;--mk-load-on:#12251f;--mk-load-paper:#232627;--mk-load-rule:#3e4543}
 #mk-launch[hidden],#mk-route-status[hidden]{display:none!important}
-#mk-launch{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:var(--mk-load-ground);color:var(--mk-load-ink);text-align:center;font-family:system-ui,sans-serif}
+#mk-launch{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:var(--mk-load-ground);color:var(--mk-load-ink);text-align:center;font-family:"Mikyal Arabic","Mikyal Inter",system-ui,sans-serif}
 .mk-launch-content{display:grid;justify-items:center;gap:14px;max-width:24rem}
 .mk-launch-mark{position:relative;display:grid;place-items:center;width:76px;height:76px;background:var(--mk-load-brand);color:var(--mk-load-on);border-radius:24px}
 .mk-launch-static{width:38px;height:38px}.mk-launch-lottie{position:absolute;inset:12px}.mk-launch-lottie:empty{display:none}#mk-launch:not([data-animated]) .mk-launch-lottie{visibility:hidden}#mk-launch[data-animated] .mk-launch-static{visibility:hidden}
-#mk-intro-verse{display:grid;inline-size:min(100%,23rem);font-size:clamp(1.1rem,4.7vw,1.34rem);line-height:1.85;font-weight:650}
+#mk-intro-verse{display:grid;inline-size:min(100%,23rem);font-size:clamp(1.1rem,4.7vw,1.34rem);line-height:1.85;font-weight:600}
 #mk-intro-verse p{grid-area:1/1;margin:0}.mk-intro-typed{display:none}
 #mk-intro-verse[data-playing] .mk-intro-full{color:transparent}#mk-intro-verse[data-playing] .mk-intro-typed{display:block}
 #mk-intro-verse[hidden]{display:none}
-.mk-launch-word{font-size:clamp(2rem,8vw,2.5rem);font-weight:800;line-height:1.1}.mk-launch-status{font:inherit;font-size:.95rem;color:var(--mk-load-dim);margin:0;min-block-size:1.6em}
+.mk-launch-word{font-size:clamp(2rem,8vw,2.5rem);font-weight:700;line-height:1.1}.mk-launch-status{font:inherit;font-size:.95rem;color:var(--mk-load-dim);margin:0;min-block-size:1.6em}
 html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
 #mk-route-status{z-index:9;position:fixed;inset-inline:12px;inset-block-start:calc(74px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);min-height:44px;margin-inline:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--mk-load-rule);border-radius:12px;padding:10px 14px;background:var(--mk-load-paper);color:var(--mk-load-ink);font-size:.9rem;font-weight:720;pointer-events:none;box-shadow:0 2px 10px #101e1916}
 #app:empty~#mk-route-status,#app:has(.mk-route-placeholder)~#mk-route-status{inset-block-start:42%;translate:0 -50%}

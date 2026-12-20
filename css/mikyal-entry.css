@@ -1,6 +1,6 @@
 /* Derived from the accepted Mikyal type, colors and control rules. No change to auth or account data. */
 body:has(.mk-entry){background:var(--ground);color:var(--ink)}
-.mk-entry,.mk-legacy-dock-host{font-family:'Mikyal Arabic','Mikyal Inter',Tajawal,system-ui,sans-serif}
+.mk-entry,.mk-legacy-dock-host{font-family:'Mikyal Arabic','Mikyal Inter',system-ui,sans-serif}
 .mk-entry{min-block-size:100dvh;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-left),env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom));line-height:1.65}
 .mk-entry-wrap{max-inline-size:428px;margin-inline:auto}
 .mk-entry-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block-end:22px}
@@ -52,7 +52,7 @@ body:has(.mk-entry){background:var(--ground);color:var(--ink)}
 }
 @media (max-width:999px){
  /* Keep every board's existing fixed/sticky layout and safe area; elevate only the four mobile items. */
- nav.mk-mobile-dock:is(.mk-bottom,.mk-pill-nav,.mk-legacy-dock){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-inline:12px;color:var(--ink);background:var(--paper);font-family:'Mikyal Arabic','Mikyal Inter',Tajawal,system-ui,sans-serif}
+ nav.mk-mobile-dock:is(.mk-bottom,.mk-pill-nav,.mk-legacy-dock){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-inline:12px;color:var(--ink);background:var(--paper);font-family:'Mikyal Arabic','Mikyal Inter',system-ui,sans-serif}
  nav.mk-mobile-dock:is(.mk-bottom,.mk-pill-nav,.mk-legacy-dock)>:is(a,button){position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:48px;margin:0;padding:2px 0;background:transparent;border:0;border-radius:12px;box-shadow:none;color:var(--dim);font:inherit;font-weight:620;font-size:10.5px;line-height:1.35;text-align:center;text-decoration:none;cursor:pointer}
  nav.mk-mobile-dock:is(.mk-bottom,.mk-pill-nav,.mk-legacy-dock)>:is(a,button)>svg.ic{box-sizing:border-box;height:26px;width:40px;padding:4px 11px;border-radius:999px;stroke-width:1.65}
  nav.mk-mobile-dock:is(.mk-bottom,.mk-pill-nav,.mk-legacy-dock)>:is([aria-current],.on,[aria-expanded=true]){color:var(--brand);background:transparent;box-shadow:none;font-weight:760}
@@ -92,7 +92,7 @@ body:has(.mk-workspace){background:var(--ground);color:var(--ink)}
 #app:has(.mk-workspace) .shell>.side a:hover{background:var(--tint)}
 #app:has(.mk-workspace) .shell>.side h1{color:var(--ink)}
 #app:has(.mk-workspace) .shell>.side h1 i{background:var(--brand)}
-.mk-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:980px;margin-inline:auto;font-family:'Mikyal Arabic','Mikyal Inter',Tajawal,system-ui,sans-serif;font-size:14px;line-height:1.65;color:var(--ink)}
+.mk-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;max-width:980px;margin-inline:auto;font-family:'Mikyal Arabic','Mikyal Inter',system-ui,sans-serif;font-size:14px;line-height:1.65;color:var(--ink)}
 .mk-workspace :is(h1,h2,h3,h4,p){margin:0}
 .mk-workspace .muted,.mk-workspace .u-hint{color:var(--dim)}
 .mk-work-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:16px 15px;background:var(--hero);color:var(--hero-ink);border-radius:var(--r-card)}
@@ -116,7 +116,7 @@ body:has(.mk-workspace){background:var(--ground);color:var(--ink)}
 .mk-member-icon{grid-column:1;grid-row:1/span 2;display:grid;place-items:center;width:30px;height:30px;background:var(--tint);border-radius:8px;color:var(--dim)}
 .mk-member-icon svg{width:15px;height:15px}
 .mk-member-main{display:grid;gap:2px;grid-column:2;min-width:0;font-size:12px;color:var(--dim)}
-.mk-member-main bdi{font-family:'Mikyal Inter',system-ui,sans-serif;text-align:right;color:var(--ink);overflow-wrap:anywhere}
+.mk-member-main bdi{font-family:'Mikyal Inter','Mikyal Arabic',system-ui,sans-serif;text-align:right;color:var(--ink);overflow-wrap:anywhere}
 .mk-member-status{grid-column:3;font-size:10px;padding:2px 6px;border-radius:999px;color:var(--dim);background:var(--tint);text-align:center}
 .mk-member-status[data-active=true]{color:var(--ok);background:var(--ok-bg)}
 .mk-member-list .btn{grid-column:2/-1;justify-self:start}
@@ -339,7 +339,7 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mk-catalog-vendor-actions>.btn.bad{border-color:transparent;background:transparent;color:var(--err);font-size:12px;padding-inline:4px}
 .mk-catalog-vendor-actions .btn svg{width:15px;height:15px}
 .mk-catalog-code{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px;padding:9px 10px;border:1px solid var(--rule);border-radius:var(--r-card);min-width:0}
-.mk-catalog-code>bdi{font:700 16px 'Mikyal Inter',sans-serif;direction:ltr;overflow-wrap:anywhere}
+.mk-catalog-code>bdi{font:700 16px 'Mikyal Inter','Mikyal Arabic',sans-serif;direction:ltr;overflow-wrap:anywhere}
 .mk-catalog-code>span{font-size:12px;color:var(--dim)}
 .mk-catalog-code>svg{color:var(--dim);width:17px;height:17px}
 .mk-catalog-find .picker-row .has-ic{width:100%;min-width:0}

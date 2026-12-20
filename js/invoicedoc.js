@@ -61,8 +61,10 @@ export function paper(d, thermal) {
 
 // ---------- الرسم على canvas (PNG/PDF/مشاركة) ----------
 export async function toCanvas(d, thermal) {
-  try { await document.fonts.load('700 16px Tajawal'); await document.fonts.load('400 16px Tajawal'); } catch { /* ignore */ }
-  const S = 2, W = thermal ? 302 : 794, M = thermal ? 10 : 36, c = cur(d.store); const F = (sz, w = 400) => `${w} ${sz}px Tajawal, Arial, sans-serif`;
+  try {
+    await Promise.all([400,700].flatMap(w => [document.fonts.load(`${w} 16px "Mikyal Arabic"`, 'مكيال'), document.fonts.load(`${w} 16px "Mikyal Inter"`, 'Mikyal')]));
+  } catch { /* Keep classic exports available with the system fallback. */ }
+  const S = 2, W = thermal ? 302 : 794, M = thermal ? 10 : 36, c = cur(d.store); const F = (sz, w = 400) => `${w} ${sz}px "Mikyal Arabic", "Mikyal Inter", system-ui, sans-serif`;
   const cols = thermal ? [['الصنف', .46], ['كمية', .14], ['سعر', .18], ['مجموع', .22]] : [['#', .05], ['الصنف', .33], ['الوحدة', .12], ['الكمية', .12], ['السعر', .18], ['الإجمالي', .2]];
   const rowH = thermal ? 22 : 30; const lines = d.items.length; const H = (thermal ? 300 : 460) + lines * rowH + (d.discount > 0 ? 24 : 0) + (d.notes ? 24 : 0) + (d.store.address ? 20 : 0);
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S; const x = cv.getContext('2d'); x.scale(S, S); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.direction = 'rtl'; x.textBaseline = 'middle';
