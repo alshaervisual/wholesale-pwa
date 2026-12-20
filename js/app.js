@@ -3,6 +3,7 @@ import * as D from './idb.js';
 import * as API from './api.js';
 import * as SY from './sync.js';
 import { loadCatalog, can } from './data.js';
+import { beginLaunch, finishLaunch, beginRouteLoading, finishRouteLoading } from './mikyal-loading.js';
 
 export const ctx = { business: null, businesses: [], perms: [], user: null };
 import { iconEl as icon } from './icons.js';
@@ -40,12 +41,19 @@ const routeStyles = () => routeStyleRequest ??= Promise.allSettled([...document.
 });
 
 async function boot() {
-  await API.loadSession();
+  beginLaunch();
+  try { await API.loadSession(); }
+  catch { renderLogin(); return authToast('تعذّر استرجاع تسجيل الدخول. جرّب تسجّل من جديد.', 'error'); }
   if (!API.getSession()) return renderLogin();
   // Fetch the Home module in parallel with business selection, without mounting or reading until the scope is ready.
   if (!location.hash || location.hash === '#/dashboard' || location.hash === '#/') homeModule().catch(() => {});
   else routeStyles().catch(() => {});
-  try { await enterBusiness(); } catch (e) { if (e.offline) await enterOffline(); else { toast(errText(e), 'error'); renderLogin(); } }
+  try { await enterBusiness(); } catch (e) {
+    if (e.offline) {
+      try { await enterOffline(); return; } catch (offlineError) { e = offlineError; }
+    }
+    toast(errText(e), 'error'); renderLogin();
+  }
 }
 async function enterOffline() {   // بدون اتصال: نستخدم آخر منشأة محفوظة محلياً
   const b = await D.kvGet('business'); const a = await D.kvGet('mikyal_sale_access');
@@ -55,7 +63,7 @@ async function enterOffline() {   // بدون اتصال: نستخدم آخر م
   await startApp(b.id);
 }
 async function enterBusiness() {
-  const bs = await API.rpc('my_businesses'); ctx.businesses = bs;
+  const bs = await API.rpc('my_businesses', undefined, { signal: AbortSignal.timeout(16000) }); ctx.businesses = bs;
   if (!bs.length) return renderSetup();
   const savedId = await D.kvGet('business_id'); const b = bs.find(x => x.id === savedId) || bs[0];
   await D.kvSet('business', b); await D.kvSet('business_id', b.id); ctx.business = b.id;
@@ -167,6 +175,7 @@ function renderLogin(mode='login', preserved=null) {
   $('#app').replaceChildren(entryShell(mode,f,lang,()=>{
     if(waiting)return;useLanguage(lang==='ar'?'en':'ar');clearAuthNotices();renderLogin(mode,{email:em.value,password:pw.value});$('.mk-entry-language')?.focus();
   }));
+  finishLaunch();
 }
 function renderSetup() {
   const nm=h('input',{id:'bname',required:true,placeholder:'مثال: متجر الساحة',autocomplete:'organization'});
@@ -182,6 +191,7 @@ function renderSetup() {
   $('#app').replaceChildren(h('main',{class:'mk-entry mk-entry-setup',lang:'ar','aria-labelledby':'mk-entry-title'},h('div',{class:'mk-entry-wrap'},
     h('header',{class:'mk-entry-top'},h('div',{class:'mk-entry-brand'},h('span',{class:'mk-entry-logo','aria-hidden':'true'},mikyalMark()),h('strong',{},'مكيال')),entryTheme()),
     h('div',{class:'mk-entry-grid'},h('div',{class:'mk-entry-setup-side'},hero,defaults),form))));
+  finishLaunch();
 }
 
 let current = 'dashboard';
@@ -253,6 +263,10 @@ async function updateBar() {
 }
 async function route() {
   const epoch = ++navigation;
+  try { await renderRoute(epoch); }
+  finally { if (epoch === navigation) { finishRouteLoading(); finishLaunch(); } }
+}
+async function renderRoute(epoch) {
   const [name, sub, docId] = (location.hash.replace('#/', '') || 'dashboard').split('/');
   const correction=document.querySelector('.mk-invoice-correction'),correctionDraft=correction?.invoiceCorrection;
   if(correctionDraft){
@@ -288,6 +302,7 @@ async function route() {
     sale.askLeave(()=>{location.hash=target;});return;
   }
   current = NAV.some(([route]) => route === name) ? name : 'dashboard';
+  beginRouteLoading(current === 'sales' && sub && sub !== 'new' ? 'register' : current);
   if (current !== 'sales' || (sub && sub !== 'new')) { sale?.dispose(); sale = null; }
   if (current !== 'sales' || !sub || sub === 'new') { register?.dispose(); register = null; }
   if (current === 'dashboard') {
@@ -313,24 +328,21 @@ async function route() {
   }
   if (epoch !== navigation) return;
   if (current === 'sales' && sub && sub !== 'new') {
-    home?.dispose(); home = null;
-    legacyListeners?.abort(); legacyListeners = null;
     const app = $('#app');
     try {
       const {mountRegister} = await import('./mikyal-register.js');
       if (epoch !== navigation) return;
+      home?.dispose(); home = null;
+      legacyListeners?.abort(); legacyListeners = null;
       register?.dispose();
       register = mountRegister(app, ctx, {detail:sub==='detail' ? docId : null, applyTheme, focus:!initialRoute});
-    } catch {if (epoch === navigation) app.replaceChildren(h('p', {role:'alert'}, 'تعذّر فتح الفواتير. حاول مجددًا.'));}
+    } catch {if (epoch === navigation) {home?.dispose();home=null;app.replaceChildren(h('p', {role:'alert'}, 'تعذّر فتح الفواتير. حاول مجددًا.'));}}
     finally {if (epoch === navigation) initialRoute = false;}
     return;
   }
   if (current === 'sales') {
     if (sale) return;
-    home?.dispose(); home = null;
-    legacyListeners?.abort(); legacyListeners = null;
     const app = $('#app');
-    app.replaceChildren(h('p', { class: 'muted', role: 'status' }, 'جارٍ تحميل فاتورة البيع…'));
     try {
       const mod = import('./mikyal-sale.js');
       await readyForCatalog;
@@ -344,9 +356,11 @@ async function route() {
         const {saleCatalogEditor}=await import('./views.js');
         if(canWrite())await saleCatalogEditor(request,{active:canWrite,changed,signal,scope:{actor,business,active:canWrite}});
       };
+      home?.dispose(); home = null;
+      legacyListeners?.abort(); legacyListeners = null;
       sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute, manageCatalog });
     } catch {
-      if (epoch === navigation) app.replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح فاتورة البيع. حدّث الصفحة وحاول مجددًا.'));
+      if (epoch === navigation) {home?.dispose();home=null;app.replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح فاتورة البيع. حدّث الصفحة وحاول مجددًا.'));}
     } finally { if (epoch === navigation) initialRoute = false; }
     return;
   }
@@ -354,7 +368,7 @@ async function route() {
   if (!$('#main')) renderShell();
   markNavCurrent();
   const main = $('#main'); const routeName = current;
-  main.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
+  main.replaceChildren(h('div', { class: 'mk-route-placeholder', 'aria-hidden':'true' }));
   try {
     const [{ views }] = await Promise.all([import('./views.js'), readyForCatalog.then(loadCatalog)]);
     if (epoch !== navigation) return;
