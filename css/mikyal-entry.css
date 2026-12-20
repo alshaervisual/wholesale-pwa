@@ -455,7 +455,8 @@ dialog select:not([multiple]):not([size]):not(.mk-catalog-select select){
 .mp-edit-fields>label{align-self:end}
 #integrity-result>svg,.tw .warn>.ic{width:16px;height:16px;vertical-align:middle}
 
-.mk-ops-form .mk-transfer-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.mk-ops-form .mk-transfer-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.mk-transfer-fields>div:has(input[type=date]){grid-column:1/-1}
 .mk-transfer-hint{grid-column:1/-1}
 .mk-transfer-hint:has(>[role=status]:empty){display:none}
 .mk-settings-workspace .mk-work-add{padding:8px 0 0;background:none;border-block-start:1px solid var(--rule);border-radius:0}
