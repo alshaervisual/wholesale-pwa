@@ -7,7 +7,7 @@ import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi
 import { lineEditor, paymentRows, afterSubmit } from './docs.js';
 import { dateField, notesField, hint, toggle, smartSelect, numInput } from './fields.js';
 import { iconEl } from './icons.js';
-import { mountPartyStatement, statementPath, statementRange } from './mikyal-party-statement.js';
+import { mountPartyStatement, statementPath, statementRange, verifiedStatement, readStatementMetadata, statementMemo, statementNote } from './mikyal-party-statement.js';
 import { accountsPath, mountPartyAccounts, validPartyAccountId } from './mikyal-party-accounts.js';
 import { mountInvoiceCorrection } from './mikyal-invoice-correction.js';
 import { mountInvoiceFinder, kinds as correctionKinds, findPath, invoicePath } from './mikyal-invoice-finder.js';
@@ -1465,7 +1465,7 @@ async function reports(ctx) {
     return mountInventoryReport({ctx,business,active:canInventoryReport,kind:view,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   if(['accounts','statement','statement-classic'].includes(view)){
-    if(!canReport())return h('div',{},top(view==='statement'?mkText('كشف الحساب','Account statement'):mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('عرض الحسابات يحتاج صلاحية التقارير.',view==='statement'?'Your account needs report access to view statements.':'Your account needs report access to view balances.')),h('a',{href:'#/dashboard'},mkText('ارجع للرئيسية','Back to Home')));
+    if(!canReport())return h('div',{},top(view!=='accounts'?mkText('كشف الحساب','Account statement'):mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('عرض الحسابات يحتاج صلاحية التقارير.',view!=='accounts'?'Your account needs report access to view statements.':'Your account needs report access to view balances.')),h('a',{href:'#/dashboard'},mkText('ارجع للرئيسية','Back to Home')));
     if(view==='accounts'){
       const company=ctx.businesses.find(x=>x.id===biz);if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('الحسابات','Accounts')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the accounts currency. Reload the page.')));
       return mountPartyAccounts({ctx,biz,company,supplier:partyId==='suppliers',active:canReport,read:rpc,applyTheme:()=>document.getElementById('themebtn')?.click()});
@@ -1476,13 +1476,19 @@ async function reports(ctx) {
       if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('كشف الحساب','Account statement')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the statement currency. Reload the page.')));
       return mountPartyStatement({ctx,biz,company,id:partyId,supplier:origin==='suppliers',initialRange:period,active:canReport,canOpen:source=>source==='sales_invoices'||can(ctx.perms,'purchases.create'),canPay:(supplier,id)=>can(ctx.perms,'finance.manage')&&can(ctx.perms,supplier?'purchases.create':'sales.create')&&can(ctx.perms,'sync.use')&&cat.parties.some(row=>row.id===id&&(row.party_type==='both'||row.party_type===(supplier?'supplier':'customer'))),read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
     }
-    const reference=h('a',{href:statementPath(partyId,origin==='suppliers',period),class:'btn sec'},'رجوع لكشف الحساب');
+    const copy=workspaceLocale(),{node:N}=copy,company=ctx.businesses.find(x=>x.id===biz);
+    const reference=h('a',{href:statementPath(partyId,origin==='suppliers',period),class:'btn sec'},N('رجوع لكشف الحساب','Back to account statement'));
     let row;const shownAt=location.hash;
     if(validPartyAccountId(partyId)&&navigator.onLine){
       try{const rows=await dbSelect('parties',new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+partyId,business_id:'eq.'+biz,limit:'2'}).toString(),{signal:AbortSignal.timeout(10000)});if(Array.isArray(rows)&&rows.length===1&&rows[0].id===partyId&&rows[0].business_id===biz&&typeof rows[0].name==='string'&&rows[0].name.trim()&&['customer','supplier','both'].includes(rows[0].party_type))row=rows[0];}catch{}
     }
-    if(!row||!canReport()||location.hash!==shownAt)return h('div',{},top('كشف الحساب'),h('p',{role:'alert'},'ما قدرنا نتحقق من الجهة لكشف الحساب. تأكد من الاتصال وارجع للحسابات.'),reference);
-    return h('div',{},top('كشف حساب '+row.name,reference),reportTab('statement',row,period));
+    const open=()=>canReport()&&location.hash===shownAt;
+    const head=h('span',{});let displayed=row&&open()?row:null;
+    function paintTitle(){head.replaceChildren(displayed?h('span',{},N('كشف حساب ','Account statement: '),h('bdi',{},displayed.name)):N('كشف الحساب','Account statement'));}
+    copy.bind(paintTitle);
+    const onView=(entry,range)=>{displayed=entry;paintTitle();reference.href=statementPath(entry?.id||partyId,entry?.party_type==='supplier'||(!entry||entry.party_type==='both')&&origin==='suppliers',range||period);};
+    const root=h('div',{class:'mk-workspace mk-classic-statement-layout'},top(head,reference),!row||!open()||!company||!/^[A-Z]{3}$/.test(company.currency||'')?h('p',{role:'alert'},N('ما قدرنا نتحقق من الجهة أو عملتها لكشف الحساب. تأكد من الاتصال وارجع للحسابات.','Could not verify the account or its currency. Check your connection and return to Accounts.')):classicStatementTab({copy,initialParty:row,initialPeriod:period,company,active:open,onView}));
+    copy.mount(root);return root;
   }
   const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor;
   const permitted=key=>active()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,key);
@@ -1494,18 +1500,90 @@ async function reports(ctx) {
   }
   if(view==='classic'){
     const requested=REPORTS.some(([key])=>partyId===key)?partyId:'summary';const allowed=({summary:'reports.view_cost',compare:'reports.view_cost',profit:'reports.view_cost',stock:'reports.view_cost',debts:'reports.view',statement:'reports.view',cash:'reports.view',expenses:'reports.view',counts:'reports.view_cost',people:'finance.manage',item:'reports.view_cost',integrity:'reports.view_cost'});
-    const filtered=REPORTS.filter(([key])=>permitted(allowed[key]));
-    return h('div',{},top('التقارير القديمة',h('a',{href:'#/reports',class:'btn sec'},'التقارير الجديدة')),filtered.length?tabs(filtered,filtered.some(([key])=>key===requested)?requested:filtered[0][0],async k=>reportTab(k,null,k===requested?{...statementRange(params.get('from'),params.get('to')),second:statementRange(params.get('f2'),params.get('t2'))}:null)):h('p',{role:'alert'},'لا توجد تقارير متاحة لهالصلاحية.'));
+    const filtered=REPORTS.filter(([key])=>permitted(allowed[key])),shownAt=location.hash,copy=workspaceLocale(),{node:N}=copy;
+    const initial=k=>k===requested?{...statementRange(params.get('from'),params.get('to')),second:statementRange(params.get('f2'),params.get('t2'))}:null;
+    const switches=filtered.map(([k,label])=>[k,k==='statement'?mkText(label,'Account statement'):label]);
+    const root=h('div',{},top(N('التقارير القديمة','Classic reports'),h('a',{href:'#/reports',class:'btn sec'},N('التقارير الجديدة','New reports'))),switches.length?tabs(switches,switches.some(([key])=>key===requested)?requested:switches[0][0],async k=>k==='statement'?classicStatementTab({copy,initialPeriod:initial(k),company:business,active:()=>location.hash===shownAt&&permitted('reports.view')}):reportTab(k,initial(k))):h('p',{role:'alert'},N('لا توجد تقارير متاحة لهالصلاحية.','No reports are available with your access.')));copy.bind(()=>{const tab=root.querySelector('[data-tab=statement]');if(tab)tab.textContent=mkText('كشف حساب','Account statement');});copy.mount(root);return root;
   }
   if(!business||!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText('التقارير','Reports')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من بيانات المنشأة للتقارير.','Could not verify the business details for reports.')));
   return mountReportsBoard({ctx,business,active,permitted,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click(),view:Object.hasOwn(reportPages,view)||view==='report-unavailable'?view:'',params});
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
-function reportTab(k, initialParty, initialPeriod) {
+function classicStatementTab({copy,initialParty,initialPeriod,company,active,onView}) {
+  const {text:T,node:N,bind}=copy,biz=company?.id;
+  const cached=(cat.parties||[]).filter(p=>p.business_id===biz&&validPartyAccountId(p.id)&&['customer','supplier','both'].includes(p.party_type));
+  const choices=new Map(cached.map(p=>[p.id,p]));if(initialParty)choices.set(initialParty.id,initialParty);
+  const party=sel([['',''],...[...choices].map(([id,p])=>[id,p.name])],initialParty?.id||choices.keys().next().value||'',{id:'r-party',dir:'auto'});
+  party.options[0].replaceChildren(N('اختَر الطرف','Choose account'));
+  const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()});
+  const out=h('div',{id:'report-out'}),root=h('div',{class:'card mk-classic-statement'});
+  const life=new AbortController(),signal=life.signal;let request=null,result=null,phase='idle';
+  const allowed=()=>active()&&!!biz&&/^[A-Z]{3}$/.test(company.currency||'');
+  const usable=()=>root.isConnected&&!signal.aborted&&allowed();
+  const formMatches=(id,range)=>party.value===id&&from.value===range.from&&to.value===range.to;
+  const current=(ctrl,id,range)=>usable()&&navigator.onLine&&request===ctrl&&!ctrl.signal.aborted&&formMatches(id,range);
+  const canExport=()=>usable()&&navigator.onLine&&phase==='ready'&&result&&!result.metadataPending&&formMatches(result.id,result.range);
+  const cols=()=>[T('التاريخ','Date'),T('البيان','Description'),T('مدين','Debit'),T('دائن','Credit'),T('الرصيد','Balance')];
+  const rows=()=>result.report.rows.map(r=>[r.date,statementMemo(r,result.metadata,currentLanguage()),r.debit,r.credit,r.balance]);
+  const safeCsvCell=v=>typeof v==='string'&&/^[\s\uFEFF]*[=+\-@\t\r\n]/u.test(v)?"'"+v:v;
+  const fileName=()=> (currentLanguage()==='en'?'statement':'كشف-الحساب')+'-'+result.range.from+'-'+result.range.to;
+  const title=()=>h('span',{},T('كشف حساب ','Account statement: '),h('bdi',{},result.entry.name));
+  const amount=v=>h('bdi',{dir:'ltr'},fmt(v,Math.max(2,Math.min(6,(String(v).split('.')[1]||'').length))),' ',company.currency);
+  const tableData=()=>dataTable(cols().map((label,i)=>[label,r=>i<2?h('bdi',{dir:'auto'},r[i]):h('bdi',{dir:'ltr'},fmt(r[i],6)),i>=2?'num':'']),rows(),{empty:T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'),stack:true});
+  const balances=()=>h('dl',{class:'mp-metrics mk-classic-statement-balances'},h('div',{},h('dt',{},T('الرصيد الافتتاحي','Opening balance')),h('dd',{},amount(result.report.opening))),h('div',{},h('dt',{},T('الرصيد الختامي','Closing balance')),h('dd',{},amount(result.report.closing))));
+  const print=()=>{
+    if(!canExport()||document.getElementById('mk-ledger-print'))return;
+    const lang=currentLanguage(),range=result.range;
+    const paper=h('div',{id:'mk-ledger-print',lang,dir:lang==='en'?'ltr':'rtl'},h('p',{dir:'auto'},company.name),h('h1',{},title()),h('p',{},T('الفترة: ','Period: '),h('bdi',{dir:'ltr'},range.from),T(' إلى ',' to '),h('bdi',{dir:'ltr'},range.to)),balances(),result.note?h('p',{dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData());
+    document.body.append(paper);document.body.classList.add('mk-ledger-printing');
+    const done=()=>{clearTimeout(timer);window.removeEventListener('afterprint',done);paper.remove();document.body.classList.remove('mk-ledger-printing');};
+    const timer=setTimeout(done,120000);window.addEventListener('afterprint',done,{once:true});try{printPage();}catch{done();}
+  };
+  const xls=h('button',{id:'exp-xlsx',type:'button',class:'btn sm sec',onclick:()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en'}));}},'Excel');
+  const csv=h('button',{id:'exp-csv',type:'button',class:'btn sm sec',onclick:()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));}},'CSV');
+  const pdf=h('button',{id:'exp-pdf',type:'button',class:'btn sm sec',onclick:print},N('PDF / طباعة','PDF / Print'));
+  const runBtn=h('button',{id:'run-report',type:'button',class:'btn',onclick:()=>run()},N('عرض','Show statement'));
+  const stateCopy={idle:['اختَر الطرف والفترة، واضغط عرض.','Choose an account and dates, then select Show statement.'],loading:['جارٍ تحميل كشف الحساب…','Loading statement…'],offline:['كشف الحساب المؤكّد يحتاج إنترنت.','Connect to the internet to verify the statement.'],denied:['ما عندك صلاحية لعرض كشف الحساب.','You do not have access to this account statement.'],invalidParty:['اختَر الطرف أولاً.','Choose an account first.'],invalidRange:['اختر فترة صحيحة.','Enter a valid date range.'],failed:['ما قدرنا نتحقق من كشف الحساب للفترة المختارة.','Could not verify the statement for the selected dates.']};
+  function paint(){
+    root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';
+    const state=allowed()?phase:'denied';runBtn.disabled=!allowed()||state==='loading';
+    for(const el of [xls,csv,pdf])el.disabled=!canExport();
+    if(state==='ready'&&result){out.replaceChildren(balances(),result.note?h('p',{class:'muted',dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null);return;}
+    out.replaceChildren(h('p',{class:'muted',role:['failed','denied','invalidParty','invalidRange'].includes(state)?'alert':'status'},T(...stateCopy[state])));
+  }
+  function reset(next='idle'){request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
+  async function run(){
+    if(!usable())return;
+    if(!navigator.onLine){reset('offline');return;}
+    const id=party.value,range=statementRange(from.value,to.value);
+    if(!id||!choices.has(id)){reset('invalidParty');return;}
+    if(!range){reset('invalidRange');return;}
+    reset('loading');const ctrl=request=new AbortController(),check=AbortSignal.any([signal,ctrl.signal,AbortSignal.timeout(15000)]);
+    try{
+      const query=new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+id,business_id:'eq.'+biz,limit:'2'}).toString();
+      const [found,raw]=await Promise.all([dbSelect('parties',query,{signal:check}),rpc('report_party_statement',{p_business:biz,p_party:id,p_from:range.from,p_to:range.to},{signal:check})]);
+      if(!current(ctrl,id,range))return;
+      const entry=Array.isArray(found)&&found.length===1&&found[0];
+      if(!entry||entry.id!==id||entry.business_id!==biz||typeof entry.name!=='string'||!entry.name.trim()||!['customer','supplier','both'].includes(entry.party_type))throw Error('STATEMENT_PARTY_INVALID');
+      const report=verifiedStatement(raw,id,range);party.selectedOptions[0].textContent=entry.name;onView?.(entry,range);result={id,range,entry,report,note:typeof raw.note==='string'?raw.note:'',metadata:null,metadataPending:report.rows.length>0};phase='ready';paint();
+      if(!result.metadataPending)return;
+      const metadata=await readStatementMetadata(report.rows,{select:dbSelect,biz,party:id,signal:check});
+      if(current(ctrl,id,range)){result.metadata=metadata.results;result.metadataPending=false;paint();}
+    }catch{if(current(ctrl,id,range))reset('failed');}
+  }
+  const chips=h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();reset();}},N(ar,['Today','This week','This month','Last month','This year'][i]))));
+  root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party),runBtn),h('div',{class:'row noprint mk-classic-statement-exports'},xls,csv,pdf),out);
+  for(const field of [from,to,party])field.addEventListener('change',()=>reset(),{signal});
+  window.addEventListener('offline',()=>reset('offline'),{signal});window.addEventListener('online',()=>reset(),{signal});
+  window.addEventListener('hashchange',()=>{life.abort();request?.abort();},{once:true,signal});
+  window.addEventListener('syncstate',()=>{if(root.isConnected&&!allowed())reset('denied');},{signal});
+  bind(paint);if(initialParty)setTimeout(()=>{if(usable())run();},0);else setTimeout(()=>{if(usable())paint();},0);return root;
+}
+function reportTab(k, initialPeriod) {
   const from = h('input', { type: 'date', id: 'r-from', value: initialPeriod?.from||monthStart() }), to = h('input', { type: 'date', id: 'r-to', value: initialPeriod?.to||today() }); const out = h('div', { id: 'report-out' }); let rows = [];
-  const extra = h('div'); let party, prod, f2, t2;
-  if (k === 'statement') { const opts=partyOpts(['customer', 'supplier', 'both']);if(initialParty&&!opts.some(([id])=>id===initialParty.id))opts.push([initialParty.id,initialParty.name]);party=sel(opts,initialParty?.id||'',{id:'r-party'});extra.append(field('الطرف',party)); }
+  const extra = h('div'); let prod, f2, t2;
+
   if (k === 'item') { prod = sel(cat.products.map(p => [p.id, p.name]), '', { id: 'r-prod' }); extra.append(field('الصنف', prod)); }
   if (k === 'compare') { f2 = h('input', { type: 'date', id: 'r-from2', value:initialPeriod?.second?.from }); t2 = h('input', { type: 'date', id: 'r-to2', value:initialPeriod?.second?.to }); extra.append(h('div', { class: 'row' }, field('من (الثانية)', f2), field('إلى (الثانية)', t2))); }
   const SUM = [['net_sales', 'صافي المبيعات'], ['cogs', 'تكلفة البضاعة المباعة (FIFO + تسويات المواصلات)'], ['gross_profit', 'مجمل الربح'], ['damage_and_count_loss', 'تالف وفروق جرد'], ['operating_expenses', 'مصاريف تشغيلية'], ['salaries', 'رواتب'], ['transfer_fees', 'عمولات تحويل'], ['supplier_discounts', 'خصومات موردين'], ['supplier_return_difference', 'فروق مرتجعات الموردين'], ['net_profit', 'صافي الربح'], ['purchases', 'المشتريات'], ['unitemized_pending_amount', 'مبيعات غير مفصلة معلّقة'], ['unitemized_cost_from_count', 'تكلفتها من الجرد'], ['unitemized_estimated_profit', 'ربحها التقديري (غير داخل في صافي الربح)'], ['stock_value_now', 'قيمة المخزون الآن'], ['receivables', 'ديون الزبائن'], ['payables', 'ديون الموردين'], ['cash_total', 'إجمالي الصناديق']];
@@ -1518,7 +1596,7 @@ function reportTab(k, initialParty, initialPeriod) {
     else if (k === 'profit') { const d = await rpc('report_profit_by_product', per); el = h('div', {}, kpis([['المبيعات', money(sumBy(d, r => r.sales)), 'k-info', 'shopping-cart'], ['التكلفة', money(sumBy(d, r => r.cogs)), 'k-warn', 'receipt'], ['الربح', money(sumBy(d, r => r.profit)), sumBy(d, r => r.profit) >= 0 ? 'k-pos' : 'k-neg', 'trending-up']]), tbl([['الصنف', r => r.name], ['الكمية', r => Number(r.qty_base)], ['المبيعات', r => Number(r.sales)], ['التكلفة', r => Number(r.cogs)], ['الربح', r => Number(r.profit)], ['الهامش', r => r.margin == null ? '' : (r.margin * 100).toFixed(1) + '%']], d)); }
     else if (k === 'stock') { const d = await rpc('report_stock', { ...A, p_warehouse: null }); el = h('div', {}, kpis([['قيمة المخزون', money(sumBy(d, r => r.value)), 'k-info', 'package'], ['عدد الأصناف', String(d.length), 'k-info', 'package'], ['تحت حد الطلب', String(d.filter(r => r.below_reorder).length), d.some(r => r.below_reorder) ? 'k-warn' : 'k-pos', 'receipt']]), tbl([['الصنف', r => r.name], ['الكمية', r => Number(r.qty_base)], ['القيمة', r => Number(r.value)], ['متوسط التكلفة', r => r.avg_unit_cost == null ? '' : Number(r.avg_unit_cost)], ['تحت حد الطلب', r => r.below_reorder ? 'نعم' : '']], d)); }
     else if (k === 'debts') { const d = await rpc('report_debts', A); el = h('div', {}, kpis([['لنا عند الزبائن', money(sumBy(d, r => Math.max(Number(r.balance), 0))), 'k-warn', 'users'], ['علينا للموردين', money(sumBy(d, r => Math.max(-Number(r.balance), 0))), 'k-warn', 'users']]), tbl([['الطرف', r => r.name], ['النوع', r => r.type], ['الرصيد (موجب = مدين لنا)', r => Number(r.balance)]], d)); }
-    else if (k === 'statement') { if (!party.value) return toast('اختر الطرف', 'error'); const r = await rpc('report_party_statement', { ...per, p_party: party.value }); el = h('div', {}, h('p', {}, h('b', {}, `الرصيد الافتتاحي: ${money(r.opening_balance)} — الرصيد الختامي: ${money(r.closing_balance)}`)), h('p', { class: 'muted' }, r.note), tbl([['التاريخ', x => x.date], ['البيان', x => x.memo], ['مدين', x => Number(x.debit)], ['دائن', x => Number(x.credit)], ['الرصيد', x => Number(x.balance)]], r.rows)); }
+
     else if (k === 'cash') { const d = await rpc('report_cash_movement', per); el = h('div', {}, kpis([['إجمالي الختامي', money(sumBy(d, r => r.closing)), 'k-pos', 'wallet'], ['داخل', money(sumBy(d, r => r.in)), 'k-pos', 'trending-up'], ['خارج', money(sumBy(d, r => r.out)), 'k-neg', 'receipt']]), tbl([['الحساب', r => r.name], ['افتتاحي', r => Number(r.opening)], ['داخل', r => Number(r.in)], ['خارج', r => Number(r.out)], ['ختامي', r => Number(r.closing)]], d)); }
     else if (k === 'expenses') { const d = await rpc('report_expenses', per); el = h('div', {}, kpis([['إجمالي المصاريف', money(sumBy(d, r => r.total)), 'k-warn', 'receipt'], ['عدد التصنيفات', String(d.length), 'k-info', 'receipt']]), tbl([['التصنيف', r => r.category], ['الإجمالي', r => Number(r.total)], ['يضاف للتكلفة', r => r.landed ? 'نعم' : '']], d)); }
     else if (k === 'counts') { const r = await rpc('report_counts_damage', per); el = h('div', {}, h('h4', {}, 'الجرد'), tbl([['الرقم', x => x.count_no], ['التاريخ', x => x.date], ['الصنف', x => x.product], ['النظام', x => Number(x.system)], ['المعدود', x => Number(x.counted)], ['الفرق', x => Number(x.diff)], ['التصنيف', x => x.disposition], ['التكلفة', x => Number(x.cost)]], r.counts), h('h4', {}, 'التالف'), tbl([['التاريخ', x => x.date], ['الصنف', x => x.product], ['الكمية', x => Number(x.qty)], ['السبب', x => x.reason], ['التكلفة', x => Number(x.cost)]], r.damage)); }
@@ -1528,7 +1606,7 @@ function reportTab(k, initialParty, initialPeriod) {
     out.replaceChildren(el);
   });
   const ex = h('div', { class: 'row noprint' }, h('button', { class: 'btn sm sec', id: 'exp-xlsx', onclick: () => rows.length ? download(`تقرير-${k}.xlsx`, toXlsx(rows, k)) : toast('شغّل التقرير أولاً', 'error') }, 'Excel'), h('button', { class: 'btn sm sec', id: 'exp-csv', onclick: () => rows.length ? download(`تقرير-${k}.csv`, toCsv(rows)) : toast('شغّل التقرير أولاً', 'error') }, 'CSV'), h('button', { class: 'btn sm sec', id: 'exp-pdf', onclick: printPage }, 'PDF / طباعة'));
-  if (k === 'summary' || k === 'compare'||initialParty) setTimeout(()=>{if(out.isConnected)run();},0);
+  if (k === 'summary' || k === 'compare') setTimeout(()=>{if(out.isConnected)run();},0);
   const hasRange = !['stock', 'debts', 'integrity'].includes(k);
   const chips = hasRange ? h('div', { class: 'chips noprint', style: 'margin-bottom:12px;flex-wrap:wrap' }, PRESETS.map(([t, fn]) => h('button', { type: 'button', class: 'chip', onclick: () => { [from.value, to.value] = fn(); if (['summary', 'compare'].includes(k)) run(); } }, t))) : null;
   return h('div', { class: 'card' }, chips, h('div', { class: 'row' }, !hasRange ? null : [field('من', from), field('إلى', to)], extra, h('button', { class: 'btn fix', id: 'run-report', onclick: run }, 'عرض'), ), ex, out);

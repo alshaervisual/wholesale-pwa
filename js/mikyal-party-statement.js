@@ -33,7 +33,7 @@ function metadataSpec(source,ids,biz,party){
   const cols=source==='payments'?`id,business_id,${partyCol},doc_no,direction,ledger,reversal_of,cash_accounts!payments_cash_account_id_business_id_fkey(name)`: `id,business_id,${partyCol},doc_no,status`;
   return {partyCol,query:new URLSearchParams({select:cols,id:'in.('+ids.join(',')+')',business_id:'eq.'+biz,[partyCol]:'eq.'+party,limit:String(ids.length)}).toString()};
 }
-async function readMetadata(rows,{select,biz,party,signal}){
+export async function readStatementMetadata(rows,{select,biz,party,signal}){
   const results=new Map();let issue=false;
   for(const [source,ids] of Object.entries(statementSources(rows))){
     for(let start=0;start<ids.length;start+=35){
@@ -52,6 +52,24 @@ async function readMetadata(rows,{select,biz,party,signal}){
     }
   }
   return {results,issue};
+}
+const balanceNote="الرصيد الموجب = الطرف مدين لنا، السالب = نحن مدينون له (أو رصيد دائن للزبون)";
+export function statementNote(value,lang){
+  return lang==='en'&&value===balanceNote?'A positive balance means this account owes us. A negative balance means we owe this account, or the customer has a credit balance.':typeof value==='string'?value:'';
+}
+export function statementMemo(row,sourceInfo,lang){
+  const T=(ar,en)=>mkText(ar,en,lang);
+  if(!text(row.memo))return T('حركة حساب','Account movement');
+  if(lang!=='en')return row.memo;
+  const m=sourceInfo?.get(row.source+':'+row.source_id);
+  if(!m)return row.memo;
+  const label=row.source==='sales_invoices'?'Sales invoice':row.source==='purchase_invoices'?'Purchase invoice':null;
+  if(label&&row.memo===names[row.source]+' '+m.doc_no)return label+' '+m.doc_no;
+  if(row.source==='payments'){
+    if(m.direction==='in'&&row.memo==='قبض '+m.doc_no)return 'Receipt '+m.doc_no;
+    if(m.direction==='out'&&row.memo==='دفع '+m.doc_no)return 'Payment '+m.doc_no;
+  }
+  return row.memo;
 }
 const button = (label,action,glyph,attrs={})=>h('button',{class:'mp-outline',type:'button',onclick:action,...attrs},glyph?icon(glyph):null,label);
 export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,initialRange,active,canPay,canOpen,read,select,applyTheme}){
@@ -113,27 +131,15 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
       const exact=v=>{const n=reportMicros(v);if(n===null)throw Error('STATEMENT_AMOUNT_INVALID');return n;};
       const subsets=shown.reduce(([dr,cr],r)=>[dr+exact(r.debit),cr+exact(r.credit)],[0n,0n]);
       if(filters.source!=='all')subset=h('p',{class:'mp-info'},T(`مجموع الحركات المفلترة: مدين ${reportDecimal(subsets[0])}، دائن ${reportDecimal(subsets[1])} ${company.currency}. هاد مش رصيد الحساب.`,`Filtered movements: debit ${reportDecimal(subsets[0])}, credit ${reportDecimal(subsets[1])} ${company.currency}. This is not the account balance.`));
-      const memo=r=>{
-        if(!text(r.memo))return T('حركة حساب','Account movement');
-        if(lang!=='en')return r.memo;
-        const m=sourceInfo?.get(r.source+':'+r.source_id);
-        if(!m)return r.memo;
-        const label=r.source==='sales_invoices'?'Sales invoice':r.source==='purchase_invoices'?'Purchase invoice':null;
-        if(label&&r.memo===names[r.source]+' '+m.doc_no)return label+' '+m.doc_no;
-        if(r.source==='payments'){
-          if(m.direction==='in'&&r.memo==='قبض '+m.doc_no)return 'Receipt '+m.doc_no;
-          if(m.direction==='out'&&r.memo==='دفع '+m.doc_no)return 'Payment '+m.doc_no;
-        }
-        return r.memo;
-      };
+
       const dates=lang==='en'?(range.from===range.to?range.from:`${range.from} to ${range.to}`):filterDateLabel(range);
       snapshot={locale:lang,title:T('كشف حساب ','Account statement: ')+party.name,business:company.name,name:'statement-'+range.from+'-'+range.to,
         scope:[T('الفترة: ','Period: ')+dates,T('نوع الحركة: ','Movement type: ')+labelOf(filters.source),T('الترتيب: ','Sort order: ')+sortOf(filters.sort),T('العملة: ','Currency: ')+company.currency],
         totals:[[T('الرصيد الافتتاحي لكل الحساب','Opening balance (full account)'),asMoney(report.opening)],[T('الرصيد الختامي لكل الحساب','Closing balance (full account)'),asMoney(report.closing)],[T('مدين الحركات المعروضة','Debit (displayed movements)'),reportDecimal(subsets[0])],[T('دائن الحركات المعروضة','Credit (displayed movements)'),reportDecimal(subsets[1])]],
-        columns:[T('التاريخ','Date'),T('البيان','Description'),T('مدين','Debit'),T('دائن','Credit'),T('رصيد الحساب','Account balance')],rows:shown.map(r=>[r.date,memo(r),asMoney(r.debit),asMoney(r.credit),asMoney(r.balance)])};
+        columns:[T('التاريخ','Date'),T('البيان','Description'),T('مدين','Debit'),T('دائن','Credit'),T('رصيد الحساب','Account balance')],rows:shown.map(r=>[r.date,statementMemo(r,sourceInfo,lang),asMoney(r.debit),asMoney(r.credit),asMoney(r.balance)])};
       if(renew)checkedAt=Date.now();expBtn.disabled=false;}
     }catch{snapshot=null;expBtn.disabled=true;subset=h('p',{role:'status'},T('ما قدرنا نتحقق من المبالغ للتصدير.','Could not verify the export amounts.'));}
-    body.replaceChildren(h('dl',{class:'mp-metrics'},metric(T('الرصيد الافتتاحي','Opening balance'),report.opening),metric(T('الرصيد الختامي','Closing balance'),report.closing)),h('section',{},h('div',{class:'mp-section-name'},h('h2',{},T('حركات الفترة','Movements in this period'))),rows,issue,subset),h('p',{class:'mp-info'},icon('info'),T('اتجاه الرصيد الختامي: ','Closing balance: ')+balanceDirection(report.closing,lang)+T('. افتح صف الفاتورة لعرض المستند حيث تسمح الصلاحية.','. Open an invoice row when your access allows it.')),h('div',{class:'mp-statement-pay'},canUse?h('a',{class:'btn mp-primary',href:target},icon('wallet'),pay):null),h('details',{class:'mp-extra-options mp-statement-export'},h('summary',{},T('تفاصيل القيود والتصدير','Ledger details and export')),h('a',{class:'mp-outline',href:statementPath(id,supplier,range,true)},T('كشف الحساب التفصيلي والطباعة والتصدير','Detailed statement, print and export (Arabic)'))));
+    body.replaceChildren(h('dl',{class:'mp-metrics'},metric(T('الرصيد الافتتاحي','Opening balance'),report.opening),metric(T('الرصيد الختامي','Closing balance'),report.closing)),h('section',{},h('div',{class:'mp-section-name'},h('h2',{},T('حركات الفترة','Movements in this period'))),rows,issue,subset),h('p',{class:'mp-info'},icon('info'),T('اتجاه الرصيد الختامي: ','Closing balance: ')+balanceDirection(report.closing,lang)+T('. افتح صف الفاتورة لعرض المستند حيث تسمح الصلاحية.','. Open an invoice row when your access allows it.')),h('div',{class:'mp-statement-pay'},canUse?h('a',{class:'btn mp-primary',href:target},icon('wallet'),pay):null),h('details',{class:'mp-extra-options mp-statement-export'},h('summary',{},T('تفاصيل القيود والتصدير','Ledger details and export')),h('a',{class:'mp-outline',href:statementPath(id,supplier,range,true)},T('كشف الحساب التفصيلي والطباعة والتصدير','Detailed statement, print and export'))));
   }
   const statusCopy={loading:['جارٍ تحميل كشف الحساب…','Loading statement…'],offline:['كشف الحساب المؤكّد يحتاج إنترنت.','Connect to the internet to verify the statement.'],invalid:['رابط الجهة غير صحيح.','This account link is invalid.'],failed:['ما قدرنا نتحقق من كشف الحساب للفترة المختارة.','Could not verify the statement for these dates.']};
   function status(state){phase=state;body.replaceChildren(h('p',{class:'mp-detail-status',role:'status'},T(...statusCopy[state])),state==='loading'?null:button(T('أعد التحميل','Reload'),load));}
@@ -160,7 +166,7 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
       if(!row||row.id!==id||row.business_id!==biz||!text(row.name)||!['both','supplier','customer'].includes(row.party_type))throw Error('STATEMENT_PARTY_INVALID');
       party=row;verified=verifiedStatement(raw,id,requestRange);
       phase='ready';back.href=accountsPath(originSupplier);paint(true);
-      const metadata=await readMetadata(verified.rows,{select,biz,party:id,signal:reqSignal});if(current(req)){verifiedMetadata=metadata;draw(verified,metadata);}
+      const metadata=await readStatementMetadata(verified.rows,{select,biz,party:id,signal:reqSignal});if(current(req)){verifiedMetadata=metadata;draw(verified,metadata);}
     }catch{if(current(req))status('failed');}
   }
   window.addEventListener('online',load,{signal});window.addEventListener('offline',load,{signal});

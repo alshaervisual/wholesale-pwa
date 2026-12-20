@@ -90,7 +90,7 @@ def setup(b,origin,width=390,mode='light',role='buyer',register=False,supplier_p
             rows=[{'date':'2026-12-19','memo':'فاتورة شراء P-00322' if supplier else 'فاتورة بيع S-01042','source':'purchase_invoices' if supplier else 'sales_invoices','source_id':purchase_id if supplier else sale_id,'debit':0 if supplier else 360,'credit':276 if supplier else 0,'balance':-1136 if supplier else 1280},{'date':'2026-12-19','memo':'دفع PAY-0105' if supplier else 'قبض REC-0012','source':'payments','source_id':pay_id,'debit':80 if supplier else 0,'credit':0 if supplier else 100,'balance':b}]
             if harness.get('statement_custom_memo') and not supplier:rows[1]['memo']='ملاحظة يدوية MIX-08'
             ranged=[] if harness['statement_empty'] or not d['p_from']<='2026-12-19'<=d['p_to'] else rows
-            reply={'party_id':d['p_party'],'opening_balance':a,'closing_balance':b if ranged else a,'note':'رصيد الجهة','rows':ranged}
+            reply={'party_id':d['p_party'],'opening_balance':a,'closing_balance':b if ranged else a,'note':'الرصيد الموجب = الطرف مدين لنا، السالب = نحن مدينون له (أو رصيد دائن للزبون)','rows':ranged}
         elif k in ('payments','purchase_invoices','sales_invoices') and accounts and parse_qs(u.query).get('id',[''])[0].startswith('in.(') and any(x in parse_qs(u.query) for x in ('supplier_id','customer_id','party_id')):
             q=parse_qs(u.query);assert q['business_id']==['eq.'+BIZ] and q['limit']==['1'],q
             if harness['statement_metadata_error']:r.fulfill(status=500,json={'message':'fixture linked metadata failed'});return
