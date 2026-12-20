@@ -29,9 +29,13 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
   try { if (localStorage.getItem('mikyal.home.language') === 'en') { root.lang = 'en'; root.dir = 'ltr'; } } catch {}
 })();
 </script>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="application-name" content="مكيال">
+<meta name="apple-mobile-web-app-title" content="مكيال">
+<link rel="manifest" href="manifest.webmanifest?v=mikyal-mark-1">
+<link rel="icon" href="favicon.ico?v=mikyal-mark-1" sizes="16x16 32x32 48x48">
+<link rel="icon" href="icons/favicon-32.png?v=mikyal-mark-1" type="image/png" sizes="32x32">
+<link rel="icon" href="icons/icon.svg?v=mikyal-mark-1" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=mikyal-mark-1" sizes="180x180">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/design2.css">
 <link rel="stylesheet" href="css/mikyal-home.css">
