@@ -46,3 +46,11 @@
  body.mp-report-printing .mp-report-print{page:mikyal-shared-report;margin:0;padding:0}
  body.mp-report-printing .mp-report-print,body.mp-report-printing .mp-report-print canvas{visibility:visible!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+/* Statement-only period sheet: align full-width controls, then separate the equal actions. */
+.mk-statement-paper .mp-report-filter-sheet{box-sizing:border-box;padding-block-end:max(var(--s4),env(safe-area-inset-bottom));scroll-padding-block:4rem var(--s4)}
+.mk-statement-paper .mp-report-filter-sheet .mp-period-fields{display:grid;gap:var(--s3);margin:0}
+.mk-statement-paper .mp-report-filter-sheet :is(.mp-report-date-group,.mp-profile-period-pair){display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3);min-inline-size:0}
+.mk-statement-paper .mp-report-filter-sheet label{gap:var(--s1);margin:0;line-height:1.45}
+.mk-statement-paper .mp-report-filter-sheet :is(#filter-quick-dates,#filter-mode,input[type=date]){box-sizing:border-box;inline-size:100%;min-inline-size:0;block-size:48px;min-block-size:48px;margin:0;padding-inline:var(--s3);font-size:1rem;font-weight:680}
+.mk-statement-paper .mp-report-filter-sheet .mp-report-export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);padding-block-start:var(--s3);border-block-start:1px solid var(--rule)}
+.mk-statement-paper .mp-report-filter-sheet .mp-report-export-actions>button{min-block-size:48px;min-inline-size:0;inline-size:100%;margin:0;padding-inline:var(--s2);font-size:.875rem;font-weight:710;text-align:center}

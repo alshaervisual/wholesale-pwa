@@ -14,6 +14,8 @@ export const reportEnglish=Object.freeze({
   "تقرير حركة بمحدد صنف وفترة": "Choose a product and a date range",
   "الجرد والتالف": "Stock counts and damage",
   "قائمتان منفصلتان": "Two separate lists",
+  "كشف الحساب": "Account statement",
+  "حركات ورصيد طرف واحد، مع الطباعة والتصدير.": "One account’s transactions and balance, with print and export.",
   "أرصدة العملاء والموردين": "Customer and supplier balances",
   "الرصيد اليوم، مش بس اللي باقي على الفواتير.": "Today's account balance, not just unpaid invoices.",
   "حركة الصناديق": "Cash account activity",

@@ -85,7 +85,7 @@ export function datedClassicShell({key,ctx,company,copy,list,report,applyTheme,r
   function paintTheme(){theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}
   const brand=h('header',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark','aria-hidden':'true'},mikyalMark()),h('div',{},h('strong',{},N('مكيال','Mikyal')),company?.name?h('small',{},h('bdi',{},company.name)):null)),theme);
   const picker=h('select',{id:'rdp-report-select',onchange:e=>{const next=e.currentTarget.value;if(next!==key&&list.some(([id])=>id===next))location.hash='#/reports/classic/'+next;}},list.map(([id,ar,en])=>h('option',{value:id,selected:id===key},N(ar,en))));
-  const back=h('a',{href:'#/reports',class:'rdp-action quiet rdp-back noprint'},icon('left'),N('كل التقارير','All reports'));
+  const back=h('a',{href:'#/reports',class:'rdp-action '+(key==='statement'?'outline':'quiet')+' rdp-back noprint'},icon('left'),N('كل التقارير','All reports'));
   const main=h('main',{class:'mp-body rdp-body'},reference?h('div',{class:'rdp-route-links noprint'},back,reference):back,h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},title||N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},field(N('التقرير','Report'),picker)),report);
   element.append(brand,main,h('div',{class:'mp-dock'},nav),more);bind(()=>{paintTheme();nav.refreshLabels(currentLanguage());});mount(element);return element;
 }
