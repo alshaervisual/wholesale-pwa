@@ -57,16 +57,30 @@ function partyField({ types, blank, id, canEdit, placeholder, onPick }) {
   const add = canEdit ? h('button', { type: 'button', class: 'btn sm sec', id: id + '-new', onclick: () => entityForm('parties', 'جهة جديدة', PARTY_FORM(types), { party_type: defType }, r => ss.set(r.id), { existing: () => cat.allParties }) }, '+ جديد') : null;
   return { ...ss, el: h('div', {}, ss.el, h('div', { class: 'pf-actions' }, add, edit)), remember: () => ss.value() && bumpRecent(ss.value(), 'recent:party') };
 }
-let _cash = null, _cashAt = 0;
-async function cashBalance(id) {   // رصيد الصندوق الحالي (يحتاج اتصالاً وصلاحية reports.view؛ يُتجاهل بصمت)
-  try { if (!_cash || Date.now() - _cashAt > 30000) { _cash = await rpc('report_cash_movement', { p_business: B(), p_from: '2000-01-01', p_to: '2999-12-31' }); _cashAt = Date.now(); } const r = _cash.find(x => x.cash_account_id === id); return r ? Number(r.closing) : null; } catch { return null; }
+let _cash=null;
+async function cashBalance(id){
+  const biz=B(),actor=getSession()?.user?.id;
+  if(!id||!biz||!actor)return null;
+  const same=()=>B()===biz&&getSession()?.user?.id===actor&&SY.state.pullAccess?.business===biz&&can(SY.state.pullAccess.permissions,'reports.view');
+  if(!same())return null;
+  try{
+    let entry=_cash;
+    if(!entry||entry.biz!==biz||entry.actor!==actor||Date.now()-entry.at>30000){
+      const rows=await rpc('report_cash_movement',{p_business:biz,p_from:'2000-01-01',p_to:'2999-12-31'});
+      if(!same()||!Array.isArray(rows))return null;
+      entry=_cash={biz,actor,at:Date.now(),rows};
+    }
+    const balance=entry.rows.find(x=>x.cash_account_id===id)?.closing;
+    return same()&&balance!=null&&Number.isFinite(Number(balance))?Number(balance):null;
+  }catch{return null;}
 }
-// تلميح الرصيد المتاح تحت الصندوق + تحذير فوري إن كان المبلغ أكبر من الرصيد (الخادم يمنع الرصيد السالب)
-function cashGuard(cashSel, amtInput, outflow = () => true) {
-  const el = hint(); let bal = null;
-  const upd = () => { if (bal == null) return el.set(''); const over = outflow() && num(amtInput.value) > bal + 1e-9; el.set('الرصيد المتاح: ' + money(bal) + (over ? ' — المبلغ أكبر من الرصيد وسيرفضه النظام (لا رصيد سالب)' : ''), over ? 'err' : ''); };
-  const load = async () => { bal = await cashBalance(cashSel.value); upd(); };
-  cashSel.addEventListener('change', load); amtInput.addEventListener('input', upd); load(); el.update = upd; return el;
+function cashGuard(cashSel,amtInput,outflow=()=>true,{copy,additional=()=>0}={}){
+  const el=hint();let bal=null,version=0;
+  const T=copy?.text||((ar)=>ar);
+  const upd=()=>{if(bal==null)return el.set('');const over=outflow()&&num(amtInput.value)+additional()>bal+1e-9;
+    el.set(T('الرصيد المتاح: ','Available balance: ')+money(bal)+(over?T('. المبلغ أكبر من الرصيد؛ النظام ما بيسمح برصيد سالب.','. The amount exceeds the balance. Negative balances are not allowed.') : ''),over?'err':'');};
+  const load=async()=>{const req=++version,id=cashSel.value;bal=null;upd();const result=await cashBalance(id);if(req===version&&id===cashSel.value){bal=result;upd();}};
+  cashSel.addEventListener('change',load);amtInput.addEventListener('input',upd);void load();el.update=upd;copy?.bind(upd);return el;
 }
 const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const PRESETS = [['اليوم', () => [today(), today()]], ['هذا الأسبوع', () => { const d = new Date(), s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return [iso(s), today()]; }], ['هذا الشهر', () => [monthStart(), today()]],
@@ -84,9 +98,22 @@ function summaryEffect(kind, total, paid, hasParty) {
   const bal = kind === 'sale' ? 'ويزيد رصيد الزبون' : 'ويزيد رصيد المورد (علينا)';
   return `${inv}. المدفوع ${money(Math.min(paid, total))} من ${money(total)}` + (rest > 0.005 ? ` — المتبقي ${money(rest)} ${hasParty ? bal : '(غير مسموح لزبون نقدي)'}.` : '.') + (over > 0.005 ? ` تنبيه: المدفوع يزيد ${money(over)} عن الإجمالي.` : '');
 }
-async function submitDoc(type, payload, label, okMsg, btn) {
-  if (btn) btn.disabled = true;
-  try { const op = await SY.submit(type, payload, label); _cash = null; await afterSubmit(op, okMsg); return op; } finally { if (btn) btn.disabled = false; }
+async function submitDoc(type,payload,label,okMsg,btn,{ok}={}){
+  if(btn)btn.disabled=true;
+  try{
+    const op=await SY.submit(type,payload,label);_cash=null;
+    if(!ok||ok()){
+      if(!Array.isArray(okMsg)||currentLanguage()==='ar')await afterSubmit(op,Array.isArray(okMsg)?okMsg[0]:okMsg);
+      else if(op.status==='processed')toast([okMsg[1],op.result?.doc_no?h('bdi',{dir:'ltr'},' '+op.result.doc_no):null],'ok','en');
+      else if(['conflict','rejected'].includes(op.status))toast('Transaction not recorded. Check Device activity for the reason.','error','en');
+      else toast('Saved on this device and waiting to sync.','info','en');
+    }
+    return op;
+  }catch(error){
+    if(!ok)throw error;
+    if(ok())toast(mkText('ما قدرنا نتأكد من الحفظ. افحص سجل المزامنة قبل ما تعيد المحاولة.','Could not confirm the save. Check Device activity before trying again.'),'error',currentLanguage());
+    return {status:'unknown'};
+  }finally{if(btn)btn.disabled=false;}
 }
 // باركود تلقائي لأي صنف/وحدة يُضاف لفاتورة وليس له باركود (يتطلب صلاحية إدارة الأصناف)
 async function ensureBarcode(p, u) {
@@ -1299,66 +1326,97 @@ async function finance(ctx) {
     if(!business||!canUse()||(financeOrigin==='statement'&&(!exact||!parties.some(row=>row.id===financeParty))))return paymentBlocked(T('قبض من عميل','Customer receipt'),T('ما قدرنا نثبت صلاحية القبض لهالعميل.','Could not verify permission to record a receipt for this customer.'),back,exact?T('رجوع لكشف الحساب','Back to account statement'):T('رجوع للحسابات','Back to accounts'));
     return mountSupplierPayment({ledger:'customer',ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties,cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start:{party:exact?financeParty:''},backHref:back,backLabel:exact?['كشف الحساب','Account statement']:['الحسابات','Accounts'],classicHref:'#/finance',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
-  const actor=getSession()?.user?.id;
-  const biz=B();
-  const financePage=(...body)=>workspace('مساحة العمل','المال والحسابات','اختَر الحركة اللي بدك تسجّلها أو تراجعها.','wallet',...body);
-  if(!actor||!biz||!ctx.businesses.some(x=>x.id===biz))return financePage(h('p',{role:'alert'},'ما قدرنا نتحقق من الحساب والمنشأة.'));
-  if(!can(ctx.perms,'finance.manage')){
-    if(can(ctx.perms,'documents.reverse'))return financePage(workPanel('عكس مستند',null,'undo-2',await reverseDocs()));
-    return financePage(workPanel('الوصول مقيّد',null,'lock',h('p',{role:'alert'},'ما عندك صلاحية لعرض عمليات الحسابات.'),h('a',{class:'btn sec',href:'#/dashboard'},'رجوع للرئيسية')));
+  const actor=getSession()?.user?.id, biz=B(), route=location.hash;
+  const copy=workspaceLocale(),{node:N,text:live}=copy;
+  const financePage=(...body)=>{const root=workspace(N('مساحة العمل','Workspace'),N('المال والحسابات','Money and accounts'),N('اختَر الحركة اللي بدك تسجّلها أو تراجعها.','Choose a transaction to record or review.'),'wallet',...body);root.classList.add('mk-classic-finance');copy.mount(root);return root;};
+  const scoped=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&location.hash===route;
+  const allowed=permission=>scoped()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,permission);
+  if(!actor||!biz||!ctx.businesses.some(x=>x.id===biz))return financePage(h('p',{role:'alert'},N('ما قدرنا نتحقق من الحساب والمنشأة.','Could not verify the account and business.')));
+  if(!allowed('finance.manage')){
+    if(allowed('documents.reverse'))return financePage(workPanel(N('عكس مستند','Reverse a document'),null,'undo-2',h('div',{lang:'ar',dir:'rtl'},await reverseDocs())));
+    return financePage(workPanel(N('الوصول مقيّد','Access restricted'),null,'lock',h('p',{role:'alert'},N('ما عندك صلاحية لعرض عمليات الحسابات.','You do not have access to finance transactions.')),h('a',{class:'btn sec',href:'#/dashboard'},N('رجوع للرئيسية','Back to Home'))));
   }
-  const sections=[['receive','قبض من زبون','arrow-down-left'],['pay','دفع لمورد','arrow-up-right'],['expense','تسجيل مصروف','receipt'],['transfer','تحويل بين حسابين','refresh-cw'],['unitemized','مبيعات غير مفصّلة','shopping-cart'],['settle','تسوية غير المفصّلة','circle-check'],['workers','العمال','users'],['owners','الملاك','users'],['discount','خصم مورد','tag'],['opening','رصيد افتتاحي','wallet'],...(can(ctx.perms,'documents.reverse')?[['reverse','عكس مستند','undo-2']]:[])];
-  const render={
-    receive: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'sales.create')?h('a',{class:'btn',href:'#/finance/customer-receipt'},iconEl('wallet'),'قبض من عميل للتوزيع اليدوي'):null,await paymentForm('customer')), pay: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create')?h('a',{class:'btn',href:'#/finance/supplier-pay'},iconEl('wallet'),'دفعة بتوزيع يدوي'):null,await paymentForm('supplier')), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized};
+  const sections=[['receive','قبض من زبون','Customer receipt','arrow-down-left'],['pay','دفع لمورد','Supplier payment','arrow-up-right'],['expense','تسجيل مصروف','Record an expense','receipt'],['transfer','تحويل بين حسابين','Transfer between accounts','refresh-cw'],['unitemized','مبيعات غير مفصّلة','Unitemized sales','shopping-cart'],['settle','تسوية غير المفصّلة','Settle unitemized sales','circle-check'],['workers','العمال','Employees','users'],['owners','الملاك','Owners','users'],['discount','خصم مورد','Supplier discount','tag'],['opening','رصيد افتتاحي','Opening balance','wallet'],...(allowed('documents.reverse')?[['reverse','عكس مستند','Reverse a document','undo-2']]:[])];
+  const remaining=new Set(['settle','workers','owners','opening','reverse']);
+  const manualLink=(sales)=>allowed(sales?'sales.create':'purchases.create')?h('a',{class:'btn',href:sales?'#/finance/customer-receipt':'#/finance/supplier-pay'},iconEl('wallet'),sales?N('قبض من عميل للتوزيع اليدوي','Customer receipt with manual allocation'):N('دفعة بتوزيع يدوي','Supplier payment with manual allocation')):null;
   const content=h('div',{class:'mk-ops-stack'});let current=location.hash==='#/finance/pay'?'pay':'receive',serial=0;
   const open=h('button',{type:'button',class:'btn sec mk-ops-choose',id:'fin-choose',onclick:()=>{
-    const menu=h('div',{class:'mk-ops-menu'},...sections.map(([key,label,glyph])=>h('button',{type:'button',class:'btn sec','aria-pressed':current===key,dataset:{tab:key},onclick:()=>{sheet.close();show(key);}},iconEl(glyph),label)));
-    const sheet=workSheet('اختَر الحركة',null,'layout-grid',menu,null);
-  }},iconEl('layout-grid'),'تغيير الحركة',iconEl('chevron-down'));
-  const show=async key=>{const job=++serial;current=key;const [,label,glyph]=sections.find(x=>x[0]===key);
-    const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},'جارٍ التحميل…'));
-    content.replaceChildren(workPanel(label,null,glyph,inner));
-    try{const result=await render[key]();if(job===serial)inner.replaceChildren(result);}
-    catch{if(job===serial)inner.replaceChildren(h('p',{role:'alert'},'ما قدرنا نعرض الحركة. اخترها من جديد للمحاولة.'));}
+    const menu=h('div',{class:'mk-ops-menu'},...sections.map(([key,ar,eng,glyph])=>h('button',{type:'button',class:'btn sec','aria-pressed':current===key,dataset:{tab:key},onclick:()=>{sheet.close();show(key);}},iconEl(glyph),live(ar,eng))));
+    const sheet=workSheet(live('اختَر الحركة','Choose a transaction'),null,'layout-grid',menu,null,{locale:currentLanguage()});
+  }},iconEl('layout-grid'),N('تغيير الحركة','Change transaction'),iconEl('chevron-down'));
+  const show=async key=>{
+    const job=++serial;current=key;const [,ar,eng,glyph]=sections.find(x=>x[0]===key),old=remaining.has(key);
+    const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},N('جارٍ التحميل…','Loading…')));
+    content.replaceChildren(workPanel(N(ar,eng),null,glyph,old?h('p',{class:'mk-classic-finance-language-note muted'},N('النموذج الكلاسيكي بالعربي.','This Classic form is still in Arabic.')):null,inner));
+    const same=()=>job===serial&&inner.isConnected&&scoped();
+    const access=permission=>same()&&allowed('finance.manage')&&allowed('sync.use')&&(!permission||allowed(permission));
+    const save=(type,payload,label,success,btn,permission)=>{if(access(permission))return submitDoc(type,payload,label,success,btn,{ok:()=>access(permission)});if(same())financeToast(copy,'ما قدرنا نثبت صلاحية تسجيل الحركة.','Could not verify permission to record this transaction.');return Promise.resolve({status:'blocked'});};
+    const form={copy,biz,same,save,access};
+    const render={receive:()=>h('div',{},manualLink(true),paymentForm('customer',form)),pay:()=>h('div',{},manualLink(false),paymentForm('supplier',form)),expense:()=>expenseForm(form),transfer:()=>transferForm(form),unitemized:()=>unitemizedForm(form),discount:()=>discountForm(form),workers:workersForm,owners:ownersForm,opening:openingForm,reverse:reverseDocs,settle:settleUnitemized};
+    try{const result=await render[key]();if(job===serial)inner.replaceChildren(old?h('div',{lang:'ar',dir:'rtl'},result):result);}
+    catch{if(job===serial)inner.replaceChildren(h('p',{role:'alert'},N('ما قدرنا نعرض الحركة. اخترها من جديد للمحاولة.','Could not show this transaction. Choose it again to retry.')));}
     finally{inner.removeAttribute('aria-busy');}
   };
-  show(current);return financePage(open,content);
+  const root=financePage(open,content);show(current);return root;
 }
 
-async function paymentForm(ledger,initialParty='') {
-  const party = sel(partyOpts(ledger === 'customer' ? ['customer', 'both'] : ['supplier', 'both'], 'اختر…'), initialParty, { id: 'pay-party' }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'pay-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'pay-amount' } }); const date = dateInput(); const box = h('div'); let open = []; const alloc = {};
-  const auto = h('input', { type: 'checkbox', id: 'pay-auto', checked: true });
-  party.addEventListener('change', async () => { box.replaceChildren(); open = []; save.disabled = true; if (!party.value) { save.disabled = false; return; } try { open = await rpc('open_invoices', { p_business: B(), p_party: party.value, p_ledger: ledger });
-    box.replaceChildren(h('h4', {}, 'الفواتير المفتوحة'), dataTable([['الرقم', r => r.doc_no], ['التاريخ', r => r.date], ['المتبقي', r => money(r.outstanding), 'num']], open, { empty: 'لا توجد فواتير مفتوحة — سيُسجَّل المبلغ رصيداً غير موزع' })); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, 'الفواتير المفتوحة تحتاج اتصالاً — يمكنك تسجيل الدفعة غير موزعة')); } finally { save.disabled = false; } });
-  const prev = hint(); const cg = cashGuard(cash, amt, () => ledger === 'supplier');
-  const showPrev = () => { const a = num(amt.value); if (!(a > 0)) return prev.set(''); if (!auto.checked) return prev.set('بلا توزيع تلقائي: يُسجَّل المبلغ رصيداً غير موزع'); let left = a; const parts = []; for (const inv of open) { if (left <= 0) break; const x = Math.min(left, Number(inv.outstanding)); parts.push(`${inv.doc_no}: ${money(x)}`); left -= x; }
-    prev.set((parts.length ? 'سيُوزَّع على: ' + parts.join(' ، ') : 'لا فواتير مفتوحة') + (left > 0.000001 ? ` — غير موزع: ${money(left)} (رصيد للطرف)` : '')); };
-  amt.addEventListener('input', showPrev); auto.addEventListener('change', showPrev); party.addEventListener('change', () => setTimeout(showPrev, 400));
-  const save = h('button', { class: 'btn', id: 'save-payment', onclick: async () => {
-    const a = num(amt.value); if (!party.value || !(a > 0)) return toast('اختر الطرف وأدخل المبلغ', 'error'); let left = a; const allocations = [];
-    if (auto.checked) for (const inv of open) { if (left <= 0) break; const x = Math.min(left, Number(inv.outstanding)); allocations.push({ [ledger === 'customer' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(x.toFixed(6)) }); left -= x; }
-    const op = await submitDoc('payment', { date: date.value, party_id: party.value, cash_account_id: cash.value, amount: a, direction: ledger === 'customer' ? 'in' : 'out', ledger, allocations }, ledger === 'customer' ? 'قبض' : 'دفع', left > 0.000001 ? `تم الحفظ (غير موزع: ${money(left)} رصيد للطرف)` : 'تم الحفظ', save);
-    if (op.status === 'processed') { amt.value = ''; party.dispatchEvent(new Event('change')); }
-  } }, 'حفظ');
-  if(initialParty&&party.value===initialParty)party.dispatchEvent(new Event('change'));
-  return h('div', { class: 'mk-ops-form' }, controls(field('الطرف', party), h('div', {}, field('الصندوق', cash), cg), h('div', {}, field('المبلغ', amt), prev), field('التاريخ', date)), h('label', {}, auto, ' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)'), box, workActions(save));
+function financeToast(copy,ar,en,type='error'){toast(copy.text(ar,en),type,currentLanguage());}
+function financeDate({node:N}){return dateField(today(),'doc-date',{todayLabel:N('اليوم','Today'),yesterdayLabel:N('أمس','Yesterday')});}
+function paymentForm(ledger,{copy,biz,same,save:submit,access}) {
+  const {node:N,text:T}=copy,permission=ledger==='customer'?'sales.create':'purchases.create';
+  const parties=partyOpts(ledger==='customer'?['customer','both']:['supplier','both']);
+  const party=sel([['',N('اختر…','Choose…')],...parties],'',{id:'pay-party'}),cash=sel(cat.cash.map(c=>[c.id,c.name]),'',{id:'pay-cash'}),amt=numInput({kind:'money',value:'',attrs:{id:'pay-amount'}}),date=financeDate(copy),box=h('div',{id:'mk-classic-open-invoices'});
+  const auto=h('input',{type:'checkbox',id:'pay-auto',checked:true}),prev=hint(),cg=cashGuard(cash,amt,()=>ledger==='supplier',{copy});
+  let open=[],version=0,verifiedParty='',phase='idle';
+  const calc=()=>{let left=num(amt.value),parts=[];if(auto.checked&&phase==='ready'&&verifiedParty===party.value)for(const inv of open){if(left<=0)break;const amount=Math.min(left,Number(inv.outstanding));if(amount<=0)continue;parts.push({inv,amount:Number(amount.toFixed(6))});left-=amount;}return {left,parts};};
+  const showPrev=()=>{if(!(num(amt.value)>0))return prev.set('');if(!auto.checked)return prev.set(T('بلا توزيع تلقائي: يُسجَّل المبلغ رصيداً غير موزع','Automatic allocation is off. The full amount stays unallocated.'));
+    if(phase!=='ready'||verifiedParty!==party.value)return prev.set(T('التوزيع غير مؤكد. اختَر الطرف وتحقّق من الفواتير أو أوقف التوزيع.','Allocation is not verified. Choose an account and verify its invoices, or turn off automatic allocation.'));
+    const {left,parts}=calc();const amounts=parts.map(({inv,amount})=>`${inv.doc_no}: ${money(amount)}`).join(T(' ، ',', '));
+    prev.set((parts.length?T('سيُوزَّع على: ','Will be allocated to: ')+amounts:T('لا فواتير مفتوحة','No open invoices.'))+(left>0.000001?T(`. غير موزع: ${money(left)} (رصيد للطرف)`,`. Unallocated: ${money(left)} (account credit).`):''));};
+  function invoices(){
+    if(phase==='idle')box.replaceChildren();
+    else if(phase==='loading')box.replaceChildren(h('p',{class:'muted',role:'status'},T('جارٍ التحقق من الفواتير…','Checking open invoices…')));
+    else if(phase==='unavailable')box.replaceChildren(h('p',{class:'muted',role:'status'},T('ما قدرنا نتحقق من الفواتير. أعد التحميل أو أوقف التوزيع لتسجيلها بلا توزيع.','Could not verify open invoices. Reload or turn off automatic allocation to record an unallocated payment.')),h('button',{type:'button',class:'btn sec',onclick:load},T('أعد التحميل','Reload invoices')));
+    else box.replaceChildren(h('h4',{},T('الفواتير المفتوحة','Open invoices')),dataTable([[T('الرقم','Number'),r=>h('bdi',{},r.doc_no)],[T('التاريخ','Date'),r=>h('bdi',{},r.date)],[T('المتبقي','Balance due'),r=>money(r.outstanding),'num']],open,{empty:T('لا توجد فواتير مفتوحة. سيُسجَّل المبلغ رصيداً غير موزع.','No open invoices. The amount will remain unallocated.'),stack:true}));
+    showPrev();
+  }
+  async function load(){const seq=++version,id=party.value;open=[];verifiedParty='';phase=id?'loading':'idle';invoices();if(!id)return;
+    try{
+      const items=await rpc('open_invoices',{p_business:biz,p_party:id,p_ledger:ledger},{signal:AbortSignal.timeout(12000)});
+      if(!same()||seq!==version||party.value!==id)return;
+      if(!Array.isArray(items)||items.some(r=>!r?.id||typeof r.doc_no!=='string'||!(Number(r.outstanding)>0)))throw Error('UNVERIFIED_OPEN_INVOICES');
+      open=items;verifiedParty=id;phase='ready';
+    }catch{if(!same()||seq!==version||party.value!==id)return;phase='unavailable';}
+    invoices();
+  }
+  party.addEventListener('change',load);amt.addEventListener('input',showPrev);auto.addEventListener('change',showPrev);copy.bind(invoices);
+  const save=h('button',{class:'btn',id:'save-payment',onclick:async()=>{
+    if(!access(permission))return financeToast(copy,'ما قدرنا نثبت صلاحية تسجيل الحركة.','Could not verify permission to record this transaction.');
+    const amount=num(amt.value);if(!parties.some(([id])=>id===party.value)||!(amount>0)||!cat.cash.some(x=>x.id===cash.value)||!date.value)return financeToast(copy,'اختر الطرف والصندوق وأدخل المبلغ والتاريخ.','Choose an account and cash account, then enter the amount and date.');
+    if(auto.checked&&(phase!=='ready'||verifiedParty!==party.value||!navigator.onLine))return financeToast(copy,'تحقّق من الفواتير أو أوقف التوزيع التلقائي أولاً.','Verify the open invoices or turn off automatic allocation first.');
+    const {parts}=calc(),allocations=parts.map(({inv,amount:x})=>({[ledger==='customer'?'sales_invoice_id':'purchase_invoice_id']:inv.id,amount:x}));
+    const op=await submit('payment',{date:date.value,party_id:party.value,cash_account_id:cash.value,amount,direction:ledger==='customer'?'in':'out',ledger,allocations},ledger==='customer'?'قبض':'دفع',['تم الحفظ','Transaction recorded.'],save,permission);
+    if(op.status==='processed'&&same()){amt.value='';void load();}
+  }},N('حفظ','Save'));
+  return h('div',{class:'mk-ops-form'},controls(field(N('الطرف','Account'),party),h('div',{},field(N('الصندوق','Cash account'),cash),cg),h('div',{},field(N('المبلغ','Amount'),amt),prev),field(N('التاريخ','Date'),date)),h('label',{},auto,N(' وزّع تلقائياً على الأقدم فالأحدث (والباقي رصيد غير موزع)',' Automatically allocate oldest first. Any remainder stays unallocated.')),box,workActions(save));
 }
-function expenseForm() {
-  const c = sel(cat.expcats.map(x => [x.id, x.name + (x.is_landed_cost ? ' (يُضاف للتكلفة)' : '')]), '', { id: 'exp-cat' }); const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'exp-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'exp-amount' } }); const date = dateInput(); const notes = notesField('exp-notes', 'ملاحظات (اختياري)'); const cg = cashGuard(cash, amt);
-  const save = h('button', { class: 'btn', id: 'save-expense', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error');
-    const op = await submitDoc('expense', { date: date.value, category_id: c.value, cash_account_id: cash.value, amount: num(amt.value), notes: notes.value }, 'مصروف', 'تم تسجيل المصروف', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'mk-ops-form' }, h('details',{class:'mk-ops-info'},h('summary',{},iconEl('info'),'كيف تُحسب المواصلات؟',iconEl('chevron-down')),h('p',{class:'muted'},'مصروف «مواصلات» مبلغ فعلي يُوزَّع على المشتريات المؤهلة بنفس التاريخ، إن وُجدت، حسب قيمة كل بند، ولا يظهر في فواتير الموردين. يُوزَّع على كل وحدات الدفعة: حصة الوحدات المتبقية تُضاف لتكلفة المخزون، وحصة الوحدات المباعة تُسجَّل «تسوية تكلفة» بتاريخ المصروف دون تعديل فواتير البيع القديمة.')), h('div',{class:'row mk-transfer-fields mk-expense-fields'},field('التصنيف', c),field('الصندوق', cash),h('div',{class:'mk-transfer-hint'},cg),field('المبلغ', amt),field('التاريخ', date)),field('ملاحظات', notes),workActions(save));
+function expenseForm({copy,save:submit,same}) {
+  const {node:N,attr:A}=copy;
+  const c=sel(cat.expcats.map(x=>[x.id,x.name]),'',{id:'exp-cat'}),cash=sel(cat.cash.map(x=>[x.id,x.name]),'',{id:'exp-cash'}),amt=numInput({kind:'money',attrs:{id:'exp-amount'}}),date=financeDate(copy),notes=A(notesField('exp-notes'),'placeholder','ملاحظات (اختياري)','Notes (optional)'),cg=cashGuard(cash,amt,undefined,{copy});
+  const categoryHint=h('p',{class:'muted',id:'exp-cost-hint'},N('يُوزّع على تكلفة البضاعة إذا وُجدت مشتريات مؤهلة.','Allocated to stock cost where purchases are eligible.'));
+  const updateCategory=()=>{categoryHint.hidden=!cat.expcats.some(x=>x.id===c.value&&x.is_landed_cost);};c.addEventListener('change',updateCategory);updateCategory();c.setAttribute('aria-describedby',categoryHint.id);
+  const save=h('button',{class:'btn',id:'save-expense',onclick:async()=>{if(!(num(amt.value)>0))return financeToast(copy,'المبلغ مطلوب','Enter an amount greater than zero.');const op=await submit('expense',{date:date.value,category_id:c.value,cash_account_id:cash.value,amount:num(amt.value),notes:notes.value},'مصروف',['تم تسجيل المصروف','Expense recorded.'],save);if(same()&&op.status==='processed')amt.value='';}},N('حفظ','Save'));
+  return h('div',{class:'mk-ops-form'},h('details',{class:'mk-ops-info'},h('summary',{},iconEl('info'),N('كيف تُحسب المواصلات؟','How are transport costs recorded?'),iconEl('chevron-down')),h('p',{class:'muted'},N('المصاريف المعلّمة للإضافة إلى التكلفة تتوزّع على المشتريات المؤهلة بنفس التاريخ، إذا وُجدت، حسب قيمة البنود. حصة البضاعة المتبقية تضاف لتكلفة المخزون، وحصة المبيع أو الفاقد تسجّل كتسوية في تاريخ المصروف، من غير تعديل الفواتير.','Expenses marked as stock costs are allocated by line value to eligible purchases on the same date, if any. The share for remaining units adds to stock cost. Shares for sold or lost units are recorded as cost adjustments on the expense date without editing invoices.'))),h('div',{class:'row mk-transfer-fields mk-expense-fields'},h('div',{},field(N('التصنيف','Category'),c),categoryHint),field(N('الصندوق','Cash account'),cash),h('div',{class:'mk-transfer-hint'},cg),field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),field(N('ملاحظات','Notes'),notes),workActions(save));
 }
-function transferForm() {
-  const o = cat.cash.map(x => [x.id, x.name]); const f = sel(o, '', { id: 'tr-from' }), t = sel(o, o[1]?.[0] || '', { id: 'tr-to' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'tr-amount' } }), fee = numInput({ kind: 'money', value: 0, attrs: { id: 'tr-fee' } }); const date = dateInput(); const cg = cashGuard(f, amt);
-  const save = h('button', { class: 'btn', id: 'save-transfer', onclick: async () => { if (f.value === t.value) return toast('اختر حسابين مختلفين', 'error'); if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error');
-    const op = await submitDoc('transfer', { date: date.value, from_account_id: f.value, to_account_id: t.value, amount: num(amt.value), fee: num(fee.value) }, 'تحويل', 'تم التحويل', save); if (op.status === 'processed') amt.value = ''; } }, 'تحويل');
-  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'العمولة تُخصم من الحساب المحوِّل وتُسجَّل مصروفاً.'), h('div', { class: 'row mk-transfer-fields' }, field('من', f), field('إلى', t), h('div',{class:'mk-transfer-hint'},cg), field('المبلغ', amt), field('العمولة', fee), field('التاريخ', date)), workActions(save));
+function transferForm({copy,save:submit,same}) {
+  const {node:N}=copy,o=cat.cash.map(x=>[x.id,x.name]),f=sel(o,'',{id:'tr-from'}),t=sel(o,o[1]?.[0]||'',{id:'tr-to'}),amt=numInput({kind:'money',attrs:{id:'tr-amount'}}),fee=numInput({kind:'money',value:0,attrs:{id:'tr-fee'}}),date=financeDate(copy),cg=cashGuard(f,amt,undefined,{copy,additional:()=>num(fee.value)});fee.addEventListener('input',()=>cg.update());
+  const save=h('button',{class:'btn',id:'save-transfer',onclick:async()=>{if(f.value===t.value)return financeToast(copy,'اختر حسابين مختلفين','Choose two different accounts.');if(!(num(amt.value)>0))return financeToast(copy,'المبلغ مطلوب','Enter an amount greater than zero.');const op=await submit('transfer',{date:date.value,from_account_id:f.value,to_account_id:t.value,amount:num(amt.value),fee:num(fee.value)},'تحويل',['تم التحويل','Transfer recorded.'],save);if(same()&&op.status==='processed')amt.value='';}},N('تحويل','Transfer'));
+  return h('div',{class:'mk-ops-form'},h('p',{class:'muted'},N('العمولة تُخصم من الحساب المحوِّل وتُسجَّل مصروفاً.','The fee is charged to the sending account and recorded as an expense.')),h('div',{class:'row mk-transfer-fields'},field(N('من','From'),f),field(N('إلى','To'),t),h('div',{class:'mk-transfer-hint'},cg),field(N('المبلغ','Amount'),amt),field(N('العمولة','Fee'),fee),field(N('التاريخ','Date'),date)),workActions(save));
 }
-function unitemizedForm() {
-  const cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'un-cash' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'un-amount' } }); const date = dateInput(); const desc = h('input', { id: 'un-desc' });
-  const save = h('button', { class: 'btn', id: 'save-unitemized', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error'); const op = await submitDoc('unitemized_sale', { date: date.value, cash_account_id: cash.value, amount: num(amt.value), description: desc.value }, 'مبيعات غير مفصلة', 'تم التسجيل', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'مبلغ مقبوض دون تفصيل أصناف: يدخل الصندوق ويبقى معلّقاً حتى تُصنَّف تكلفته من الجرد (خيار «مبيعات غير مفصلة»).'), controls(field('الصندوق', cash), field('المبلغ', amt), field('التاريخ', date)), field('وصف', desc), workActions(save));
+function unitemizedForm({copy,save:submit,same}) {
+  const {node:N}=copy,cash=sel(cat.cash.map(x=>[x.id,x.name]),'',{id:'un-cash'}),amt=numInput({kind:'money',attrs:{id:'un-amount'}}),date=financeDate(copy),desc=h('input',{id:'un-desc',dir:'auto'});
+  const save=h('button',{class:'btn',id:'save-unitemized',onclick:async()=>{if(!(num(amt.value)>0))return financeToast(copy,'المبلغ مطلوب','Enter an amount greater than zero.');const op=await submit('unitemized_sale',{date:date.value,cash_account_id:cash.value,amount:num(amt.value),description:desc.value},'مبيعات غير مفصلة',['تم التسجيل','Unitemized sale recorded.'],save);if(same()&&op.status==='processed')amt.value='';}},N('حفظ','Save'));
+  return h('div',{class:'mk-ops-form'},h('p',{class:'muted'},N('مبلغ مقبوض دون تفصيل أصناف: يدخل الصندوق ويبقى معلّقاً حتى تُصنَّف تكلفته من الجرد (خيار «مبيعات غير مفصلة»).','Cash received without item lines goes into the cash account. The sale remains pending until its costs are matched in stock count under Unitemized sales.')),controls(field(N('الصندوق','Cash account'),cash),field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),field(N('وصف','Description'),desc),workActions(save));
 }
 async function simpleTx(type, kind, entities, typeOpts, needCash) {
   const e = sel(entities, '', { id: 'tx-entity' }), t = sel(typeOpts, '', { id: 'tx-type' }), cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'tx-cash' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'tx-amount' } }), date = dateInput(); const cg = cashGuard(cash, amt, () => ['cash_advance', 'payment', 'personal_withdrawal'].includes(t.value)); t.addEventListener('change', () => cg.update());
@@ -1408,10 +1466,10 @@ async function settleUnitemized() {
   st.addEventListener('change', load); load();
   return h('div', { class: 'mk-ops-form' }, h('p', { class: 'muted' }, 'المبالغ المقبوضة دون تفصيل أصناف تبقى معلّقة حتى تسوّيها بعد مطابقتها مع الجرد.'), field('الحالة', st), box);
 }
-function discountForm() {
-  const s = sel(partyOpts(['supplier', 'both']), '', { id: 'ds-sup' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'ds-amount' } }), date = dateInput();
-  const save = h('button', { class: 'btn', id: 'save-discount', onclick: async () => { const op = await submitDoc('supplier_discount', { date: date.value, supplier_id: s.value, amount: num(amt.value) }, 'خصم مورد', 'تم تسجيل الخصم', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'mk-ops-form' }, controls(field('المورد', s), field('المبلغ', amt), field('التاريخ', date)), workActions(save));
+function discountForm({copy,save:submit,same}) {
+  const {node:N}=copy,s=sel(partyOpts(['supplier','both']),'',{id:'ds-sup'}),amt=numInput({kind:'money',attrs:{id:'ds-amount'}}),date=financeDate(copy);
+  const save=h('button',{class:'btn',id:'save-discount',onclick:async()=>{const op=await submit('supplier_discount',{date:date.value,supplier_id:s.value,amount:num(amt.value)},'خصم مورد',['تم تسجيل الخصم','Supplier discount recorded.'],save);if(same()&&op.status==='processed')amt.value='';}},N('حفظ','Save'));
+  return h('div',{class:'mk-ops-form'},controls(field(N('المورد','Supplier'),s),field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),workActions(save));
 }
 function openingForm() {
   const biz=B(),actor=getSession()?.user?.id,route=location.hash;

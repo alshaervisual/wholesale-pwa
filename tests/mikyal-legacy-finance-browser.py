@@ -11,8 +11,8 @@ BIZ=t.BIZ=t.old.BIZ; DAY='2026-12-19'; EMP='10000000-0000-4000-8000-000000000071
 REASON='اختبار محلي لا مرحّل فعلياً'
 
 
-def setup(b,origin,theme,role):
-    state={'settled':False,'reversed':False,'reject_transfer':True,'checks':[]}
+def setup(b,origin,theme,role,lang='ar',width=390):
+    state={'settled':False,'reversed':False,'reject_transfer':True,'checks':[],'invoices_available':True,'open_invoices':True}
     expected={
       'expense':dict(date=DAY,category_id='operating',cash_account_id='cash',amount=30,notes='فاتورة تجريبية'),
       'transfer':dict(date=DAY,from_account_id='cash',to_account_id='bank',amount=20,fee=2),
@@ -26,6 +26,10 @@ def setup(b,origin,theme,role):
     def hook(r,k,args,u,perms,sent,tstate):
         if k=='sync_pull':
             assert args=={'p_business':BIZ};reply=t.old.pull('ar',perms);reply['expense_categories']=[{'id':'operating','business_id':BIZ,'name':'مصروف تشغيلي','is_landed_cost':False},{'id':'transport','business_id':BIZ,'name':'مواصلات','is_landed_cost':True}];r.fulfill(json=reply);return True
+        if k=='open_invoices':
+            assert args['p_business']==BIZ and args['p_ledger'] in ('customer','supplier') and 'finance.manage' in perms
+            if not state['invoices_available']:r.fulfill(status=503,json={'message':'fixture invoices unavailable'});return True
+            r.fulfill(json=[{'id':'sale-open' if args['p_ledger']=='customer' else 'purchase-open','doc_no':'S-041' if args['p_ledger']=='customer' else 'P-041','date':DAY,'outstanding':20}] if state['open_invoices'] else []);return True
         if k=='report_workers_owners':
             assert args['p_business']==BIZ and 'finance.manage' in perms
             r.fulfill(json={'employees':[{'employee_id':EMP,'name':'عامل التجربة'}],'owners':[{'owner_id':OWNER,'name':'مالك التجربة'}]});return True
@@ -43,7 +47,9 @@ def setup(b,origin,theme,role):
             assert args['p_business']==BIZ and args['p_device']=='purchase-pilot-device'
             reply=[]
             for op in args['p_ops']:
-                name=op['type'];assert role=='owner' and name in expected,op
+                name=op['type'];assert role=='owner' and (name in expected or name=='payment'),op
+                if name=='payment':
+                    body=dict(op['payload']);pid=body.pop('id');assert pid and body['date']==DAY and body['amount']==30 and body['cash_account_id']=='cash';sent.append(op);reply.append(dict(op_id=op['op_id'],status='processed',result={'id':pid,'doc_no':'PAY-QA'}));continue
                 body=dict(op['payload']);pid=body.pop('id');want=dict(expected[name]);assert pid if 'id' not in want else pid==want.pop('id'),op
                 assert body==want,(body,want);sent.append(op)
                 if name=='transfer' and state['reject_transfer']:
@@ -53,8 +59,8 @@ def setup(b,origin,theme,role):
                 state['checks'].append(name);reply.append(dict(op_id=op['op_id'],status='processed',result={'id':pid}));
             r.fulfill(json=reply);return True
         return False
-    more={'owner':['finance.manage','documents.reverse'],'reverse':['documents.reverse'],'denied':[]}[role]
-    c,p,calls,errors,sent,*_=t.setup(b,origin,390,theme,role='manager' if role=='owner' else 'denied',extra_perms=more,hook=hook);p.evaluate("location.hash='#/finance'");return c,p,calls,errors,sent,state
+    more={'owner':['finance.manage','documents.reverse','sales.create'],'reverse':['documents.reverse'],'denied':[]}[role]
+    c,p,calls,errors,sent,*_=t.setup(b,origin,width,theme,role='manager' if role=='owner' else 'denied',extra_perms=more,hook=hook);p.evaluate("l=>{localStorage.setItem('mikyal.home.language',l);location.hash='#/finance'}",lang);return c,p,calls,errors,sent,state
 
 
 def suite(b,origin,theme,out):
@@ -83,13 +89,14 @@ def suite(b,origin,theme,out):
         else:expect(p.get_by_role('alert')).to_contain_text('ما عندك صلاحية لعرض عمليات الحسابات.')
         assert not errors and not sent,(errors,sent);c.close()
 
-out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
-server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,directory=str(t.old.ROOT)))
-threading.Thread(target=server.serve_forever,daemon=True).start()
-try:
-    with sync_playwright() as pw:
-        b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);origin=f'http://127.0.0.1:{server.server_port}'
-        for theme in ['light','dark']:suite(b,origin,theme,out)
-        b.close()
-    print('Legacy Finance: expenses, transfers and rejects, unitemized and settlement, worker, owner, supplier discount, reversal limits and role scope passed in both themes.')
-finally:server.shutdown()
+if __name__=='__main__':
+ out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+ server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,directory=str(t.old.ROOT)))
+ threading.Thread(target=server.serve_forever,daemon=True).start()
+ try:
+     with sync_playwright() as pw:
+         b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);origin=f'http://127.0.0.1:{server.server_port}'
+         for theme in ['light','dark']:suite(b,origin,theme,out)
+         b.close()
+     print('Legacy Finance: expenses, transfers and rejects, unitemized and settlement, worker, owner, supplier discount, reversal limits and role scope passed in both themes.')
+ finally:server.shutdown()
