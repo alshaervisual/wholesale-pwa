@@ -2,7 +2,7 @@ import {h} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {reportFrame} from './mikyal-reports-board.js';
 import {supplierReportChoices,supplierReportRows,reportDecimal,detailTitle,detailCols,sortNames,verifyDetailFilter} from './mikyal-report-detail-data.js';
-import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} from './mikyal-report-filters.js';
+import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters,reportToolbar} from './mikyal-report-filters.js';
 
 const uniqueOptions=map=>{const buckets=new Map();for(const [id,name] of map)buckets.set(name,(buckets.get(name)||0)+1);return [...map].map(([id,name])=>[id,buckets.get(name)>1?`${name} · ${id.slice(-8)}`:name]);};
 const nameFor={purchase:'supplier-purchases',payment:'supplier-payments'};
@@ -25,7 +25,7 @@ export function mountSupplierReport({ctx,business,active,applyTheme,kind,select,
     dimensions:()=>[['supplier','المورد',[['','كل الموردين'],...uniqueOptions(choices.suppliers)]],['place',placeTitle,[['','الكل'],...uniqueOptions(choices.places)]],['sort','الترتيب',Object.entries(sortNames)]]});
   const reload=()=>filterAction('أعد التحميل',load,null,'refresh-cw');
   header.append(h('a',{class:'mp-text-btn mp-sp-back',href:'#/reports'},icon('left'),'التقارير'),h('h1',{},title),h('p',{class:'muted'},buy?'الفواتير المرحّلة الحالية، بدون النسخ المستبدلة.':'دفعات الموردين المرحّلة والسارية. الدفعات المعكوسة والاستردادات مش محسوبة.'));
-  body.append(h('div',{class:'mp-report-export-actions'},filterBtn,exportBtn),chips,result);frame.append(picker.sheet);
+  body.append(reportToolbar(null,filterBtn,exportBtn),chips,result);frame.append(picker.sheet);
   const here=r=>!life.signal.aborted&&active()&&frame.isConnected&&r===job&&!r.signal.aborted;
   const fresh=()=>active()&&!life.signal.aborted&&frame.isConnected&&navigator.onLine&&snapshot&&Date.now()-checkedAt<120000;
   const scope=()=>[['الفترة',filterDateLabel(filters)],['المورد',(choices&&uniqueOptions(choices.suppliers).find(([id])=>id===filters.supplier)?.[1])||'كل الموردين'],[placeTitle,(choices&&uniqueOptions(choices.places).find(([id])=>id===filters.place)?.[1])||'الكل'],['الترتيب',sortNames[filters.sort]]];

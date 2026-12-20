@@ -4,7 +4,7 @@ import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {accountsPath,balanceDirection,validPartyAccountId} from './mikyal-party-accounts.js';
 import {purchaseRangeLabel} from './mikyal-purchase-register.js';
 import {isDate,statementRange} from './mikyal-product-range.js';
-import {filterAction,filterChip,filterDateLabel,filterDefault,reportFilters} from './mikyal-report-filters.js';
+import {filterAction,filterChip,filterDateLabel,filterDefault,reportFilters,reportToolbar} from './mikyal-report-filters.js';
 import {reportDecimal,reportMicros} from './mikyal-report-detail-data.js';
 export {statementRange};
 
@@ -73,7 +73,7 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
   },'report-export','download');expBtn.disabled=true;
   const chips=h('div',{class:'mp-report-chips'});
   const body=h('div',{class:'mp-statement-content'});
-  const shell=h('div',{class:'mk-purchase mk-party-statement',dir:'rtl'},brand,h('div',{class:'mp-body'},mast,h('div',{class:'mp-statement-window'},rangeShown,h('div',{class:'mp-report-export-actions'},periodBtn,expBtn)),chips,body),h('div',{class:'mp-dock'},nav),more,period);
+  const shell=h('div',{class:'mk-purchase mk-party-statement',dir:'rtl'},brand,h('div',{class:'mp-body'},mast,reportToolbar(rangeShown,periodBtn,expBtn),chips,body),h('div',{class:'mp-dock'},nav),more,period);
   const amount=v=>h('bdi',{dir:'ltr'},format.format(Math.abs(v)),' ',h('small',{class:'mp-currency'},company.currency));
   const when=d=>shortDay.format(new Date(d+'T12:00:00Z'));
   function draw(report,metadata=null){

@@ -4,6 +4,7 @@ import functools,importlib.util,sys,threading
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs
 from playwright.sync_api import sync_playwright,expect
+from mikyal_report_toolbar_check import toolbar
 sp=importlib.util.spec_from_file_location('purchase',Path(__file__).with_name('mikyal-purchase-browser.py'));t=importlib.util.module_from_spec(sp);sp.loader.exec_module(t)
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True);root=Path('/downloads/Mikyal-Apple-Review')
 server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(t.old.Handler,directory=str(t.old.ROOT)));threading.Thread(target=server.serve_forever,daemon=True).start();origin=f'http://127.0.0.1:{server.server_port}'
@@ -48,7 +49,9 @@ try:
    def route(k):p.evaluate('x=>{location.hash=x;window.scrollTo(0,0);}', '#/reports'+('' if k=='reports' else '/'+k))
    def grab(k,modal=False):p.evaluate('document.fonts.ready');p.evaluate('window.scrollTo(0,0)');assert p.evaluate('document.documentElement.scrollWidth <= visualViewport.width+1');p.screenshot(path=out/f'app-{k}-{width}-{theme}.png',animations='disabled',full_page=not modal and width<900)
    for k,needle in spec:
-    route(k);expect(content).to_contain_text(needle);expect(content).not_to_contain_text('999,999');grab(k)
+    route(k);expect(content).to_contain_text(needle);expect(content).not_to_contain_text('999,999');
+    if k not in ('reports','report-unavailable'):toolbar(p,count=1 if k in ('integrity','product-moves') else 2)
+    grab(k)
     if k=='comparison':
      page.get_by_role('button',name='تصفية وفرز',exact=True).click();sheet=page.get_by_role('dialog',name='تصفية وفرز');expect(sheet).to_be_visible();grab('comparison-period',True);sheet.locator('#filter-f2').fill('2026-11-20');sheet.get_by_role('button',name='تطبيق').click();expect(sheet.get_by_role('alert')).to_contain_text('تاريخ بداية');sheet.get_by_role('button',name='إلغاء').click()
     if k=='cash':

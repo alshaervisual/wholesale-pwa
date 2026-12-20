@@ -3,7 +3,7 @@ import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {verifiedStockCatalog,stockItems,verifiedStockCosts} from './mikyal-stock.js';
 import {statementRange,validProductRangeLabel} from './mikyal-product-range.js';
-import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} from './mikyal-report-filters.js';
+import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters,reportToolbar} from './mikyal-report-filters.js';
 import {validPartyAccountId, countDamageLabels as name, reportText as isText, reportNumber as number, checkedCountDamage} from './mikyal-report-validation.js';
 export {checkedCountDamage};
 const shortDate=new Intl.DateTimeFormat('ar-PS',{day:'numeric',month:'long',timeZone:'UTC',numberingSystem:'latn'});
@@ -38,7 +38,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',()=>more.showModal());nav.querySelector('button').setAttribute('aria-current','page');
   const theme=h('button',{type:'button',class:'mp-theme','aria-label':'تبديل الوضع الداكن',onclick:()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
-  const body=h('div',{class:'mp-inv-report-content'}),control=h('div',{class:'mp-stock-window'}),scopeLabel=h('span',{class:'muted'}),status=h('p',{role:'alert',class:'mp-register-error'});
+  const body=h('div',{class:'mp-inv-report-content'}),scopeLabel=h('span',{class:'muted'}),status=h('p',{role:'alert',class:'mp-register-error'});
   let type='',snapshot=null,checkedAt=0,exporting=false;
   const chips=h('div',{class:'mp-report-chips'});
   const picker=reportFilters({dated:!reportStock,get:()=>({...period,warehouse,type}),defaults:()=>({...filterDefault(),warehouse:'all',type:''}),
@@ -49,7 +49,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   const exp=filterAction('معاينة وتصدير',async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;
     try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&snapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&snapshot===doc,signal});}finally{exporting=false;}
   },'report-export','download');exp.disabled=true;
-  control.append(scopeLabel,h('div',{class:'mp-report-export-actions'},show,exp));
+  const control=reportToolbar(scopeLabel,show,exp);
   const make=(columns,rows,totals)=>{snapshot={title:label,business:business.name,name:'report-'+kind+(reportStock?'':'-'+period.from+'-'+period.to),scope:[reportStock?'لقطة حالية · '+scopeLabel.textContent:filterDateLabel(period),...reportStock?['العملة: '+code]:['نوع الحركة: '+(type==='count'?'الجرد فقط':type==='damage'?'التالف فقط':'الجرد والتالف')]],totals,columns,rows};checkedAt=Date.now();exp.disabled=false;};
   const frame=h('div',{class:'mk-purchase mk-inventory-report',dir:'rtl'},brand,h('div',{class:'mp-body'},h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:'#/reports'},icon('left'),'رجوع ',h('span',{},' · التقارير')),h('h1',{},label),h('p',{class:'muted'},reportStock?'لقطة حالية بالتكلفة، وليست تقريراً لفترة ماضية.':'سجلان منفصلان؛ سطر الجرد مش حادث تالف.')),control,chips,body,h('a',{class:'mp-outline mp-inv-report-classic',href:'#/reports/classic/'+(reportStock?'stock':'counts')},'التقرير القديم والتصدير')),h('div',{class:'mp-dock'},nav),more,sheet);
   const notice=text=>h('p',{class:'mp-info'},icon('info'),text);

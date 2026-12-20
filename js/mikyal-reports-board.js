@@ -5,7 +5,7 @@ import {postedPurchaseTotal} from './mikyal-report-sources.js';
 import {verifiedStockCatalog} from './mikyal-stock.js';
 import {verifiedPartyAccounts,validPartyAccountId as idOk} from './mikyal-party-accounts.js';
 import {statementRange,validProductRangeLabel} from './mikyal-product-range.js';
-import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} from './mikyal-report-filters.js';
+import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters,reportToolbar} from './mikyal-report-filters.js';
 import {amt,bdi,action,note,inset,val,link,numValid,stringOk,findPath} from './mikyal-invoice-finder.js';
 export const reportPages={
  pnl:['الأرباح والخسائر','صافي المبيعات والربح والمصروفات','receipt','reports.view_cost','summary'],
@@ -78,7 +78,7 @@ export function mountReportsBoard({ctx,business,active,permitted,read,select,app
   const title=!view?'التقارير':view==='report-unavailable'?'حالات التقارير':view==='balances'?'حسابات إلنا وعلينا':cfg?.[0]||'التقارير';
   const lead=!view?'اختَر التقرير بحسب المصدر والفترة والصلاحية.':view==='report-unavailable'?'أربع حالات منفصلة، والأرقام بتظهر بعد اكتمال قراءة التقرير.':view==='pnl'?'أرقام الفترة اللي اخترتها.':view==='comparison'?'إجماليات لكل نطاق، وليست سلسلة يومية.':cfg?.[1];
   header.append(back(view?'#/reports':'#/dashboard'),h('h1',{},title),h('p',{class:'muted'},lead));
-  if(current()&&cfg){drawScope();body.append(h('div',{class:'mp-stock-window'},periodLabel,h('div',{class:'mp-report-export-actions'},filtered?filterAction('تصفية وفرز',picker.open,'report-filters'):null,view!=='product-moves'?exportBtn:null)),chips);}
+  if(current()&&cfg){drawScope();body.append(reportToolbar(periodLabel,filtered?filterAction('تصفية وفرز',picker.open,'report-filters'):null,view!=='product-moves'?exportBtn:null),chips);}
   body.append(box);if(current()&&reportLegacy)body.append(reportLegacy);if(filtered)frame.append(sheet);
   function hub(){
     const groups=[['الأداء','pnl','comparison','product-profit','document-report'],['المخزون والحسابات','stock-report','product-moves','counts','balances'],['المال والرقابة','cash','expenses','workers','integrity']];

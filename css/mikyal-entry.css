@@ -506,3 +506,19 @@ input[type="search"]::-webkit-search-cancel-button{
 
 .mk-ops-form .mk-transfer-fields.mk-expense-fields{align-items:start}
 .mk-expense-fields>div:has(input[type=date]){grid-column:auto}
+
+/* UI-004: on-page report toolbar, independent of modal footers. */
+.mp-report-toolbar{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:10px;min-width:0}
+.mp-report-toolbar>.muted{font-size:.8rem;overflow-wrap:anywhere}
+.mp-report-toolbar-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.mp-report-toolbar-actions.is-single{grid-template-columns:minmax(0,1fr)}
+.mp-report-toolbar-actions>button{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:44px;padding:5px 8px;white-space:normal;text-align:center}
+.mp-report-toolbar-actions>button svg{width:17px;height:17px;flex:none}
+.mp-report-toolbar-actions>button:disabled{opacity:.5;cursor:not-allowed}
+.mp-report-toolbar+.mp-report-chips:empty{display:none}
+@media(min-width:720px){
+  .mp-report-toolbar{grid-template-columns:minmax(0,1fr)}
+  .mp-report-toolbar.has-scope{grid-template-columns:minmax(0,1fr) auto}
+  .mp-report-toolbar-actions{grid-template-columns:repeat(2,minmax(8rem,1fr));justify-self:start}
+  .mp-report-toolbar-actions.is-single{grid-template-columns:minmax(8rem,1fr)}
+}

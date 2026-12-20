@@ -3,6 +3,12 @@ import {iconEl as icon} from './icons.js';
 import {statementRange} from './mikyal-product-range.js';
 
 export const filterAction=(label,fn,id,glyph='funnel')=>h('button',{class:'mp-outline',type:'button',id,onclick:fn},icon(glyph),label);
+// On-page report actions are not an export or filter sheet footer.
+export function reportToolbar(scope,...buttons){
+  const actions=buttons.filter(Boolean);
+  return h('div',{class:'mp-report-toolbar'+(scope?' has-scope':'')},scope,
+    h('div',{class:'mp-report-toolbar-actions'+(actions.length===1?' is-single':''),role:'group','aria-label':'إجراءات التقرير'},...actions));
+}
 export const filterDefault=()=>({from:monthStart(),to:today()});
 export const filterDateLabel=({from,to})=>from===to?from:`${from} إلى ${to}`;
 export const filterChip=(label,value)=>h('span',{class:'mp-report-chip'},label?label+' · ':null,h('bdi',{},value));

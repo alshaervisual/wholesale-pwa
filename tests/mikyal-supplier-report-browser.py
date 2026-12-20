@@ -3,6 +3,7 @@ from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs
 import functools,importlib.util,sys,threading
 from playwright.sync_api import sync_playwright,expect
+from mikyal_report_toolbar_check import toolbar
 sp=importlib.util.spec_from_file_location('purchase',Path(__file__).with_name('mikyal-purchase-browser.py'));t=importlib.util.module_from_spec(sp);sp.loader.exec_module(t)
 ids=['90000000-0000-4000-8000-00000000000'+c for c in '123456789'];supplier,duplicate,wh,cash,buy1,buy2,pay1,pay2,other=ids;biz=t.BIZ
 flags={'unexpected':False,'denied':False}
@@ -37,7 +38,7 @@ try:
    def route(kind):p.evaluate("k=>location.hash='#/reports/supplier-'+k+'?from=2026-12-01&to=2026-12-19'",kind)
    def shot(kind):p.evaluate('document.fonts.ready');assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.screenshot(path=out/f'{kind}-{mode}.png',animations='disabled')
    for kind,first,second,id in [('purchases','PUR-1001','PUR-1002',buy1),('payments','PAY-1001','PAY-1002',pay1)]:
-    route(kind);expect(p.get_by_text(second,exact=True)).to_be_visible();p.locator('#report-filters').click();sheet=p.get_by_role('dialog',name='تصفية وفرز');expect(sheet).to_be_visible();sheet.locator('#filter-mode').select_option('day');sheet.locator('#filter-from').fill('2026-12-19');sheet.locator('#filter-supplier').select_option(supplier);sheet.get_by_role('heading').click();shot(kind+'-filter');sheet.locator('#report-filter-apply').click();expect(p.locator('[data-report-id="'+id+'"]').first).to_be_visible();expect(p.get_by_text(second,exact=True)).to_have_count(0);shot(kind)
+    route(kind);expect(p.get_by_text(second,exact=True)).to_be_visible();toolbar(p,scoped=False);p.locator('#report-filters').click();sheet=p.get_by_role('dialog',name='تصفية وفرز');expect(sheet).to_be_visible();sheet.locator('#filter-mode').select_option('day');sheet.locator('#filter-from').fill('2026-12-19');sheet.locator('#filter-supplier').select_option(supplier);sheet.get_by_role('heading').click();shot(kind+'-filter');sheet.locator('#report-filter-apply').click();expect(p.locator('[data-report-id="'+id+'"]').first).to_be_visible();expect(p.get_by_text(second,exact=True)).to_have_count(0);shot(kind)
    p.locator('#report-export').click();preview=p.get_by_role('dialog',name='معاينة التقرير');expect(preview.locator('canvas')).to_be_visible();p.locator('#report-preview-zoom').click();expect(p.locator('#report-preview-zoom')).to_have_attribute('aria-pressed','true');p.locator('#report-preview-zoom').click();shot('preview');
    with p.expect_download() as d:preview.locator('#report-pdf').click()
    d.value.save_as(out/f'verified-report-{mode}.pdf');assert (out/f'verified-report-{mode}.pdf').read_bytes().startswith(b'%PDF')
