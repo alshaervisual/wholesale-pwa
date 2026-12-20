@@ -32,6 +32,7 @@ try:
   if NEW!='mikyal-classic-payment-locale-c01' and 'mikyal-classic-payment-locale-c01' in (ROOT/'sw.js').read_text():p.evaluate("caches.open('mikyal-classic-payment-locale-c01')")
   if NEW in ('mikyal-classic-doc-locale-c01','mikyal-correction-locale-c01'):p.evaluate("caches.open('mikyal-classic-thermal-footer-c01')")
   if NEW=='mikyal-correction-locale-c01':p.evaluate("caches.open('mikyal-classic-doc-locale-c01')")
+  if NEW=='mikyal-classic-sale-edit-locale-c01':p.evaluate("caches.open('mikyal-correction-locale-c01')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
@@ -50,6 +51,7 @@ try:
    assert not p.evaluate("caches.has('mikyal-classic-thermal-footer-c01')")
    assert p.evaluate("async()=>typeof (await import('/js/invoicedoc.js')).showInvoiceDoc==='function'")
   if NEW=='mikyal-correction-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-doc-locale-c01')")
+  if NEW=='mikyal-classic-sale-edit-locale-c01':assert not p.evaluate("caches.has('mikyal-correction-locale-c01')")
   c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/index.html' and not old and cc is not None for path,old,cc in EVENTS),EVENTS
   b.close()
  print('Old service worker with 10-minute HTTP cache migrated: new index and versioned manifest present before browser navigation, old cache retired, both online and offline show Mikyal.')

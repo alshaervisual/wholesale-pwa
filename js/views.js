@@ -268,8 +268,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     if(kind==='purchase'){
       if(!scope?.present)m.close();
       location.hash=invoicePath('edit','purchase',inv.id,findPath('purchase'))+'&origin=purchase-detail';
-    }else{m.close();editLegacySaleInvoice(inv,onChange);}
-  }},kind==='purchase'?mkText('تعديل الفاتورة','Edit invoice',scope?.classicLocale||scope?.lang||currentLanguage()):'تعديل الفاتورة'):null;
+    }else{m.close();editLegacySaleInvoice(inv,onChange,{biz,locale:scope?.classicLocale||currentLanguage(),allowed:()=>mayReturn()&&can(permissions(),'documents.edit')});}
+  }},mkText('تعديل الفاتورة','Edit invoice',scope?.classicLocale||scope?.lang||currentLanguage())):null;
   const printLang=scope?.classicLocale||scope?.lang||currentLanguage();
   const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||'',lang:printLang,isCurrent:same})},mkText('طباعة / مشاركة / تصدير','Print / share / export',printLang));
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
@@ -281,9 +281,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     h('dl',{class:'mk-retained-invoice-meta'},h('dt',{},T('التاريخ','Date')),h('dd',{},h('bdi',{dir:'ltr'},inv.date)),h('dt',{},kind==='sale'?T('الزبون','Customer'):T('المورد','Supplier')),h('dd',{},logDirection(inv.party||T('نقدي','Cash'))),hasSupplierRef?h('dt',{},T('مرجع المورد','Supplier reference')):null,hasSupplierRef?h('dd',{},logDirection(inv.supplier_invoice_no)):null),
     dataTable([[T('الصنف','Item'),r=>logDirection(r.name)],[T('الوحدة','Unit'),r=>logDirection(r.unit)],[T('الكمية','Quantity'),r=>fmt(r.qty,3),'num'],[T('السعر','Price'),r=>money(r.price),'num'],[T('خصم','Discount'),r=>money(r.discount),'num'],[T('الإجمالي','Total'),r=>money(r.total),'num']],inv.items,{stack:true}),
     metricRows([[T('الإجمالي','Total'),money(inv.total)],[T('المدفوع','Paid'),money(paidAmt)],[T('المتبقي','Balance remaining'),money(inv.outstanding)]]),
-    lang==='en'&&kind==='sale'&&editControl?h('p',{class:'muted'},'The Classic sales editor is still in Arabic.'):null,
     canPay&&!isOld&&kind==='purchase'&&can(appCtx.perms,'purchases.create')?h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),T('دفعة بتوزيع يدوي','Open manual payment allocation')):null,
-    scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?(kind==='purchase'?h('div',{class:'row noprint'},editControl):legacy(h('div',{class:'row noprint'},editControl))):null,
+    scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?h('div',{class:'row noprint'},editControl):null,
     h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
   const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
   revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{
@@ -292,34 +291,68 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
 });
 
 // ---------------- تعديل فاتورة (عكس + إعادة إصدار بنفس الرقم) ----------------
-async function editLegacySaleInvoice(inv,onDone){
-  const kind='sale';if(inv?.kind!==kind)return;
-  if (!navigator.onLine) return toast('فتح التعديل يحتاج اتصالاً بالإنترنت', 'error');
-  let src; try { src = await rpc('get_invoice_for_edit', { p_business: B(), p_kind: kind, p_id: inv.id }); } catch (e) { return toast(errText(e), 'error'); }
-  if (src.superseded_by) return toast('هذه نسخة قديمة عُدّلت؛ افتح الفاتورة الحالية بنفس الرقم', 'error');
-  if (src.has_returns) return toast('على الفاتورة مرتجع؛ اعكس المرتجع قبل التعديل', 'error');
-  if (src.consumed) return toast('استُهلك جزء من بضاعة هذه الفاتورة؛ لا يمكن تعديلها', 'error');
-  const date = dateInput(); date.value = src.date;
-  const ed = lineEditor({ kind, whGetter: () => src.warehouse_id, dateGetter: () => date.value, partyGetter: () => src.party_id || '', onEditProduct: null });
-  for (const it of src.items) { const p = cat.byId[it.product_id], u = cat.unitById[it.unit_id]; if (!p || !u) continue; ed.add(p, u); const l = ed.lines[ed.lines.length - 1]; l.qty = it.qty; l.price = it.price; l.discount = it.discount || 0; }
+async function editLegacySaleInvoice(inv,onDone,{biz,locale='ar',allowed}){
+  if(inv?.kind!=='sale'||!allowed())return;
+  const T=(ar,en)=>mkText(ar,en,locale), tell=(ar,en,kind='error')=>toast(T(ar,en),kind,locale);
+  const reload=()=>tell('ما قدرنا نتحقق من هالفاتورة. افتحها من جديد.','Could not verify this invoice. Open it again.');
+  const lose=()=>tell('تغيّر الحساب أو صلاحية التعديل. ما حفظنا التعديل.','The account or edit access changed. Nothing was submitted.');
+  if(!navigator.onLine)return tell('فتح التعديل يحتاج اتصالاً بالإنترنت','Connect to the internet to open the editor.');
+  let src;
+  try{src=await rpc('get_invoice_for_edit',{p_business:biz,p_kind:'sale',p_id:inv.id});}
+  catch(e){if(!allowed())return lose();if(e?.code==='42501'||/Permission denied/i.test(e?.message||''))return tell('ليست لديك صلاحية لتعديل هالفاتورة.','You do not have permission to edit this invoice.');return reload();}
+  if(!allowed())return lose();
+  if(!src||src.id!==inv.id||src.doc_no!==inv.doc_no||!Array.isArray(src.items)||!src.items.length||!src.warehouse_id||!src.date)return reload();
+  if(src.superseded_by)return tell('هذه نسخة قديمة عُدّلت؛ افتح الفاتورة الحالية بنفس الرقم','This version was replaced. Open the current invoice with the same number.');
+  if(src.has_returns)return tell('على الفاتورة مرتجع؛ اعكس المرتجع قبل التعديل','This invoice has a return. Reverse the return before editing.');
+  if(src.consumed)return tell('استُهلك جزء من بضاعة هذه الفاتورة؛ لا يمكن تعديلها','Some stock from this invoice was already used. It cannot be edited.');
+  const date=dateField(src.date,'doc-date',{todayLabel:T('اليوم','Today'),yesterdayLabel:T('أمس','Yesterday')});
+  const ed=lineEditor({kind:'sale',whGetter:()=>src.warehouse_id,dateGetter:()=>date.value,partyGetter:()=>src.party_id||'',onEditProduct:null,locale:()=>locale});
+  // Never silently drop a line if its original product or unit cannot be loaded.
+  if(src.items.some(it=>!cat.byId[it.product_id]||cat.unitById[it.unit_id]?.product_id!==it.product_id))return reload();
+  for(const it of src.items)ed.lines.push({product_id:it.product_id,unit_id:it.unit_id,qty:it.qty,price:it.price,discount:it.discount||0});
   ed.redraw();
-  const reason = h('input', { id: 'edit-reason', placeholder: 'سبب التعديل (إلزامي، ثلاثة أحرف على الأقل)' });
-  const notes = h('input', { id: 'edit-notes', value: src.notes || '' });
-  const cashSel = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'edit-cash' }); const walkin = kind === 'sale' && !src.party_id;
-  const diffBox = h('div', { class: 'card', id: 'edit-diff' });
-  const drawDiff = () => { const nt = ed.total(); const d = nt - Number(src.total); diffBox.replaceChildren(h('b', {}, 'المقارنة'), h('div', {}, `الإجمالي القديم: ${money(src.total)} ← الجديد: ${money(nt)} (${d >= 0 ? '+' : ''}${money(d)})`), h('div', { class: 'u-hint' }, `عدد البنود: ${src.items.length} ← ${ed.payload().length}`),
-    h('div', { class: 'u-hint' }, walkin ? 'فاتورة نقدية: تُعكس الدفعة القديمة وتُسجَّل دفعة جديدة بقيمة الإجمالي الجديد.' : 'الدفعات المسجَّلة على الفاتورة تُنقل تلقائياً للجديدة (حتى حدّ إجماليها).')); };
-  ed.onchange(drawDiff); drawDiff();
-  const m = modal(h('div', { id: 'edit-invoice' }, h('h3', {}, 'تعديل فاتورة ' + src.doc_no), h('p', { class: 'muted' }, 'تُعكس الفاتورة الأصلية وتُصدر فاتورة جديدة بنفس الرقم، ويُحفظ القديم والجديد وسبب التعديل في سجل لا يُحذف.'),
-    field('التاريخ', date), ed.el, field('ملاحظات', notes), walkin ? field('الدفعة النقدية في أي صندوق', cashSel) : null, diffBox, field('سبب التعديل', reason),
-    h('div', { class: 'row' }, h('button', { class: 'btn', id: 'edit-save', onclick: async ev => {
-      const rs = reason.value.trim(); if (rs.length < 3) return toast('اكتب سبب التعديل', 'error');
-      const items = ed.payload(); if (!items.length) return toast('أضف صنفاً واحداً على الأقل', 'error');
-      if (!(await confirmBox(`تعديل الفاتورة ${src.doc_no}؟ الإجمالي ${money(src.total)} ← ${money(ed.total())}`))) return;
-      const doc = { id: uuid(), base_revision: src.edit_revision, date: date.value, warehouse_id: src.warehouse_id, notes: notes.value.trim() || null, items };
-      if (walkin) doc.payments = [{ cash_account_id: cashSel.value, amount: ed.total(), method: 'cash' }];
-      const op = await submitDoc('sale_edit', { invoice: inv.id, reason: rs, doc }, 'تعديل فاتورة ' + src.doc_no, 'تم تعديل الفاتورة', ev.target);
-      if (op.status === 'processed') { m.close(); onDone?.(); } } }, 'اعتماد التعديل'), h('button', { class: 'btn sec', onclick: () => m.close() }, 'إلغاء'))));
+  const reason=h('input',{id:'edit-reason',placeholder:T('سبب التعديل (إلزامي، ثلاثة أحرف على الأقل)','Reason for editing (at least three characters)')});
+  const notes=h('input',{id:'edit-notes',dir:'auto',value:src.notes||''});
+  const cashSel=sel(cat.cash.map(c=>[c.id,c.name]),'',{id:'edit-cash'}),walkin=!src.party_id;
+  const number=(n)=>h('bdi',{dir:'ltr'},money(n));
+  const no=()=>h('bdi',{dir:'ltr'},src.doc_no);
+  const diffBox=h('div',{class:'card',id:'edit-diff'}), status=h('p',{id:'edit-status',class:'u-hint',role:'status'});
+  const drawDiff=()=>{const nt=ed.total(),d=nt-Number(src.total);diffBox.replaceChildren(h('b',{},T('المقارنة','Compare totals')),
+    h('div',{},T('الإجمالي القديم: ','Previous total: '),number(src.total),T('، الجديد: ','. New total: '),number(nt),' (',h('bdi',{dir:'ltr'},(d>=0?'+':'')+money(d)),')'),
+    h('div',{class:'u-hint'},T('عدد البنود: ','Line count: '),src.items.length,T(' قبل، ',' before, '),ed.payload().length,T(' بعد',' after')),
+    h('div',{class:'u-hint'},walkin?T('فاتورة نقدية: تُعكس الدفعة القديمة وتُسجَّل دفعة جديدة بقيمة الإجمالي الجديد.','For a cash invoice, the old payment is reversed and a new payment is recorded for the new total.'):T('الدفعات المسجَّلة على الفاتورة تُنقل تلقائياً للجديدة (حتى حدّ إجماليها).','Existing payments carry over to the new version up to its total.')));};
+  ed.onchange(drawDiff);drawDiff();
+  const syncLink=()=>h('a',{href:'#/sync',onclick:()=>m.close()},T('افتح سجل المزامنة','Open Sync'));
+  const pending=()=>status.replaceChildren(T('التعديل محفوظ عالجهاز ولسّه ما تسجّل بالخادم. ','The edit is saved on this device and has not posted yet. '),syncLink());
+  let held=false;
+  const commit=h('button',{type:'button',class:'btn',id:'edit-save',onclick:async()=>{
+    if(held||!allowed())return lose();const rs=reason.value.trim(),items=ed.payload(),total=ed.total();
+    if(rs.length<3)return tell('اكتب سبب التعديل','Enter a reason for editing.');
+    if(!items.length)return tell('أضف صنفاً واحداً على الأقل','Add at least one item.');
+    if(walkin&&!cat.cash.some(c=>c.id===cashSel.value))return tell('اختَر صندوق الدفعة النقدية.','Select a cash account for the new payment.');
+    held=true;commit.disabled=true;status.replaceChildren();let queued=false;
+    try{
+      const review=h('p',{},T('الإجمالي القديم: ','Previous total: '),number(src.total),T('، الجديد: ','. New total: '),number(total));
+      if(!await workConfirm(T('راجع تعديل الفاتورة','Review invoice edit'),no(),review,T('اعتماد التعديل','Confirm edit'),'receipt',{locale}))return;
+      if(!m.el.isConnected||!allowed())return lose();
+      const existing=(await SY.list()).some(o=>['pending','sending'].includes(o.status)&&o.type==='sale_edit'&&o.payload?.invoice===inv.id);
+      if(!m.el.isConnected||!allowed())return lose();
+      if(existing){queued=true;pending();return;}
+      const doc={id:uuid(),base_revision:src.edit_revision,date:date.value,warehouse_id:src.warehouse_id,notes:notes.value.trim()||null,items};
+      if(walkin)doc.payments=[{cash_account_id:cashSel.value,amount:total,method:'cash'}];
+      const op=await SY.submit('sale_edit',{invoice:inv.id,reason:rs,doc},T('تعديل فاتورة ','Edit invoice ')+src.doc_no);_cash=null;
+      if(!m.el.isConnected||!allowed())return;
+      if(op.status==='processed'){tell('تم تعديل الفاتورة','Invoice edited','ok');m.close();onDone?.();return;}
+      if(['pending','sending'].includes(op.status)){queued=true;pending();return;}
+      if(['conflict','rejected'].includes(op.status)){status.textContent=T('الخادم رفض التعديل. المدخلات زي ما هي. افحص المزامنة.','The server rejected the edit. Your entries were kept. Check Sync.');return;}
+      status.replaceChildren(T('ما في تأكيد للتعديل. افحص المزامنة قبل المحاولة مرة ثانية. ','The edit is not confirmed. Check Sync before retrying. '),syncLink());
+    }catch{if(m.el.isConnected&&allowed())status.replaceChildren(T('ما قدرنا نأكد التعديل. افحص المزامنة قبل ما تعيد المحاولة. ','Could not confirm the edit. Check Sync before trying again. '),syncLink());}
+    finally{held=queued;commit.disabled=queued;}
+  }},T('مراجعة التعديل','Review edit'));
+  const m=modal(h('div',{id:'edit-invoice',lang:locale,dir:locale==='en'?'ltr':'rtl'},
+    h('h3',{id:'edit-invoice-title'},T('تعديل فاتورة ','Edit invoice '),no()),h('p',{class:'muted'},T('بتنعكس الفاتورة الأصلية وبتتسجّل نسخة جديدة بنفس الرقم. النسختان والسبب بيضلوا في سجل التعديلات.','The original invoice is reversed and a new version uses the same number. Both versions and the reason are kept in revision history.')),
+    h('div',{},h('label',{for:'doc-date'},T('التاريخ','Date')),date),ed.el,field(T('ملاحظات','Notes'),notes),walkin?field(T('صندوق الدفعة النقدية','Cash account for the new payment'),cashSel):null,diffBox,field(T('سبب التعديل','Reason for editing'),reason),status,
+    h('div',{class:'row'},commit,h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إلغاء','Cancel')))),{className:'mk-retained-sale-edit',labelledBy:'edit-invoice-title'});
 }
 async function revisionsBox(inv, kind, scope) {
   const en=scope?.lang==='en',T=(ar,eng)=>en?eng:ar;
