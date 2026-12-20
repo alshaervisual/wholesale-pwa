@@ -153,6 +153,7 @@ def suite(chrome,origin,theme):
     p.evaluate("location.hash='#/settings'");login(OTHER);expect(p.get_by_text('الجهاز: '+BD)).to_be_visible();expect(p.locator('#import-card, #store-card, #add-member')).to_have_count(0)
     assert not any(op['op_id'].startswith('preserve-') for _,op in expenses)
     assert p.evaluate("async()=>await(await import('/js/sync.js')).list()")==[]
+    p.evaluate("location.hash='#/finance'");expect(p.get_by_role('alert')).to_contain_text('ما عندك صلاحية لعرض عمليات الحسابات.');expect(p.locator('[data-tab=expense]')).to_have_count(0)
     p.evaluate("location.hash='#/items'");expect(p.locator('[data-tab=import]')).to_have_count(0)
     p.evaluate("location.hash='#/settings'");p.locator('#logout').click();expect(p.get_by_role('heading',name='تسجيل الدخول')).to_be_visible();p.evaluate("location.hash='#/settings'");login(EMAIL);expect(p.locator('#store-card')).to_be_visible();assert [op['op_id'] for who,op in expenses if who==A and op['op_id'].startswith('preserve-')]==['preserve-owner']
     assert len({args['p_fingerprint'] for n,_,args in calls if n=='register_device'})==2

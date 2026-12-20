@@ -795,6 +795,13 @@ async function finance(ctx) {
     if(!business||!canUse()||(financeOrigin==='statement'&&(!exact||!parties.some(row=>row.id===financeParty))))return h('div',{},top('قبض من عميل'),h('p',{role:'alert'},'ما قدرنا نثبت صلاحية القبض لهالعميل.'),h('a',{href:back},exact?'رجوع لكشف الحساب':'رجوع للحسابات'));
     return mountSupplierPayment({ledger:'customer',ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties,cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start:{party:exact?financeParty:''},backHref:back,backLabel:exact?'كشف الحساب':'الحسابات',classicHref:'#/finance',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
+  const actor=getSession()?.user?.id;
+  const biz=B();
+  if(!actor||!biz||!ctx.businesses.some(x=>x.id===biz))return h('div',{},top('المال والحسابات'),h('p',{role:'alert'},'ما قدرنا نتحقق من الحساب والمنشأة.'));
+  if(!can(ctx.perms,'finance.manage')){
+    if(can(ctx.perms,'documents.reverse'))return h('div',{},top('عكس مستند'),await reverseDocs());
+    return h('div',{},top('المال والحسابات'),h('p',{role:'alert'},'ما عندك صلاحية لعرض عمليات الحسابات.'),h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
+  }
   return tabs([['receive', 'قبض من زبون'], ['pay', 'دفع لمورد'], ['expense', 'مصروف'], ['transfer', 'تحويل'], ['unitemized', 'مبيعات غير مفصلة'], ['workers', 'العمال'], ['owners', 'الملاك'], ['discount', 'خصم مورد'], ['opening', 'أرصدة افتتاحية'], ...(can(ctx.perms, 'documents.reverse') ? [['reverse', 'عكس مستند']] : []), ...(can(ctx.perms, 'finance.manage') ? [['settle', 'تسوية غير المفصلة']] : [])], location.hash==='#/finance/pay'?'pay':'receive', async t => ({
     receive: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'sales.create')?h('a',{class:'btn',href:'#/finance/customer-receipt'},iconEl('wallet'),'قبض من عميل للتوزيع اليدوي'):null,await paymentForm('customer')), pay: async() => h('div',{},can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create')?h('a',{class:'btn',href:'#/finance/supplier-pay'},iconEl('wallet'),'دفعة بتوزيع يدوي'):null,await paymentForm('supplier')), expense: expenseForm, transfer: transferForm, unitemized: unitemizedForm, workers: workersForm, owners: ownersForm, discount: discountForm, opening: openingForm, reverse: reverseDocs, settle: settleUnitemized }[t])());
 }
