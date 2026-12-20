@@ -66,26 +66,37 @@ export async function toCanvas(d, thermal) {
   } catch { /* Keep classic exports available with the system fallback. */ }
   const S = 2, W = thermal ? 302 : 794, M = thermal ? 10 : 36, c = cur(d.store); const F = (sz, w = 400) => `${w} ${sz}px "Mikyal Arabic", "Mikyal Inter", system-ui, sans-serif`;
   const cols = thermal ? [['الصنف', .46], ['كمية', .14], ['سعر', .18], ['مجموع', .22]] : [['#', .05], ['الصنف', .33], ['الوحدة', .12], ['الكمية', .12], ['السعر', .18], ['الإجمالي', .2]];
-  const rowH = thermal ? 22 : 30; const lines = d.items.length; const H = (thermal ? 300 : 460) + lines * rowH + (d.discount > 0 ? 24 : 0) + (d.notes ? 24 : 0) + (d.store.address ? 20 : 0);
+  const rowH=thermal?22:30, lines=d.items.length, y0=M+10;
+  const nameStep=thermal?20:26, contactStep=18, dividerGap=14, partyGap=16, bodyGap=24;
+  const headerBottom=Math.max(y0+40,y0+nameStep+contactStep*(Number(!!d.store.phone)+Number(!!d.store.address)))+dividerGap;
+  const stampOffset=70, stampRadius=38, footerExtent=125; // Stamp stroke and paper-feed margin.
+  const totals=[['المجموع',money(d.subtotal)],...(d.discount>0?[['الخصم','- '+money(d.discount),{col:'#b42318'}]]:[]),
+    ['الصافي المطلوب',money(d.total),{sz:16,w:700,col:'#0f766e',dy:26}],...(d.paid!=null?[['المدفوع',money(d.paid)]]:[]),['المتبقي',money(d.outstanding),{w:700}]];
+  const notesStep=22, totalsGap=10, footerGap=10;
+  const footerY=headerBottom+partyGap+bodyGap+rowH*(lines+1)+totalsGap+totals.reduce((sum,[,,opt])=>sum+(opt?.dy??22),0)+(d.notes?notesStep:0)+footerGap;
+  // Keep the 80 mm roll width; reserve the full footer before allocating the canvas.
+  const H=thermal?footerY+footerExtent:460+lines*rowH+(d.discount>0?24:0)+(d.notes?24:0)+(d.store.address?20:0);
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S; const x = cv.getContext('2d'); x.scale(S, S); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.direction = 'rtl'; x.textBaseline = 'middle';
   const T = (t, px, y, o = {}) => { x.font = F(o.sz || 13, o.w || 400); x.fillStyle = o.col || '#111'; x.textAlign = o.al || 'right'; x.fillText(String(t), px, y, o.max); };
-  let y = M + 10; const y0 = y; T(d.store.store_name, W - M, y, { sz: thermal ? 17 : 22, w: 700, col: '#0f766e' }); y += thermal ? 20 : 26;
-  if (d.store.phone) { T('📞 ' + d.store.phone, W - M, y, { sz: 12, col: '#4b5563' }); y += 18; } if (d.store.address) { T('📍 ' + d.store.address, W - M, y, { sz: 12, col: '#4b5563' }); y += 18; }
-  T(label(d.kind), M, y0, { sz: thermal ? 13 : 16, w: 700, al: 'left', col: '#0f766e' }); T('رقم: ' + d.no, M, y0 + 22, { sz: 12, al: 'left' }); T('التاريخ: ' + d.date, M, y0 + 40, { sz: 12, al: 'left' }); y = Math.max(y, y0 + 40) + 14;
-  x.strokeStyle = '#d1d5db'; x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke(); y += 16;
-  T((d.kind === 'sale' ? 'الزبون: ' : 'المورد: ') + d.party, W - M, y, { sz: 14, w: 700 }); if (d.phone) T('الجوال: ' + d.phone, M, y, { sz: 12, al: 'left' }); y += 24;
+  let y = y0; T(d.store.store_name, W - M, y, { sz: thermal ? 17 : 22, w: 700, col: '#0f766e' }); y += nameStep;
+  if (d.store.phone) { T('📞 ' + d.store.phone, W - M, y, { sz: 12, col: '#4b5563' }); y += contactStep; } if (d.store.address) { T('📍 ' + d.store.address, W - M, y, { sz: 12, col: '#4b5563' }); }
+  T(label(d.kind), M, y0, { sz: thermal ? 13 : 16, w: 700, al: 'left', col: '#0f766e' }); T('رقم: ' + d.no, M, y0 + 22, { sz: 12, al: 'left' }); T('التاريخ: ' + d.date, M, y0 + 40, { sz: 12, al: 'left' }); y = headerBottom;
+  x.strokeStyle = '#d1d5db'; x.beginPath(); x.moveTo(M, y); x.lineTo(W - M, y); x.stroke(); y += partyGap;
+  T((d.kind === 'sale' ? 'الزبون: ' : 'المورد: ') + d.party, W - M, y, { sz: 14, w: 700 }); if (d.phone) T('الجوال: ' + d.phone, M, y, { sz: 12, al: 'left' }); y += bodyGap;
   const tw = W - 2 * M; x.fillStyle = '#f0fdfa'; x.fillRect(M, y - rowH / 2, tw, rowH); let cx = W - M; const colX = [];
   cols.forEach(([t, f]) => { const w = tw * f; colX.push([cx, w]); T(t, cx - 6, y, { sz: 12, w: 700, max: w - 8 }); cx -= w; }); y += rowH;
   d.items.forEach((i, k) => { const vals = thermal ? [i.name, fmt(i.qty, 3), money(i.price), money(i.total)] : [String(k + 1), i.name, i.unit, fmt(i.qty, 3), money(i.price), money(i.total)];
     vals.forEach((v, j) => T(v, colX[j][0] - 6, y, { sz: 12, max: colX[j][1] - 8 })); x.strokeStyle = '#eef2f7'; x.beginPath(); x.moveTo(M, y + rowH / 2); x.lineTo(W - M, y + rowH / 2); x.stroke(); y += rowH; });
-  y += 10; const tot = (a, b, o = {}) => { T(a, W - M, y, { sz: o.sz || 13, w: o.w || 400, col: o.col }); T(b + c, M, y, { sz: o.sz || 13, w: o.w || 700, al: 'left', col: o.col }); y += o.dy || 22; };
-  tot('المجموع', money(d.subtotal)); if (d.discount > 0) tot('الخصم', '- ' + money(d.discount), { col: '#b42318' }); tot('الصافي المطلوب', money(d.total), { sz: 16, w: 700, col: '#0f766e', dy: 26 }); if (d.paid != null) tot('المدفوع', money(d.paid)); tot('المتبقي', money(d.outstanding), { w: 700 });
-  if (d.notes) { T('ملاحظة: ' + d.notes, W - M, y, { sz: 12, col: '#4b5563' }); y += 22; }
-  y += 10; T(d.store.invoice_footer || 'شكراً لتعاملكم معنا', W - M, y, { sz: 12, col: '#4b5563' });
-  const { rects, width } = barRects(d.no, 0, 0, thermal ? 1.2 : 1.6, 40); const ox = M + 4; rects.forEach(([rx, , rw, rh]) => { x.fillStyle = '#000'; x.fillRect(ox + rx, y + 14, rw, rh); }); x.textAlign = 'left'; x.font = '10px monospace'; x.fillStyle = '#000'; x.fillText(d.no, ox, y + 62);
-  const sx = W - M - 50, sy = y + 70; x.strokeStyle = '#0f766e'; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy, 38, 0, 7); x.stroke(); x.lineWidth = 1; x.beginPath(); x.arc(sx, sy, 32, 0, 7); x.stroke();
+  y += totalsGap;
+  for(const [a,b,o={}] of totals){T(a,W-M,y,{sz:o.sz||13,w:o.w||400,col:o.col});T(b+c,M,y,{sz:o.sz||13,w:o.w||700,al:'left',col:o.col});y+=o.dy??22;}
+  if (d.notes) T('ملاحظة: ' + d.notes, W - M, y, { sz: 12, col: '#4b5563' });
+  y=footerY; T(d.store.invoice_footer || 'شكراً لتعاملكم معنا', W - M, y, { sz: 12, col: '#4b5563' });
+  const { rects } = barRects(d.no, 0, 0, thermal ? 1.2 : 1.6, 40); const ox = M + 4; rects.forEach(([rx, , rw, rh]) => { x.fillStyle = '#000'; x.fillRect(ox + rx, y + 14, rw, rh); }); x.textAlign = 'left'; x.font = '10px monospace'; x.fillStyle = '#000'; x.fillText(d.no, ox, y + 62);
+  const sx = W - M - 50, sy = y + stampOffset; x.strokeStyle = '#0f766e'; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy, stampRadius, 0, 7); x.stroke(); x.lineWidth = 1; x.beginPath(); x.arc(sx, sy, 32, 0, 7); x.stroke();
   T(d.store.store_name.slice(0, 14), sx, sy - 16, { sz: 9, w: 700, al: 'center', col: '#0f766e' }); T('★ ' + d.store.stamp_text + ' ★', sx, sy, { sz: 11, w: 700, al: 'center', col: '#0f766e' }); T(d.date, sx, sy + 16, { sz: 8, al: 'center', col: '#0f766e' });
-  const crop = document.createElement('canvas'); const hh = Math.min(H, Math.ceil(y + 125)); crop.width = W * S; crop.height = hh * S; crop.getContext('2d').drawImage(cv, 0, 0); void width; return crop;
+  const hh=Math.min(H,Math.ceil(y+footerExtent));
+  if(hh===H)return cv;
+  const crop=document.createElement('canvas');crop.width=W*S;crop.height=hh*S;crop.getContext('2d').drawImage(cv,0,0);return crop;
 }
 const canvasBlob = (cv, type = 'image/png', q = .92) => new Promise(r => cv.toBlob(r, type, q));
 export async function toPdf(cv, thermal) {
