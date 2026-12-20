@@ -116,7 +116,7 @@ export const reportEnglish=Object.freeze({
   " وحدة أساس": " base units",
   "خسارة": "Loss",
   "اختَر صنف": "Choose a product",
-  "اعرض حركة الصنف": "Show product movements (Arabic)",
+  "اعرض حركة الصنف": "Show product movements",
   "اختَر صنف أولاً.": "Choose a product first.",
   "ما في أصناف فعّالة مؤكدة.": "No active products could be verified.",
   "الجهة": "Party",

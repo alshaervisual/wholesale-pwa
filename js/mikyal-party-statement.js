@@ -121,7 +121,7 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
     if(!shown.length)rows.append(h('p',{class:'mp-register-blank'},paymentUnverified?(metadata?T('ما قدرنا نتحقق من كل الدفعات للتصفية.','Could not verify all payments for this filter.'):T('جارٍ التحقق من الدفعات…','Verifying payments…')):filters.source==='all'?T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'):T('ما في حركات مطابقة للتصفية.','No movements match these filters.')));
     const needsMeta=report.rows.some(r=>Object.hasOwn(inverseTable,r.source)&&(!sourceInfo?.has(r.source+':'+r.source_id)||(r.source==='payments'&&!text(sourceInfo?.get(r.source+':'+r.source_id)?.cash_accounts?.name))));
     const issue=needsMeta?(metadata?h('p',{class:'mp-statement-meta',role:'status'},T('بعض أسماء الصناديق أو روابط المستندات ما قدرنا نتحقق منها.','Some account names or document links could not be verified.'),button(T('أعد التحقق','Verify again'),load)):h('p',{class:'mp-statement-meta',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…'))):null;
-    const canUse=canPay(supplier,id),pay=supplier?T('دفعة لمورد','Pay supplier (Arabic)'):T('قبض من عميل','Receive from customer (Arabic)');
+    const canUse=canPay(supplier,id),pay=supplier?T('دفعة لمورد','Pay supplier'):T('قبض من عميل','Receive from customer');
     const rpath=range.from+'/'+range.to;
     const target=supplier?'#/finance/supplier-pay/'+id+'//statement/'+rpath:'#/finance/receive/'+id+'/statement/'+rpath;
     const asMoney=v=>{const n=reportMicros(v);if(n===null)throw Error('STATEMENT_AMOUNT_INVALID');return reportDecimal(n);};

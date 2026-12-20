@@ -49,12 +49,12 @@ const dateInput = (v = today(), id = 'doc-date') => dateField(v, id);
 
 // اختيار طرف (زبون/مورد) ببحث واقتراحات (الأحدث استعمالاً أولاً) + إضافة جديد + تعديل المختار دون مغادرة الفاتورة
 const PARTY_TYPES = { customer: 'زبون', supplier: 'مورد', both: 'زبون ومورد' };
-function partyField({ types, blank, id, canEdit, placeholder, onPick }) {
+function partyField({ types, blank, id, canEdit, placeholder, onPick, localize=false }) {
   const defType = types[0];
   const items = () => { const rec = recentIds('recent:party'); return cat.parties.filter(p => types.includes(p.party_type)).map(p => ({ id: p.id, label: p.name, sub: p.phone || '', search: p.phone || '', r: rec.indexOf(p.id) })).sort((a, b) => (a.r < 0 ? 999 : a.r) - (b.r < 0 ? 999 : b.r)); };
-  const edit = h('button', { type: 'button', class: 'btn sm sec', id: id + '-edit', hidden: true, onclick: () => entityForm('parties', 'تعديل جهة', PARTY_FORM(types), cat.parties.find(p => p.id === ss.value()), r => ss.set(r.id), { existing: () => cat.allParties }) }, 'تعديل');
+  const edit = h('button', { type: 'button', class: 'btn sm sec', id: id + '-edit', hidden: true, onclick: () => entityForm('parties', 'تعديل جهة', PARTY_FORM(types), cat.parties.find(p => p.id === ss.value()), r => ss.set(r.id), { existing: () => cat.allParties, localize }) }, 'تعديل');
   const ss = smartSelect({ id, items, placeholder, blank, onPick: x => { edit.hidden = !x || !canEdit; onPick?.(x); } });
-  const add = canEdit ? h('button', { type: 'button', class: 'btn sm sec', id: id + '-new', onclick: () => entityForm('parties', 'جهة جديدة', PARTY_FORM(types), { party_type: defType }, r => ss.set(r.id), { existing: () => cat.allParties }) }, '+ جديد') : null;
+  const add = canEdit ? h('button', { type: 'button', class: 'btn sm sec', id: id + '-new', onclick: () => entityForm('parties', 'جهة جديدة', PARTY_FORM(types), { party_type: defType }, r => ss.set(r.id), { existing: () => cat.allParties, localize }) }, '+ جديد') : null;
   return { ...ss, el: h('div', {}, ss.el, h('div', { class: 'pf-actions' }, add, edit)), remember: () => ss.value() && bumpRecent(ss.value(), 'recent:party') };
 }
 let _cash=null;
@@ -163,11 +163,11 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   const mayReturn=()=>same()&&!!device&&SY.state.device===device&&can(permissions(),kind==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
   const canReverse=()=>mayReturn()&&kind==='sale'&&can(permissions(),'documents.reverse'); const canEditDoc=mayReturn()&&can(permissions(),'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   let m;
-  const legacyPayControl = canPay && !scope?.classicLocale ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
-      return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
-        h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
-          const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null;
-  const returnLocale=scope?.classicLocale==='en'?'en':'ar',R=(ar,en)=>mkText(ar,en,returnLocale);
+  const returnLocale=(scope?.classicLocale||scope?.lang)==='en'?'en':'ar',R=(ar,en)=>mkText(ar,en,returnLocale);
+  const legacyPayControl = canPay && !scope?.classicLocale ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateField(today(),'doc-date',{todayLabel:R('اليوم','Today'),yesterdayLabel:R('أمس','Yesterday')});
+      return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? R('تسجيل دفعة من الزبون على هذه الفاتورة','Record a customer payment for this invoice') : R('تسجيل دفعة للمورد على هذه الفاتورة','Record a supplier payment for this invoice')), h('div', { class: 'row' }, field(R('المبلغ (حتى المتبقي)','Amount (up to the balance due)'), amt), field(R('الصندوق','Cash account'), cash), field(R('التاريخ','Date'), dt)),
+        h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast(R('اكتب مبلغ الدفعة','Enter the payment amount.'), 'error', returnLocale); if (a > Number(inv.outstanding) + 0.005) return toast(R('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')','The amount exceeds the balance due (' + money(inv.outstanding) + ').'), 'error', returnLocale);
+          const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, ['سُجّلت الدفعة','Payment recorded'], ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, R('حفظ الدفعة','Save payment'))); })() : null;
   const retToast=(ar,en,kind='error')=>toast(R(ar,en),kind,returnLocale);
   const guardError=()=>retToast('ما قدرنا نثبت إن هالنسخة مسجّلة وحالية. ما حفظنا العملية.','Could not verify that this is the current posted invoice. Nothing was submitted.');
   async function verifiedReturnTarget(allow){
@@ -417,7 +417,7 @@ async function purchases(ctx) {
   let supplierBalancePaint=()=>{};
   function balanceHint(ar,en,amount){supplierBalancePaint=()=>supHint.replaceChildren(T(ar,en),...(amount===undefined?[]:[shown(amount)]));supplierBalancePaint();}
   let partyRequest=0,partyAbort;
-  const sup=partyField({types:['supplier','both'],id:'supplier',canEdit:canCat,placeholder:'اكتب اسم المورّد أو رقمه',onPick:async()=>{
+  const sup=partyField({types:['supplier','both'],id:'supplier',canEdit:canCat,localize:true,placeholder:'اكتب اسم المورّد أو رقمه',onPick:async()=>{
     const ticket=++partyRequest,party=sup.value();partyAbort?.abort(); if(!party){balanceHint('','');return;}
     if(!can(perms(),'reports.view')){balanceHint('عرض رصيد المورّد يتطلب صلاحية التقارير.','Report access is required to view the supplier balance.');return;}
     if(!navigator.onLine){balanceHint('اتصل بالإنترنت حتى تتحقق من رصيد المورّد.','Connect to the internet to verify the supplier balance.');return;}
@@ -433,7 +433,7 @@ async function purchases(ctx) {
   const partyActions=sup.el.querySelector('.pf-actions');
   const partyMore=h('details',{class:'mp-extra-options'},h('summary',{},copy("خيارات المورّد والتاريخ","Supplier and date options")),partyActions,supHint,date.querySelector('.chips'));
   attr(sup.input,'placeholder','اختر المورّد','Choose a supplier');
-  for(const [button,ar,en] of [[sup.el.querySelector('#supplier-new'),'+ جديد','Add supplier (Arabic)'],[sup.el.querySelector('#supplier-edit'),'تعديل','Edit supplier (Arabic)'],...[...date.querySelectorAll('.chip')].map((el,i)=>[el,i?'أمس':'اليوم',i?'Yesterday':'Today'])]){if(button)button.replaceChildren(copy(ar,en));}
+  for(const [button,ar,en] of [[sup.el.querySelector('#supplier-new'),'+ جديد','Add supplier'],[sup.el.querySelector('#supplier-edit'),'تعديل','Edit supplier'],...[...date.querySelectorAll('.chip')].map((el,i)=>[el,i?'أمس':'اليوم',i?'Yesterday':'Today'])]){if(button)button.replaceChildren(copy(ar,en));}
   const phoneHint=sup.input.parentElement.lastElementChild;partyMore.append(phoneHint);
   const canWrite=()=>mayBuy()&&can(perms(),'catalog.manage');
   const productOpts=()=>({inPurchase:true,canWrite,supplierId:sup.value()});
@@ -566,15 +566,15 @@ async function purchases(ctx) {
           if(!current()||actionModal)return;
           const way=h('div',{class:'mp-detail-action-list'}),expanded=h('div',{class:'mp-detail-action-work'});
           function closeMenu(){actionModal?.close();}
-          function showPart(part,legacy=false){if(legacy){part.lang='ar';part.dir='rtl';}expanded.replaceChildren(part);part.open=true;part.querySelector('summary')?.focus();}
+          function showPart(part){part.lang=language;part.dir=language==='en'?'ltr':'rtl';expanded.replaceChildren(part);part.open=true;part.querySelector('summary')?.focus();}
           const historyBtn=action(T("تاريخ النسخ","Revision history"),'clipboard-list',async()=>{
             const wait=h('p',{role:'status'},T("جارٍ تحميل تاريخ النسخ…","Loading revision history\u2026"));expanded.replaceChildren(wait);
             try{const item=await history();if(!current()||!wait.isConnected)return;if(item)showPart(item);else wait.textContent=T("ما في تعديلات محفوظة لهالفاتورة.","No saved revisions for this invoice.");}
             catch{if(wait.isConnected)wait.textContent=T("ما قدرنا نتحقق من تاريخ النسخ. جرّب مرة ثانية.","Could not verify revision history. Try again.");}
           });
-          way.append(action(T("معاينة الطباعة","Print preview"),'file-text',()=>{closeMenu();printControl.click();}),...(returnControl?[action(T("المرتجع","Return (Arabic)"),'undo-2',()=>showPart(returnControl,true))]:[]),historyBtn);
+          way.append(action(T("معاينة الطباعة","Print preview"),'file-text',()=>{closeMenu();printControl.click();}),...(returnControl?[action(T("المرتجع","Return"),'undo-2',()=>showPart(returnControl))]:[]),historyBtn);
           if(editControl)way.append(action(T("تعديل مع سبب","Edit with a reason"),'pencil',()=>editControl.click()));
-          if(payControl)way.append(action(T("دفعة لهذه الفاتورة فقط","Payment for this invoice only (Arabic)"),'wallet',()=>showPart(payControl,true)));
+          if(payControl)way.append(action(T("دفعة لهذه الفاتورة فقط","Payment for this invoice only"),'wallet',()=>showPart(payControl)));
           panel=modal(h('div',{class:'mp-detail-action-content',dir:language==='en'?'ltr':'rtl',lang:language},h('header',{},h('h2',{id:'mp-detail-action-title'},T("إجراءات الفاتورة","Invoice actions")),action(T("إغلاق","Close"),'x',closeMenu)),way,expanded,h('p',{class:'muted'},T("تظهر الإجراءات بحسب الصلاحية وحالة النسخة.","Available actions depend on your permissions and the invoice version."))),{className:'mp-detail-backdrop',labelledBy:'mp-detail-action-title',onClose:()=>{if(actionModal===panel)actionModal=null;if(control.isConnected)control.focus({preventScroll:true});}});
           actionModal=panel;panel.el.querySelector('button')?.focus({preventScroll:true});
         });
@@ -1085,6 +1085,8 @@ const CATALOG_ADMIN_EN=Object.freeze({
   "محفظة": "Wallet",
   "أخرى": "Other",
   "جهة جديدة": "Add contact",
+  "مورد جديد": "Add supplier",
+  "تعديل مورد": "Edit supplier",
   "تعديل جهة": "Edit contact",
   "حساب جديد": "Add account",
   "تعديل حساب": "Edit account",
@@ -1172,7 +1174,7 @@ function entityForm(table,title,fields,base={},after,{existing,scope,detail,loca
     if(copy){copy.attr(m.querySelector('.mk-ops-sheet-close'),'aria-label','إغلاق','Close');copy.mount(m);}
     const onLeave=()=>m.close();window.addEventListener('hashchange',onLeave,{once:true});m.addEventListener('close',()=>window.removeEventListener('hashchange',onLeave),{once:true});
     m.querySelector('.mk-ops-sheet-close')?.focus({preventScroll:true});
-  }else m=modal(h('div',{},h('h3',{},title),body,h('div',{class:'row'},saveButton,cancel)));
+  }else{const panel=h('div',{},h('h3',{},N(localize&&table==='parties'?(base?.id?'تعديل مورد':'مورد جديد'):title)),body,h('div',{class:'row'},saveButton,cancel));m=modal(panel);copy?.mount(panel);}
 }
 const PARTY_FORM = types => [{ k: 'name', label: 'الاسم', req: true }, { k: 'party_type', label: 'النوع', type: 'select', options: Object.entries(PARTY_TYPES).filter(([k]) => types.includes(k) || k === 'both'), def: types[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' }, { k: 'address', label: 'العنوان' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, { k: 'is_active', label: 'فعّال (يظهر في الفواتير)', type: 'toggle', def: true, hint: 'إيقاف الجهة يخفيها من الفواتير الجديدة دون حذف سجلها أو أرصدتها.' }];
 const badge = (t, cls = '') => h('span', { class: 'badge ' + cls }, t);
