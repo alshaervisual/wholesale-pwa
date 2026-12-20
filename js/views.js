@@ -1,5 +1,5 @@
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
-import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails} from './mikyal-classic-dated-paper.js';
+import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedFinanceResults} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
@@ -2068,8 +2068,18 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     else if (k === 'stock') { const d = result; el = h('div', {}, kpis([[T('قيمة المخزون',"Inventory value"), money(sumBy(d, r => r.value)), 'k-info', 'package'], [T('عدد الأصناف',"Product count"), String(d.length), 'k-info', 'package'], [T('تحت حد الطلب',"At or below reorder level"), String(d.filter(r => r.below_reorder).length), d.some(r => r.below_reorder) ? 'k-warn' : 'k-pos', 'receipt']]), tbl([[T('الصنف',"Product"), r => r.name], [T('الكمية',"Quantity"), r => Number(r.qty_base)], [T('القيمة',"Value"), r => Number(r.value)], [T('متوسط التكلفة',"Average cost"), r => r.avg_unit_cost == null ? '' : Number(r.avg_unit_cost)], [T('تحت حد الطلب',"At or below reorder level"), r => r.below_reorder ? T('نعم',"Yes") : '']], d)); }
     else if (k === 'debts') { const d = result; el = h('div', {}, kpis([[T('لنا عند الزبائن',"Customer receivables"), money(sumBy(d, r => Math.max(Number(r.balance), 0))), 'k-warn', 'users'], [T('علينا للموردين',"Supplier payables"), money(sumBy(d, r => Math.max(-Number(r.balance), 0))), 'k-warn', 'users']]), tbl([[T('الطرف',"Account"), r => r.name], [T('النوع',"Type"), r => enumName(CLASSIC_PARTY_TYPES,r.type)], [T('الرصيد (موجب = مدين لنا)',"Balance (positive means owed to us)"), r => Number(r.balance)]], d)); }
 
-    else if (k === 'cash') { const d = result; el = h('div', {}, kpis([[T('إجمالي الختامي',"Total closing balance"), money(sumBy(d, r => r.closing)), 'k-pos', 'wallet'], [T('داخل',"Money in"), money(sumBy(d, r => r.in)), 'k-pos', 'trending-up'], [T('خارج',"Money out"), money(sumBy(d, r => r.out)), 'k-neg', 'receipt']]), tbl([[T('الحساب',"Account"), r => r.name], [T('افتتاحي',"Opening balance"), r => Number(r.opening)], [T('داخل',"Money in"), r => Number(r.in)], [T('خارج',"Money out"), r => Number(r.out)], [T('ختامي',"Closing balance"), r => Number(r.closing)]], d)); }
-    else if (k === 'expenses') { const d = result; el = h('div', {}, kpis([[T('إجمالي المصاريف',"Total expenses"), money(sumBy(d, r => r.total)), 'k-warn', 'receipt'], [T('عدد التصنيفات',"Category count"), String(d.length), 'k-info', 'receipt']]), tbl([[T('التصنيف',"Category"), r => r.category], [T('الإجمالي',"Total"), r => Number(r.total)], [T('يضاف للتكلفة',"Added to stock cost"), r => r.landed ? T('نعم',"Yes") : '']], d)); }
+    else if(k==='cash'){
+      const d=result;
+      const metrics=[[T('إجمالي الرصيد الختامي','Total closing balance'),money(sumBy(d,r=>r.closing)),'k-pos','wallet'],[T('داخل','Money in'),money(sumBy(d,r=>r.in)),'k-pos','trending-up'],[T('خارج','Money out'),money(sumBy(d,r=>r.out)),'k-neg','receipt']];
+      const table=tbl([[T('الحساب','Account'),r=>r.name],[T('افتتاحي','Opening balance'),r=>Number(r.opening)],[T('داخل','Money in'),r=>Number(r.in)],[T('خارج','Money out'),r=>Number(r.out)],[T('ختامي','Closing balance'),r=>Number(r.closing)]],d,{title:T('أرصدة الصناديق','Balances by cash account'),titleId:'rdp-cash-ledger',primary:0,kind:'wallet'});
+      el=paper?datedFinanceResults({label:T('ملخص حركة الصناديق','Cash activity summary'),metrics,table}):h('div',{},kpis(metrics),table);
+    }
+    else if(k==='expenses'){
+      const d=result;
+      const metrics=[[T('إجمالي المصاريف','Total expenses'),money(sumBy(d,r=>r.total)),'k-warn','receipt'],[T('عدد التصنيفات','Category count'),String(d.length),'k-info','layers']];
+      const table=tbl([[T('التصنيف','Category'),r=>r.category],[T('الإجمالي','Total'),r=>Number(r.total)],[T('يضاف للتكلفة','Added to stock cost'),r=>r.landed?T('نعم','Yes'):'']],d,{title:T('المصاريف حسب التصنيف','Expenses by category'),titleId:'rdp-expense-categories',primary:0,kind:'receipt',badges:[2]});
+      el=paper?datedFinanceResults({label:T('ملخص المصاريف','Expense summary'),metrics,table}):h('div',{},kpis(metrics),table);
+    }
     else if (k === 'counts') {
       const r=result,countsTitle=T('الجرد','Stock counts'),damageTitle=T('التالف','Damage');
       const details=(entries,units,kind)=>paper?entries.map((row,i)=>{const u=units?.[i];return datedLineDetails({base:u?.base,parts:u?.parts,unitCost:postedAverageBaseCost(row,kind,u?.zeroVerified),T});}):null;

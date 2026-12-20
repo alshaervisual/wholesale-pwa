@@ -42,7 +42,7 @@ def suite(b,origin,lang,theme,out):
     def tab(code):
         if p.locator('#rdp-report-select').count():p.locator('#rdp-report-select').select_option(code)
         else:root.locator(f'[data-tab={code}]').click()
-        if code=='counts':expect(p.locator('.mk-classic-dated-paper[data-report-key=counts]')).to_be_visible()
+        if code in ('counts','cash','expenses'):expect(p.locator(f'.mk-classic-dated-paper[data-report-key={code}]')).to_be_visible()
         else:expect(root.locator(f'[data-tab={code}]')).to_have_class('on')
     def run():p.locator('#run-report').click()
     def screenshot(key):
@@ -61,7 +61,7 @@ def suite(b,origin,lang,theme,out):
     tab('counts');dates();run();expect(R).to_contain_text('CNT-SYNTH');expect(R).to_contain_text(REASON);expect(R).to_contain_text(L('تعديل المخزون','Stock adjustment'));screenshot('counts');d=download('#exp-csv');rows=list(csv.reader(d.path().open(encoding='utf-8-sig')));assert rows[1][3]==REASON and len(rows)==2
     tab('item');dates();p.locator('#r-prod').select_option('rice');run();expect(R).to_contain_text(L('صرف للبيع','Sale issue'));expect(R).to_contain_text('-2.125');screenshot('item');assert download('#exp-xlsx').path().stat().st_size>1000
     for code,ar,eng in [('summary','صافي الربح','Net profit'),('compare','الفترة 1','First period'),('profit','الهامش','Margin'),('debts',PARTY,PARTY),('cash',CASH,CASH),('expenses','مصاريف تجريبية','مصاريف تجريبية'),('people',EMP,EMP),('integrity','فرق ميزان القيود','Trial balance difference')]:
-        tab(code);run();expect(R).to_contain_text(L(ar,eng));
+        tab(code);dates() if code in ('cash','expenses') else None;run();expect(R).to_contain_text(L(ar,eng));
         if code in ('summary','people'):screenshot(code)
     tab('stock');state['status']='empty';run();expect(R).to_contain_text(L('لا توجد بيانات','No data.'));screenshot('empty')
     state['status']='failed';run();expect(R.get_by_role('alert')).to_contain_text(L('ما قدرنا نتحقق','Could not verify'));expect(R).not_to_contain_text('42.5');screenshot('failed')

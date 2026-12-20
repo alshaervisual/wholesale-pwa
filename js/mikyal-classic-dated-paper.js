@@ -5,7 +5,10 @@ import {iconEl as icon} from './icons.js';
 import {currentLanguage} from './mikyal-more.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 
-const kindInfo={counts:{title:['الجرد والتالف','Stock counts and damage'],description:['الجرد المسجّل وأحداث التالف في الفترة المحددة.','Posted stock counts and damage events in the selected period.']}};
+const kindInfo={
+  cash:{title:['حركة الصناديق','Cash account activity'],description:['رصيد كل صندوق في بداية الفترة ونهايتها، والمبالغ الداخلة والخارجة.','Opening and closing balances, money in and money out by cash account for the selected period.']},
+  expenses:{title:['المصاريف','Expenses'],description:['المصاريف حسب التصنيف في الفترة المحددة، وما يُضاف منها إلى تكلفة المخزون.','Expenses by category for the selected period, including categories added to stock cost.']},
+  counts:{title:['الجرد والتالف','Stock counts and damage'],description:['الجرد المسجّل وأحداث التالف في الفترة المحددة.','Posted stock counts and damage events in the selected period.']}};
 export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
 const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
@@ -29,9 +32,15 @@ export function datedLineDetails({base,parts,unitCost,T}){
     unitCost!==null?h('span',{class:'rdp-unit-price'},T('متوسط تكلفة وحدة الأساس وقت العملية','Posted average cost per base unit'),': ',unitCost>0&&unitCost<0.000001?h('bdi',{dir:'ltr'},'<0.000001'):format(unitCost)):null,
     parts?.length&&parts.every(p=>p.name)?h('span',{class:'rdp-entered-units'},T('العدّ المسجّل','Recorded count'),': ',parts.map((p,i)=>[i?' · ':null,h('span',{class:'rdp-part-quantity'},format(p.qty),' ',h('bdi',{dir:'auto'},p.name))])):null);
 }
+export function datedFinanceResults({label,metrics,table}){
+  return h('div',{class:'rdp-results rdp-finance-results'},
+    h('dl',{class:'rdp-finance-metrics','aria-label':label},metrics.map(([title,value,,glyph])=>
+      h('div',{class:'rdp-finance-metric'},h('dt',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(glyph)),title),h('dd',{},h('bdi',{dir:'ltr'},value))))),
+    table);
+}
 export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='package',wide=[],badges=[],nowrap=[],details=null}){
   const format=(value,i)=>typeof value==='number'?h('bdi',{dir:'ltr'},fmt(value,3)):value==null||value===''?'':h('bdi',{dir:i===primary?'auto':null},String(value));
-  const line=(cols,rowIndex)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)),h('div',{class:'rdp-name-copy'},format(value,i),details?.[rowIndex]||null))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
+  const line=(cols,rowIndex)=>h('tr',{role:'row'},cols.map((value,i)=>i===primary?h('th',{role:'rowheader',scope:'row',class:'rdp-name'},h('div',{},h('span',{class:'rdp-mark','aria-hidden':'true'},icon(kind)),h('div',{class:'rdp-name-copy'},format(value,i),details?.[rowIndex]||null))):h('td',{role:'cell',class:[wide.includes(i)?'rdp-wide':'',badges.includes(i)&&value===''?'rdp-empty-badge':'',nowrap.includes(i)||typeof value==='number'?'rdp-nowrap':''].filter(Boolean).join(' ')},h('span',{class:'rdp-field-name','aria-hidden':'true'},labels[i]),badges.includes(i)&&value!==''?h('span',{class:'rdp-detail-badge'},format(value,i)):format(value,i))));
   const table=h('div',{class:'rdp-table-shell'},h('table',{role:'table','aria-labelledby':titleId},h('thead',{role:'rowgroup'},h('tr',{role:'row'},labels.map(label=>h('th',{scope:'col',role:'columnheader'},label)))),h('tbody',{role:'rowgroup'},rows.map(line))));
   return h('section',{class:'rdp-table-part'},h('h2',{id:titleId},title),rows.length?table:datedNotice(empty,'empty'));
 }

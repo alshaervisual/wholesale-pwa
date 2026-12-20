@@ -368,7 +368,7 @@ async function renderRoute(epoch) {
     } finally {if(epoch===navigation)initialRoute=false;}
     return;
   }
-  if(current==='reports'&&sub==='classic'&&docId?.split('?')[0]==='counts'){
+  if(current==='reports'&&sub==='classic'&&['counts','cash','expenses'].includes(docId?.split('?')[0])){
     try{
       const {classicDatedDestination}=await import('./views.js');if(epoch!==navigation)return;
       const content=classicDatedDestination(ctx,applyTheme);

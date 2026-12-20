@@ -26,3 +26,13 @@
 .rdp-name>div{align-items:flex-start}.rdp-name .rdp-name-copy{min-width:0}.rdp-name .rdp-name-copy>bdi{display:inline-block;margin-block:3px;overflow-wrap:anywhere}.rdp-name .rdp-line-details{display:grid;gap:2px;color:var(--dim);font-size:.75rem;line-height:1.45;font-weight:530}.rdp-line-details .rdp-unit-price bdi{color:var(--ink);white-space:nowrap}.rdp-base-unit bdi,.rdp-entered-units bdi{color:var(--ink)}.rdp-part-quantity{display:inline-block;white-space:nowrap}
 @media screen and (min-width:1000px){.rdp-name .rdp-name-copy{min-width:10rem}.rdp-table-shell tbody :is(td,th){vertical-align:top}}
 @media print{.rdp-name .rdp-line-details{font-size:9px;color:black!important}.rdp-name .rdp-line-details>span{display:block}.rdp-name .rdp-line-details bdi{color:black!important}}
+
+.rdp-finance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));overflow:hidden;margin:0;border:1px solid var(--rule);border-radius:var(--r-card);gap:1px;background:var(--rule)}
+.rdp-finance-metric{background:var(--paper);padding:var(--s3) var(--s4);min-width:0;display:grid;align-content:start;gap:var(--s1)}
+.rdp-finance-metric dt{display:flex;align-items:center;gap:var(--s2);line-height:1.35;font-size:.8125rem;font-weight:680;color:var(--dim)}
+.rdp-finance-metric dd{margin:0;font-variant-numeric:tabular-nums;font-size:clamp(1.125rem,4vw,1.5rem);font-weight:760;color:var(--ink);overflow-wrap:anywhere}
+.rdp-finance-metric .rdp-mark{width:30px;height:30px}.rdp-finance-metric .rdp-mark svg{width:16px;height:16px}
+@media screen and (max-width:550px){.rdp-finance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.rdp-finance-metrics:has(>:nth-child(3))>div:first-child{grid-column:1/-1}.rdp-finance-metric{padding:var(--s2) var(--s3)}}
+@media print{.rdp-finance-metrics,.rdp-finance-metric{background:white!important;color:black!important;break-inside:avoid}.rdp-finance-metric :is(dt,dd){color:black!important}.rdp-finance-metric .rdp-mark{display:none}}
+
+@media screen and (max-width:999px){.rdp-finance-results td.rdp-empty-badge .rdp-field-name{display:none}}
