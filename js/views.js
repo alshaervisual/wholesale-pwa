@@ -887,10 +887,44 @@ function discountForm() {
   return h('div', { class: 'card' }, h('div', { class: 'row' }, field('المورد', s), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save));
 }
 function openingForm() {
-  const kind = sel([['party', 'زبون/مورد'], ['cash', 'صندوق/بنك'], ['employee', 'عامل']], 'party', { id: 'op-kind' }); const ent = h('select', { id: 'op-entity' }); const dir = sel([['party_owes_business', 'الطرف مدين لنا'], ['business_owes_party', 'نحن مدينون للطرف']], '', { id: 'op-dir' }); const amt = numInput({ kind: 'money', value: '', attrs: { id: 'op-amount' } }), date = dateInput();
-  const fill = () => { const list = kind.value === 'party' ? cat.parties.map(p => [p.id, p.name]) : kind.value === 'cash' ? cat.cash.map(c => [c.id, c.name]) : []; ent.replaceChildren(...list.map(([v, t]) => h('option', { value: v }, t))); dir.parentElement && (dir.parentElement.hidden = kind.value !== 'party'); }; kind.addEventListener('change', fill);
-  const save = h('button', { class: 'btn', id: 'save-opening', onclick: async () => { const op = await submitDoc('opening_balance', { kind: kind.value, entity_id: ent.value, amount: num(amt.value), direction: dir.value, date: date.value }, 'رصيد افتتاحي', 'تم تسجيل الرصيد الافتتاحي', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  const w = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'يُسجَّل مرة واحدة لكل طرف/صندوق. الجرد الافتتاحي للبضاعة من تبويب «المخزون والجرد».'), h('div', { class: 'row' }, field('النوع', kind), field('الجهة', ent), field('الاتجاه', dir), field('المبلغ', amt), field('التاريخ', date)), h('div', { style: 'margin-top:10px' }, save)); fill(); return w;
+  const biz=B(),actor=getSession()?.user?.id,route=location.hash;
+  const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor&&location.hash===route&&w.isConnected;
+  const kind = sel([['party','زبون/مورد'],['cash','صندوق/بنك'],['employee','عامل']], 'party', { id:'op-kind' });
+  const ent=h('select',{id:'op-entity'}), dir=sel([['party_owes_business','الطرف مدين لنا'],['business_owes_party','نحن مدينون للطرف']], '', {id:'op-dir'});
+  const amt=numInput({kind:'money',value:'',attrs:{id:'op-amount'}}),date=dateInput();
+  const status=h('p',{role:'status',class:'muted'}),direction=field('الاتجاه',dir);
+  let seq=0,options=new Set(),sending=false;
+  const choose = list => { options=new Set(list.map(([id])=>id)); ent.replaceChildren(h('option',{value:''},'اختر…'),...list.map(([id,name])=>h('option',{value:id},name))); ent.disabled=!options.size; save.disabled=!options.size||sending; };
+  const fill = async () => {
+    const req=++seq,key=kind.value;direction.hidden=key!=='party';status.textContent='';
+    if(key!=='employee'){
+      const rows=key==='party'?cat.parties:cat.cash;
+      choose(rows.filter(x=>x.business_id===biz&&x.is_active!==false).map(x=>[x.id,x.name]));return;
+    }
+    choose([]);
+    if(!navigator.onLine){status.textContent='اتصل بالإنترنت للتحقق من قائمة العمال.';return;}
+    status.textContent='جارٍ التحقق من العمال…';
+    try {
+      const q=new URLSearchParams({select:'id,business_id,name,is_active',business_id:'eq.'+biz,is_active:'eq.true',order:'name.asc,id.asc'});
+      const rows=await dbSelect('employees',q.toString(),{signal:AbortSignal.timeout(12000)});
+      if(req!==seq||!active())return;
+      if(!Array.isArray(rows)||rows.some(x=>x.business_id!==biz||x.is_active!==true||!validPartyAccountId(x.id)||typeof x.name!=='string'||!x.name.trim()))throw Error('UNVERIFIED_EMPLOYEES');
+      choose(rows.map(x=>[x.id,x.name]));status.textContent=rows.length?'':'لا يوجد عمال نشطون في هذه المنشأة.';
+    }catch{if(req===seq&&active())status.textContent='ما قدرنا نتحقق من قائمة العمال. اختر نوعاً آخر ثم أعد المحاولة.';}
+  };
+  const save = h('button',{class:'btn',id:'save-opening',onclick:async()=>{
+    if(sending||!active())return;
+    const key=kind.value,entity=ent.value,amount=num(amt.value);
+    if(!options.has(entity)||!(amount>0)||!date.value||(key==='party'&&!dir.value))return toast('اختر الجهة وأدخل مبلغاً أكبر من صفر وتاريخاً واتجاهاً عند الحاجة.','error');
+    sending=true;save.disabled=true;
+    try {
+      const payload={kind:key,entity_id:entity,amount,date:date.value,...(key==='party'?{direction:dir.value}:{})};
+      const op=await submitDoc('opening_balance',payload,'رصيد افتتاحي','تم تسجيل الرصيد الافتتاحي');
+      if(active()&&op.status==='processed')amt.value='';
+    }catch(e){if(active())toast(errText(e),'error');}finally{sending=false;save.disabled=!options.size;}
+  }},'حفظ');
+  const w=h('div',{class:'card'},h('p',{class:'muted'},'رصيد افتتاحي واحد لكل طرف أو صندوق أو عامل. جرد البضاعة الافتتاحي من المخزون والجرد.'),h('div',{class:'row'},field('النوع',kind),field('الجهة',ent),direction,field('المبلغ',amt),field('التاريخ',date)),status,save);
+  kind.addEventListener('change',fill);fill();return w;
 }
 
 // ---------------- التقارير ----------------

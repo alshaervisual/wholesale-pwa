@@ -10,7 +10,7 @@ spec=importlib.util.spec_from_file_location('sales',Path(__file__).with_name('mi
 fx=importlib.util.module_from_spec(spec);spec.loader.exec_module(fx)
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 BIZ=fx.BIZ; A='owner-fixture'; B='cashier-fixture'; OLD='other-member-fixture'; DEV='dev-owner'; BD='dev-cashier'
-EMAIL='owner@example.invalid'; OTHER='cashier@example.invalid'; NEW='join@example.invalid'
+EMAIL='owner@example.invalid'; OTHER='cashier@example.invalid'; NEW='join@example.invalid'; EMP='10000000-0000-4000-8000-000000000071'
 P=['sales.create','reports.view','sync.use','users.manage','catalog.manage','inventory.adjust','finance.manage']
 
 
@@ -65,6 +65,9 @@ def suite(chrome,origin,theme):
             for product in st['catalogue']:
                 for i,unit in enumerate(product['mock_units']):
                     result['product_units'].append({'id':f"{product['id']}-{i}",'business_id':BIZ,'product_id':product['id'],'conversion_to_base':unit['conv_to_base'],'level_no':i+1,'unit_name':unit['name'],'is_base':i==len(product['mock_units'])-1,'default_sale_price':unit['price']})
+        elif name=='report_cash_movement':assert actor==A and raw['p_business']==BIZ;result=[{'cash_account_id':'cash','closing':500}]
+        elif name=='employees':
+            q=parse_qs(u.query);assert actor==A and q['business_id']==['eq.'+BIZ] and q['is_active']==['eq.true'];result=[{'id':EMP,'business_id':BIZ,'name':'عامل التجربة','is_active':True}]
         elif name=='sync_apply':
             assert raw['p_device']==(DEV if actor==A else BD)
             for op in raw['p_ops']:
@@ -148,6 +151,7 @@ def suite(chrome,origin,theme):
     p.locator('#si-date').fill('2026-12-16');expect(p.locator('#si-run')).to_have_count(0);p.locator('#si-check').click();p.locator('#si-run').click();p.locator('#confirm-yes').click();expect(p.locator('#si-done')).to_be_visible();expect(p.get_by_text('1 مؤكدة',exact=False)).to_be_visible();assert len(writes)==2 and len(writes[1]['products'])==1 and writes[1]['opening_date']=='2026-12-16'
     upload('#si-file','opening.xlsx',data);expect(p.locator('#si-sheet')).to_have_value('الأصناف');p.locator('#si-sheet').select_option('الزبائن');expect(p.locator('#si-head')).to_be_visible()
 
+    p.evaluate("location.hash='#/finance'");p.locator('[data-tab=opening]').click();p.locator('#op-kind').select_option('employee');expect(p.locator(f'#op-entity option[value="{EMP}"]')).to_have_text('عامل التجربة');p.locator('#op-entity').select_option(EMP);p.locator('#op-amount').fill('35');p.locator('#save-opening').click();expect(p.locator('#op-amount')).to_have_value('');opened=[op['payload'] for actor,op in expenses if op['type']=='opening_balance'];assert len(opened)==1 and opened[0]['entity_id']==EMP and opened[0]['kind']=='employee' and opened[0]['amount']==35 and 'direction' not in opened[0]
     p.evaluate("location.hash='#/settings'");expect(p.locator('#logout')).to_be_visible()
     p.evaluate('''async ([biz,actor,device])=>{const d=await import('/js/idb.js');const base={business_id:biz,actor_id:actor,device_id:device,type:'upsert',status:'pending',seq:1,payload:{id:'fixture-only'},created_at:'2026-12-19T12:00:00Z',attempts:0};await d.putMany('outbox',[{...base,op_id:'preserve-owner'},{...base,actor_id:null,device_id:null,op_id:'preserve-old'},{...base,device_id:'another-device',op_id:'preserve-other-device'},{...base,business_id:'another-biz',op_id:'preserve-other-business'}]);}''',[BIZ,A,DEV]);p.locator('#logout').click();expect(p.get_by_role('dialog')).to_contain_text('1 عملية');p.keyboard.press('Escape');expect(p.locator('#logout')).to_be_visible();p.locator('#logout').click();p.locator('#confirm-yes').click();expect(p.get_by_role('heading',name='تسجيل الدخول')).to_be_visible()
     p.evaluate("location.hash='#/settings'");login(OTHER);expect(p.get_by_text('الجهاز: '+BD)).to_be_visible();expect(p.locator('#import-card, #store-card, #add-member')).to_have_count(0)
