@@ -214,14 +214,22 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   }},'تعديل الفاتورة'):null;
   const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||''})},'طباعة / مشاركة / تصدير');
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
-  m = modal(h('div', { id: 'invoice',class:'mk-workspace mk-retained-invoice',lang:'ar',dir:'rtl' },h('header',{class:'mk-work-section-head'},h('span',{class:'mk-work-symbol'},iconEl('receipt')),h('h3',{},(kind==='sale'?'فاتورة بيع ':'فاتورة شراء ')+inv.doc_no)), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
-    kind==='purchase'&&typeof inv.supplier_invoice_no==='string'&&inv.supplier_invoice_no.trim()?h('dl',{class:'mp-supplier-reference'},h('dt',{},'مرجع المورد'),h('dd',{},h('bdi',{},inv.supplier_invoice_no))):null,
-    dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
-    h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), scope?.present&&kind==='purchase'?(inv.paid!=null?' · المدفوع: '+money(inv.paid):null):' · المدفوع: '+money(paidAmt),' · المتبقي: '+money(inv.outstanding)),
-    canPay && !isOld && kind==='purchase' && can(appCtx.perms,'purchases.create') ? h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),'دفعة بتوزيع يدوي') : null,
-    payControl,returnControl,reverseControl,oldNote,editControl?h('div',{class:'row noprint'},editControl):null,
-    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{class:'btn sec',onclick:()=>m.close()},'إغلاق'))),{className:'mk-retained-invoice-backdrop'});
-  revisionsBox(inv,kind).then(b=>{if(b)m.el.querySelector('#rev-slot')?.replaceChildren(b);});
+  const lang=scope?.classicLocale==='en'?'en':'ar',T=(ar,en)=>mkText(ar,en,lang);
+  const legacy=el=>el?h('div',{lang:'ar',dir:'rtl'},el):null;
+  const hasSupplierRef=kind==='purchase'&&typeof inv.supplier_invoice_no==='string'&&inv.supplier_invoice_no.trim();
+  m=modal(h('div',{id:'invoice',class:'mk-workspace mk-retained-invoice',lang,dir:lang==='en'?'ltr':'rtl'},
+    h('header',{class:'mk-work-section-head'},h('span',{class:'mk-work-symbol'},iconEl('receipt')),h('h3',{},kind==='sale'?T('فاتورة بيع ','Sales invoice '):T('فاتورة شراء ','Purchase invoice '),h('bdi',{dir:'ltr'},inv.doc_no))),
+    h('dl',{class:'mk-retained-invoice-meta'},h('dt',{},T('التاريخ','Date')),h('dd',{},h('bdi',{dir:'ltr'},inv.date)),h('dt',{},kind==='sale'?T('الزبون','Customer'):T('المورد','Supplier')),h('dd',{},logDirection(inv.party||T('نقدي','Cash'))),hasSupplierRef?h('dt',{},T('مرجع المورد','Supplier reference')):null,hasSupplierRef?h('dd',{},logDirection(inv.supplier_invoice_no)):null),
+    dataTable([[T('الصنف','Item'),r=>logDirection(r.name)],[T('الوحدة','Unit'),r=>logDirection(r.unit)],[T('الكمية','Quantity'),r=>fmt(r.qty,3),'num'],[T('السعر','Price'),r=>money(r.price),'num'],[T('خصم','Discount'),r=>money(r.discount),'num'],[T('الإجمالي','Total'),r=>money(r.total),'num']],inv.items,{stack:true}),
+    metricRows([[T('الإجمالي','Total'),money(inv.total)],[T('المدفوع','Paid'),money(paidAmt)],[T('المتبقي','Balance remaining'),money(inv.outstanding)]]),
+    lang==='en'?h('p',{class:'muted'},'Some classic invoice actions, including print and share, are still in Arabic.'):null,
+    canPay&&!isOld&&kind==='purchase'&&can(appCtx.perms,'purchases.create')?h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),T('دفعة بتوزيع يدوي','Open manual payment allocation')):null,
+    legacy(payControl),legacy(returnControl),legacy(reverseControl),isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
+    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},legacy(printControl),h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
+  const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
+  revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{
+    if(m.el.isConnected&&same()&&!scope?.signal?.aborted)m.el.querySelector('#rev-slot')?.replaceChildren(h('p',{role:'status',class:'muted'},T('ما قدرنا نقرأ سجل التعديلات.','Could not read revision history.')));
+  });
 });
 
 // ---------------- تعديل فاتورة (عكس + إعادة إصدار بنفس الرقم) ----------------
@@ -260,7 +268,7 @@ async function revisionsBox(inv, kind, scope) {
   try { rows = await rpc('list_invoice_revisions', { p_business: scope?.biz||B(), p_kind: kind, p_doc_no: base },{signal:scope?.signal}); if(!Array.isArray(rows))throw Error('REVISION_READ_INVALID'); } catch (e) { if(scope)throw e;return null; }
   if (!rows.length) return null;
   return h('details', { class: 'noprint', id: 'revisions' }, h('summary', {}, T(`سجل التعديلات (${rows.length})`,`Revision history (${rows.length})`)),
-    dataTable([['#', r => String(r.revision_no), 'num'], [T("التاريخ","Date"), r => String(r.edited_at).slice(0, 16).replace('T', ' ')], [T("السبب","Reason"), r => r.reason], [T("القديم","Previous total"), r => money(r.old_total), 'num'], [T("الجديد","New total"), r => money(r.new_total), 'num']], rows));
+    dataTable([['#', r => String(r.revision_no), 'num'], [T("التاريخ","Date"), r => {const v=String(r.edited_at).slice(0,16).replace('T',' ');return scope?.classic?h('bdi',{dir:'ltr'},v):v;}], [T("السبب","Reason"), r => scope?.classic?logDirection(r.reason):r.reason], [T("القديم","Previous total"), r => money(r.old_total), 'num'], [T("الجديد","New total"), r => money(r.new_total), 'num']], rows, scope?.classic?{stack:true}:undefined));
 }
 
 // ---------------- المشتريات ----------------
@@ -1599,7 +1607,7 @@ async function invoicesClassic({biz,allowed,initialKind}) {
   const open=r=>{
     if(!active()||state!=='ready'||!rows.includes(r))return;
     invoiceRequest?.abort();invoiceRequest=new AbortController();const current=kind,ctrl=invoiceRequest;
-    return showInvoice(r.id,current,()=>load(),{biz,active:()=>active()&&kind===current&&ctrl===invoiceRequest,signal:ctrl.signal,onError:e=>toast(e?.offline?T('افتح تفاصيل الفاتورة وأنت متصل.','Connect to the internet to open the invoice.'):T('ما قدرنا نقرأ تفاصيل الفاتورة.','Could not read the invoice details.'),'error',currentLanguage())});
+    return showInvoice(r.id,current,()=>load(),{biz,classicLocale:currentLanguage(),active:()=>active()&&kind===current&&ctrl===invoiceRequest,signal:ctrl.signal,onError:e=>toast(e?.offline?T('افتح تفاصيل الفاتورة وأنت متصل.','Connect to the internet to open the invoice.'):T('ما قدرنا نقرأ تفاصيل الفاتورة.','Could not read the invoice details.'),'error',currentLanguage())});
   };
   function draw(){
     if(!active()){sum.replaceChildren();box.replaceChildren(h('p',{role:'alert'},T('عرض هالفواتير يحتاج صلاحية.','Your account cannot view these invoices.')));return;}
@@ -1642,7 +1650,7 @@ async function invoicesClassic({biz,allowed,initialKind}) {
     if(!active())return;scanning?.abort();scanning=new AbortController();scanWithCamera(go,{signal:scanning.signal,locale:currentLanguage,show:v=>barcodeSheet(v,currentLanguage()),error:m=>toast(m,'error',currentLanguage())});
   }},iconEl('scan-barcode')),'aria-label','مسح باركود الفاتورة بالكاميرا','Scan invoice barcode'):null;
   root.append(workspaceHeading(N('الفواتير','Invoices'),N('كاشف الفواتير','Classic invoice finder'),N('ابحث برقم الفاتورة أو الباركود أو اسم الطرف.','Search by invoice number, barcode, customer or supplier.'),'receipt'),h('div',{class:'mk-work-actions'},classicLink),kindTabs,
-    h('div',{class:'mk-work-panel mk-classic-finder-panel'},h('p',{class:'mk-catalog-legacy-note muted',lang:'en',dir:'ltr'},'Classic invoice details and actions are still in Arabic.'),h('div',{class:'mk-work-fields'},field(N('بحث','Search'),q),cam),h('div',{class:'mk-work-fields mk-classic-finder-filters'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الحالة','Payment state'),status)),sum,box));
+    h('div',{class:'mk-work-panel mk-classic-finder-panel'},h('p',{class:'mk-catalog-legacy-note muted',lang:'en',dir:'ltr'},'Some classic invoice actions are still in Arabic.'),h('div',{class:'mk-work-fields'},field(N('بحث','Search'),q),cam),h('div',{class:'mk-work-fields mk-classic-finder-filters'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الحالة','Payment state'),status)),sum,box));
   bind(draw);copy.mount(root);return root;
 }
 

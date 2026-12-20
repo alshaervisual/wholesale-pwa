@@ -618,3 +618,10 @@ input[type="search"]::-webkit-search-cancel-button{
 .mk-classic-finder #fnd-sum>dl{width:100%;margin:0}
 :root[data-theme=dark] .mk-workspace.mk-classic-finder .tabs button.on{color:var(--brand)}
 .mk-classic-finder .mk-classic-finder-filters>:has(#fnd-status){grid-column:1/-1}
+
+.mk-retained-invoice-meta{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:4px 12px;margin:0;font-size:13px}
+.mk-retained-invoice-meta dt{color:var(--dim)}
+.mk-retained-invoice-meta dd{margin:0;overflow-wrap:anywhere;text-align:end}
+.mk-retained-invoice>dl:not(.mk-retained-invoice-meta){margin:0}
+.mk-retained-invoice>div[lang=ar]>.mk-return-controls{margin:0}
+@media(min-width:720px){.mk-retained-invoice :is(th,td){text-align:start}.mk-retained-invoice td.num,.mk-retained-invoice>.tw th:nth-child(n+3),.mk-retained-invoice #revisions th:is(:first-child,:nth-child(n+4)){text-align:end}}
