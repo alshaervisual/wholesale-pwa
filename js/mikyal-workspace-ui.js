@@ -11,17 +11,18 @@ export const workspace=(area,title,copy,glyph,...content)=>h('div',{class:'mk-wo
 export const workPanel=(title,copy,glyph,...content)=>h('section',{class:'mk-work-panel mk-ops-panel'},sectionHead(title,copy,glyph),...content);
 export const controls=(...children)=>h('div',{class:'mk-work-fields'},...children);
 export const workActions=(...children)=>h('div',{class:'mk-work-actions mk-ops-actions'},...children);
-export function workSheet(title,copy,glyph,body,actions){
-  const close=h('button',{type:'button',class:'btn sec mk-ops-sheet-close','aria-label':'إغلاق',onclick:()=>sheet.close()},icon('x'));
+export function workSheet(title,copy,glyph,body,actions,{locale}={}){
+  const english=locale==='en';
+  const close=h('button',{type:'button',class:'btn sec mk-ops-sheet-close','aria-label':english?'Close':'إغلاق',onclick:()=>sheet.close()},icon('x'));
   const heading=sectionHead(title,copy,glyph);heading.querySelector('h2').id='mk-ops-sheet-title';
-  const sheet=h('dialog',{class:'mk-workspace mk-ops-sheet',dir:'rtl','aria-labelledby':'mk-ops-sheet-title'},heading,close,body,actions);
+  const sheet=h('dialog',{class:'mk-workspace mk-ops-sheet',dir:english?'ltr':'rtl',lang:locale,'aria-labelledby':'mk-ops-sheet-title'},heading,close,body,actions);
   sheet.addEventListener('close',()=>sheet.remove(),{once:true});document.body.append(sheet);sheet.showModal();return sheet;
 }
-export function workConfirm(title,copy,notice,okLabel,glyph='triangle-alert'){
+export function workConfirm(title,copy,notice,okLabel,glyph='triangle-alert',{locale}={}){
   return new Promise(resolve=>{
-    const safe=h('button',{type:'button',class:'btn sec',onclick:()=>sheet.close()},'إلغاء');
+    const safe=h('button',{type:'button',class:'btn sec',onclick:()=>sheet.close()},locale==='en'?'Cancel':'إلغاء');
     const ok=h('button',{type:'button',class:'btn',id:'confirm-yes',onclick:()=>sheet.close('yes')},okLabel);
-    const sheet=workSheet(title,copy,glyph,notice,workActions(ok,safe));
+    const sheet=workSheet(title,copy,glyph,notice,workActions(ok,safe),{locale});
     sheet.addEventListener('close',()=>resolve(sheet.returnValue==='yes'),{once:true});safe.focus();
   });
 }

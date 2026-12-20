@@ -140,7 +140,9 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
         h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
           const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null;
-  const guardError=()=>toast('ما قدرنا نثبت إن هالنسخة مسجّلة وحالية. ما حفظنا العملية.','error');
+  const returnLocale=scope?.classicLocale==='en'?'en':'ar',R=(ar,en)=>mkText(ar,en,returnLocale);
+  const retToast=(ar,en,kind='error')=>toast(R(ar,en),kind,returnLocale);
+  const guardError=()=>retToast('ما قدرنا نثبت إن هالنسخة مسجّلة وحالية. ما حفظنا العملية.','Could not verify that this is the current posted invoice. Nothing was submitted.');
   async function verifiedReturnTarget(allow){
     if(!allow()||!navigator.onLine||!m.el?.isConnected||!validPartyAccountId(inv.id))return false;
     try{
@@ -155,24 +157,28 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   async function commitReturn(ev,allow,type,body,review,label,success,status){
     const b=ev.currentTarget;if(held||!allow()||!navigator.onLine)return guardError();
     held=true;b.disabled=true;
-    const pendingMessage=()=>status.replaceChildren('في طلب لهالفاتورة محفوظ على هالجهاز ولسه ما تسجّل.',h('a',{href:'#/sync',onclick:()=>m.close()},'راجع المزامنة قبل إعادة المحاولة.'));
+    const pendingMessage=()=>status.replaceChildren(R('في طلب لهالفاتورة محفوظ على هالجهاز ولسه ما تسجّل. ','An operation for this invoice is saved on this device, but it has not been recorded. '),h('a',{href:'#/sync',onclick:()=>m.close()},R('راجع المزامنة قبل إعادة المحاولة.','Check Sync before trying again.')));
     try{
       const reverse=type==='reverse_sale';
-      if(!await workConfirm(reverse?'تأكيد عكس الفاتورة':'مراجعة المرتجع',kind==='sale'?'فاتورة بيع':'فاتورة شراء',warning(review),reverse?'تأكيد العكس':'تأكيد المرتجع','undo-2'))return;
+      if(!await workConfirm(reverse?R('تأكيد عكس الفاتورة','Review invoice reversal'):R('مراجعة المرتجع','Review return'),kind==='sale'?R('فاتورة بيع','Sales invoice'):R('فاتورة شراء','Purchase invoice'),warning(review),reverse?R('تأكيد العكس','Confirm reversal'):R('تأكيد المرتجع','Confirm return'),'undo-2',{locale:returnLocale}))return;
       const existing=(await SY.list()).some(o=>['pending','sending'].includes(o.status)&&(['sales_return','purchase_return'].includes(o.type)&&(o.payload.sales_invoice_id===inv.id||o.payload.purchase_invoice_id===inv.id)||o.type==='reverse_sale'&&o.payload.id===inv.id));
       if(!allow()||!m.el?.isConnected)return;
       if(existing){pendingMessage();return;}
       if(!await verifiedReturnTarget(allow))return guardError();
       const op=await SY.submit(type,body,label);
       if(!same()||!m.el?.isConnected)return;
-      await afterSubmit(op,success);
+      if(returnLocale==='ar')await afterSubmit(op,success);
+      else if(op.status==='processed')toast([success,op.result?.doc_no?h('bdi',{dir:'ltr'},' '+op.result.doc_no):null],'ok','en');
       if(op.status==='processed'){m.close();onChange?.();return;}
       if(['pending','sending'].includes(op.status)){
         pendingMessage();
         return;
       }
-      status.textContent=['conflict','rejected'].includes(op.status)?'الخادم رفض العملية. الكمية والسبب ما تغيّروا. راجع رسالة الرفض.':'ما في تأكيد بتسجيل العملية. راجع المزامنة.';
-    }catch(e){if(same())toast(errText(e),'error');}
+      if(['conflict','rejected'].includes(op.status)){
+        status.replaceChildren(R('الخادم رفض العملية. الكمية والسبب ما تغيّروا. راجع رسالة الرفض.','The server rejected the operation. Your entries were kept.'));
+        if(returnLocale==='en'&&op.error){const code=String(op.error).split(/[:\s]/)[0];const known={RETURN_EXCEEDS_SOLD:'Return quantity exceeds the remaining sold quantity.',RETURN_EXCEEDS_PURCHASED:'Return quantity exceeds the remaining purchased quantity.',ALREADY_REVERSED:'This invoice was already reversed.'};status.append(' ',Object.hasOwn(known,code)?known[code]+' ':'',h('span',{class:'mk-log-original'},'Server details: ',logDirection(op.error)));}
+      }else status.replaceChildren(R('ما في تأكيد بتسجيل العملية. راجع المزامنة.','The operation is not confirmed. Check Sync before trying again.'));
+    }catch(e){if(same()){if(returnLocale==='ar')toast(errText(e),'error');else toast(['Could not confirm the operation. Check Sync before trying again.',e?.message?h('bdi',{dir:'auto'},' '+e.message):null],'error','en');}}
     finally{
       const pending=!!status.querySelector('a');
       held=pending;b.disabled=pending;
@@ -180,30 +186,30 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     }
   }
   const status=h('p',{class:'u-hint',role:'status'});
-  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'return-toggle'},iconEl('undo-2'),'تسجيل مرتجع',iconEl('chevron-down')),h('p',{class:'muted'},kind==='sale'?'يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.':'يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.'),
-    dataTable([['الصنف',r=>r.name],['كمية الفاتورة',r=>fmt(r.qty,3),'num'],['كمية المرتجع',r=>h('input',{class:'ret-qty num',type:'text',inputmode:'decimal',dir:'ltr','aria-label':'كمية مرتجع '+r.name,dataset:{line:r.line_id}})]],inv.items),status,
+  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'return-toggle'},iconEl('undo-2'),R('تسجيل مرتجع','Record a return'),iconEl('chevron-down')),h('p',{class:'muted'},kind==='sale'?R('يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.','Items go back to their original stock batches at their original cost. The server checks how much can be returned.'):R('يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.','The return is taken from the original stock batch only. The server checks how much can be returned.')),
+    dataTable([[R('الصنف','Item'),r=>logDirection(r.name)],[R('كمية الفاتورة','Invoice quantity'),r=>fmt(r.qty,3),'num'],[R('كمية المرتجع','Return quantity'),r=>h('input',{class:'ret-qty num',type:'text',inputmode:'decimal',dir:'ltr','aria-label':R('كمية مرتجع ','Return quantity for ')+r.name,dataset:{line:r.line_id}})]],inv.items),status,
     h('button',{class:'btn bad',id:'save-return',onclick:async ev=>{
       const selected=[];const seen=new Set();
       for(const i of m.el.querySelectorAll('.ret-qty')){
         if(!i.value.trim())continue;
         const qty=invoiceDecimal(i.value),id=i.dataset.line,src=inv.items.find(r=>r.line_id===id);
         if(qty===0)continue;
-        if(!(qty>0)||!src||!validPartyAccountId(id)||seen.has(id)||!(qty<=Number(src.qty))){i.focus();return toast('تأكد من كمية المرتجع. ما لازم تزيد عن كمية البند بالفاتورة.','error');}
+        if(!(qty>0)||!src||!validPartyAccountId(id)||seen.has(id)||!(qty<=Number(src.qty))){i.focus();return retToast('تأكد من كمية المرتجع. ما لازم تزيد عن كمية البند بالفاتورة.','Enter a valid return quantity, no greater than the invoice line quantity.');}
         seen.add(id);selected.push({id,qty,src});
       }
-      if(!selected.length)return toast('اكتب كمية المرتجع','error');
+      if(!selected.length)return retToast('اكتب كمية المرتجع','Enter a return quantity.');
       const key=kind==='sale'?'sales_invoice':'purchase_invoice';
       const body={[key+'_id']:inv.id,date:today(),items:selected.map(({id,qty})=>({[key+'_item_id']:id,qty}))};
-      const review='تأكيد المرتجع؟ فاتورة '+inv.doc_no+'. '+selected.map(({qty,src})=>src.name+': '+fmt(qty,6)+' '+src.unit).join('، ')+'. ما بنقدر نحذف المرتجع بعد تسجيله.';
-      await commitReturn(ev,mayReturn,kind==='sale'?'sales_return':'purchase_return',body,review,'مرتجع','تم تسجيل المرتجع',status);
-    }},'اعتماد المرتجع')):null;
+      const review=returnLocale==='ar'?'تأكيد المرتجع؟ فاتورة '+inv.doc_no+'. '+selected.map(({qty,src})=>src.name+': '+fmt(qty,6)+' '+src.unit).join('، ')+'. ما بنقدر نحذف المرتجع بعد تسجيله.':h('span',{},'Invoice ',h('bdi',{dir:'ltr'},inv.doc_no),'. ',selected.map(({qty,src},i)=>[i?', ':null,logDirection(src.name),': ',fmt(qty,6),' ',logDirection(src.unit)]),'. A posted return cannot be deleted.');
+      await commitReturn(ev,mayReturn,kind==='sale'?'sales_return':'purchase_return',body,review,'مرتجع',R('تم تسجيل المرتجع','Return recorded'),status);
+    }},R('اعتماد المرتجع','Review return'))):null;
   const reversalStatus=h('p',{class:'u-hint',role:'status'});
-  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'reverse-toggle'},iconEl('undo-2'),'عكس الفاتورة بالكامل',iconEl('chevron-down')),h('p',{class:'muted'},'يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.'),
-    field('سبب العكس',h('input',{id:'reverse-reason',placeholder:'ثلاثة أحرف على الأقل'})),reversalStatus,
+  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'reverse-toggle'},iconEl('undo-2'),R('عكس الفاتورة بالكامل','Reverse the whole invoice'),iconEl('chevron-down')),h('p',{class:'muted'},R('يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.','This records a return for everything not already returned. A reason is required and saved in the audit log.')),
+    field(R('سبب العكس','Reason for reversal'),h('input',{id:'reverse-reason',dir:'auto',placeholder:R('ثلاثة أحرف على الأقل','At least three characters')})),reversalStatus,
     h('button',{class:'btn bad',id:'save-reverse',onclick:async ev=>{
-      const reason=m.el.querySelector('#reverse-reason').value.trim();if(reason.length<3)return toast('اكتب سبب العكس','error');
-      await commitReturn(ev,canReverse,'reverse_sale',{id:inv.id,reason},'عكس الفاتورة '+inv.doc_no+' بالكامل؟ بيرجع اللي ما رجع قبل. ما بنقدر نتراجع بعد التسجيل.','عكس فاتورة '+inv.doc_no,'تم عكس الفاتورة',reversalStatus);
-    }},'عكس الفاتورة')):null;
+      const reason=m.el.querySelector('#reverse-reason').value.trim();if(reason.length<3)return retToast('اكتب سبب العكس','Enter a reason for the reversal.');
+      await commitReturn(ev,canReverse,'reverse_sale',{id:inv.id,reason},R('عكس الفاتورة '+inv.doc_no+' بالكامل؟ بيرجع اللي ما رجع قبل. ما بنقدر نتراجع بعد التسجيل.',h('span',{},'Reverse all of invoice ',h('bdi',{dir:'ltr'},inv.doc_no),' that has not already been returned. A posted reversal cannot be undone. Reason: ',logDirection(reason))), 'عكس فاتورة '+inv.doc_no,R('تم عكس الفاتورة','Invoice reversed'),reversalStatus);
+    }},R('عكس الفاتورة','Review reversal'))):null;
   const oldNote=isOld ? h('p',{class:'muted',id:'inv-old-note'},'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : null;
   const editControl=canEditDoc&&!isOld&&validPartyAccountId(inv.id)?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{
     if(!mayReturn()||!can(permissions(),'documents.edit'))return;
@@ -224,7 +230,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     metricRows([[T('الإجمالي','Total'),money(inv.total)],[T('المدفوع','Paid'),money(paidAmt)],[T('المتبقي','Balance remaining'),money(inv.outstanding)]]),
     lang==='en'?h('p',{class:'muted'},'Some classic invoice actions, including print and share, are still in Arabic.'):null,
     canPay&&!isOld&&kind==='purchase'&&can(appCtx.perms,'purchases.create')?h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),T('دفعة بتوزيع يدوي','Open manual payment allocation')):null,
-    legacy(payControl),legacy(returnControl),legacy(reverseControl),isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
+    legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
     h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},legacy(printControl),h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
   const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
   revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{
