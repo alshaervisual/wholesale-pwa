@@ -58,3 +58,10 @@
 .rdp-integrity-result h2{font-size:1rem;line-height:1.5}.rdp-integrity-result p{font-size:.8125rem;line-height:1.5;margin-block-start:var(--s1)}
 @media screen and (max-width:999px){.mk-classic-dated-paper[data-report-key=integrity] .rdp-table-shell tbody tr{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s2);align-items:center}.mk-classic-dated-paper[data-report-key=integrity] .rdp-table-shell tbody th{grid-column:1}.mk-classic-dated-paper[data-report-key=integrity] .rdp-table-shell .rdp-field-name{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}
 @media print{.rdp-integrity-result[data-status]{color:black!important;background:white!important;break-inside:avoid}.rdp-integrity-result .rdp-mark{display:none}}
+.rdp-route-links{display:flex;flex-wrap:wrap;justify-content:space-between}
+.mk-statement-paper .rdp-statement-note{background:var(--tint);border-radius:var(--r-control);padding:var(--s2) var(--s3);font-size:.8125rem;color:var(--dim)}
+.mk-statement-paper .rdp-action:disabled{opacity:.55;cursor:default}
+.mk-statement-paper .rdp-action.quiet:disabled{background:transparent}
+.mk-statement-paper .rdp-performance-values dd>bdi{display:flex;flex-wrap:wrap;gap:.25em}
+@media screen and (max-width:999px){.mk-statement-paper .rdp-table-shell tbody td:first-child{grid-column:1/-1}.mk-statement-paper .rdp-table-shell tbody td:last-child{grid-column:1/-1}}
+.mk-statement-paper:dir(rtl) .rdp-performance-values dd>bdi{justify-content:flex-end}

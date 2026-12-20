@@ -1,5 +1,5 @@
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
-import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicIntegrityResult} from './mikyal-classic-dated-paper.js';
+import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
@@ -1895,16 +1895,33 @@ function openingForm({copy,biz,same,save:submit,canRead}) {
 // ---------------- التقارير ----------------
 const REPORTS = [['summary','الملخص وصافي الربح','Summary and net profit'],['compare','مقارنة فترتين','Compare two periods'],['profit','ربح الأصناف','Product profit'],['stock','قيمة المخزون','Inventory value'],['debts','الديون','Account balances'],['statement','كشف حساب','Account statement'],['cash','حركة الصناديق','Cash account activity'],['expenses','المصاريف','Expenses'],['counts','الجرد والتالف','Stock counts and damage'],['people','العمال والملاك','Employees and owners'],['item','حركة صنف','Product movements'],['integrity','فحص السلامة','Ledger checks']];
 const classicDatedAccess=Object.freeze({summary:'reports.view_cost',compare:'reports.view_cost',profit:'reports.view_cost',stock:'reports.view_cost',debts:'reports.view',statement:'reports.view',cash:'reports.view',expenses:'reports.view',counts:'reports.view_cost',people:'finance.manage',item:'reports.view_cost',integrity:'reports.view_cost'});
-export function classicDatedDestination(ctx,applyTheme) {
-  const [path,query]=location.hash.split('?'),key=path.split('/')[3]||'summary';
-  if(!datedClassicPaper(key))return null;
+export function classicDatedDestination(ctx,applyTheme){
+  const [path,query]=location.hash.split('?'),[, ,view,id,origin,from,to]=path.split('/'),key=id||'summary';
+  if(view!=='statement-classic'&&!datedClassicPaper(key))return null;
   const biz=B(),actor=getSession()?.user?.id,hash=location.hash,params=new URLSearchParams(query||'');
   const permitted=permission=>!!actor&&location.hash===hash&&B()===biz&&getSession()?.user?.id===actor&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,permission);
-  const active=()=>permitted(classicDatedAccess[key]);
+  const selected=view==='statement-classic'?'statement':key,active=()=>permitted(classicDatedAccess[selected]);
   if(!active())return null;
-  const copy=workspaceLocale();
-  const period=statementRange(params.get('from'),params.get('to'));
-  return datedClassicShell({key,ctx,company:ctx.businesses.find(x=>x.id===biz),copy,list:REPORTS.filter(([item])=>permitted(classicDatedAccess[item])),report:reportTab(key,period,{copy,biz,active,paper:true}),applyTheme});
+  const copy=workspaceLocale(),company=ctx.businesses.find(x=>x.id===biz),list=REPORTS.filter(([item])=>permitted(classicDatedAccess[item]));
+  const period=view==='statement-classic'?statementRange(from,to):statementRange(params.get('from'),params.get('to'));
+  if(selected==='statement')return classicStatementDestination({ctx,company,copy,list,period,biz,active,applyTheme,id:view==='statement-classic'?id:null,deep:view==='statement-classic',origin});
+  return datedClassicShell({key,ctx,company,copy,list,report:reportTab(key,period,{copy,biz,active,paper:true}),applyTheme});
+}
+async function classicStatementDestination({ctx,company,copy,list,period,biz,active,applyTheme,id,deep,origin}){
+  const {node:N,bind}=copy;
+  let row;
+  if(id&&validPartyAccountId(id)&&navigator.onLine){
+    try{const rows=await dbSelect('parties',new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+id,business_id:'eq.'+biz,limit:'2'}).toString(),{signal:AbortSignal.timeout(10000)});
+      if(Array.isArray(rows)&&rows.length===1&&rows[0].id===id&&rows[0].business_id===biz&&typeof rows[0].name==='string'&&rows[0].name.trim()&&['customer','supplier','both'].includes(rows[0].party_type))row=rows[0];}catch{}
+  }
+  if(!active())return null;
+  const reference=id?h('a',{href:statementPath(id,origin==='suppliers',period),class:'rdp-action quiet'},N('رجوع لكشف الحساب','Back to account statement')):null;
+  const head=h('span',{});let displayed=row;
+  const paintTitle=()=>head.replaceChildren(...(displayed?[N('كشف حساب ','Account statement: '),h('bdi',{dir:'auto'},displayed.name)]:[N('كشف الحساب','Account statement')]));
+  bind(paintTitle);paintTitle();
+  const onView=(entry,range)=>{displayed=entry;paintTitle();if(reference)reference.href=statementPath(entry?.id||id,entry?.party_type==='supplier'||(!entry||entry.party_type==='both')&&origin==='suppliers',range||period);};
+  const report=(!company||!/^[A-Z]{3}$/.test(company.currency||'')||deep&&!row)?h('p',{class:'rdp-notice',role:'alert',dataset:{phase:'failed'}},N('ما قدرنا نتحقق من الجهة أو عملتها لكشف الحساب. تأكد من الاتصال وارجع للحسابات.','Could not verify the account or its currency. Check your connection and return to Accounts.')):classicStatementTab({copy,initialParty:row,initialPeriod:period,company,active,onView,paper:true});
+  return datedClassicShell({key:'statement',ctx,company,copy,list,report,applyTheme,reference,title:head,extraClass:'mk-classic-statement-layout'});
 }
 async function reports(ctx) {
   const [path,query]=location.hash.split('?');const [, ,view,partyId,origin,from,to]=path.split('/'),params=new URLSearchParams(query||'');
@@ -1928,19 +1945,7 @@ async function reports(ctx) {
       if(!company||!(/^[A-Z]{3}$/.test(company.currency||'')))return h('div',{},top(mkText('كشف الحساب','Account statement')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من عملة الحسابات. حدّث الصفحة.','Could not verify the statement currency. Reload the page.')));
       return mountPartyStatement({ctx,biz,company,id:partyId,supplier:origin==='suppliers',initialRange:period,active:canReport,canOpen:source=>source==='sales_invoices'||can(ctx.perms,'purchases.create'),canPay:(supplier,id)=>can(ctx.perms,'finance.manage')&&can(ctx.perms,supplier?'purchases.create':'sales.create')&&can(ctx.perms,'sync.use')&&cat.parties.some(row=>row.id===id&&(row.party_type==='both'||row.party_type===(supplier?'supplier':'customer'))),read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
     }
-    const copy=workspaceLocale(),{node:N}=copy,company=ctx.businesses.find(x=>x.id===biz);
-    const reference=h('a',{href:statementPath(partyId,origin==='suppliers',period),class:'btn sec'},N('رجوع لكشف الحساب','Back to account statement'));
-    let row;const shownAt=location.hash;
-    if(validPartyAccountId(partyId)&&navigator.onLine){
-      try{const rows=await dbSelect('parties',new URLSearchParams({select:'id,business_id,name,party_type',id:'eq.'+partyId,business_id:'eq.'+biz,limit:'2'}).toString(),{signal:AbortSignal.timeout(10000)});if(Array.isArray(rows)&&rows.length===1&&rows[0].id===partyId&&rows[0].business_id===biz&&typeof rows[0].name==='string'&&rows[0].name.trim()&&['customer','supplier','both'].includes(rows[0].party_type))row=rows[0];}catch{}
-    }
-    const open=()=>canReport()&&location.hash===shownAt;
-    const head=h('span',{});let displayed=row&&open()?row:null;
-    function paintTitle(){head.replaceChildren(displayed?h('span',{},N('كشف حساب ','Account statement: '),h('bdi',{},displayed.name)):N('كشف الحساب','Account statement'));}
-    copy.bind(paintTitle);
-    const onView=(entry,range)=>{displayed=entry;paintTitle();reference.href=statementPath(entry?.id||partyId,entry?.party_type==='supplier'||(!entry||entry.party_type==='both')&&origin==='suppliers',range||period);};
-    const root=h('div',{class:'mk-workspace mk-classic-statement-layout'},top(head,reference),!row||!open()||!company||!/^[A-Z]{3}$/.test(company.currency||'')?h('p',{role:'alert'},N('ما قدرنا نتحقق من الجهة أو عملتها لكشف الحساب. تأكد من الاتصال وارجع للحسابات.','Could not verify the account or its currency. Check your connection and return to Accounts.')):classicStatementTab({copy,initialParty:row,initialPeriod:period,company,active:open,onView}));
-    copy.mount(root);return root;
+    return classicDatedDestination(ctx,()=>document.getElementById('themebtn')?.click());
   }
   const active=()=>!!actor&&B()===biz&&getSession()?.user?.id===actor;
   const permitted=key=>active()&&can(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms,key);
@@ -1963,14 +1968,14 @@ async function reports(ctx) {
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
 const sumBy = (a, f) => a.reduce((t, x) => t + (Number(f(x)) || 0), 0);
-function classicStatementTab({copy,initialParty,initialPeriod,company,active,onView}) {
+function classicStatementTab({copy,initialParty,initialPeriod,company,active,onView,paper=false}) {
   const {text:T,node:N,bind}=copy,biz=company?.id;
   const cached=(cat.parties||[]).filter(p=>p.business_id===biz&&validPartyAccountId(p.id)&&['customer','supplier','both'].includes(p.party_type));
   const choices=new Map(cached.map(p=>[p.id,p]));if(initialParty)choices.set(initialParty.id,initialParty);
   const party=sel([['',''],...[...choices].map(([id,p])=>[id,p.name])],initialParty?.id||choices.keys().next().value||'',{id:'r-party',dir:'auto'});
   party.options[0].replaceChildren(N('اختَر الطرف','Choose account'));
   const from=h('input',{type:'date',id:'r-from',value:initialPeriod?.from||monthStart()}),to=h('input',{type:'date',id:'r-to',value:initialPeriod?.to||today()});
-  const out=h('div',{id:'report-out'}),root=h('div',{class:'card mk-classic-statement'});
+  const out=h('div',{id:'report-out'}),root=h('div',{class:paper?'rdp-content mk-statement-paper':'card mk-classic-statement'});
   const life=new AbortController(),signal=life.signal;let request=null,result=null,phase='idle';
   const allowed=()=>active()&&!!biz&&/^[A-Z]{3}$/.test(company.currency||'');
   const usable=()=>root.isConnected&&!signal.aborted&&allowed();
@@ -1984,6 +1989,8 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
   const title=()=>h('span',{},T('كشف حساب ','Account statement: '),h('bdi',{},result.entry.name));
   const amount=v=>h('bdi',{dir:'ltr'},fmt(v,Math.max(2,Math.min(6,(String(v).split('.')[1]||'').length))),' ',company.currency);
   const tableData=()=>dataTable(cols().map((label,i)=>[label,r=>i<2?h('bdi',{dir:'auto'},r[i]):h('bdi',{dir:'ltr'},fmt(r[i],6)),i>=2?'num':'']),rows(),{empty:T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'),stack:true});
+  const screenTable=()=>datedRecordTable({labels:cols(),rows:rows(),empty:T('ما في حركات مسجّلة لهالفترة.','No movements were posted for this period.'),title:T('حركات الحساب','Account transactions'),titleId:'rdp-statement-lines',primary:1,kind:null,precision:6,nowrap:[0]});
+  const screenBalances=()=>datedPerformanceMetrics({heading:T('الأرصدة','Balances'),metrics:[[T('الرصيد الافتتاحي','Opening balance'),amount(result.report.opening),'wallet'],[T('الرصيد الختامي','Closing balance'),amount(result.report.closing),'wallet']]});
   const balances=()=>h('dl',{class:'mp-metrics mk-classic-statement-balances'},h('div',{},h('dt',{},T('الرصيد الافتتاحي','Opening balance')),h('dd',{},amount(result.report.opening))),h('div',{},h('dt',{},T('الرصيد الختامي','Closing balance')),h('dd',{},amount(result.report.closing))));
   const print=()=>{
     if(!canExport()||document.getElementById('mk-ledger-print'))return;
@@ -1993,17 +2000,18 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     const done=()=>{clearTimeout(timer);window.removeEventListener('afterprint',done);paper.remove();document.body.classList.remove('mk-ledger-printing');};
     const timer=setTimeout(done,120000);window.addEventListener('afterprint',done,{once:true});try{printPage();}catch{done();}
   };
-  const xls=h('button',{id:'exp-xlsx',type:'button',class:'btn sm sec',onclick:()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en'}));}},'Excel');
-  const csv=h('button',{id:'exp-csv',type:'button',class:'btn sm sec',onclick:()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));}},'CSV');
-  const pdf=h('button',{id:'exp-pdf',type:'button',class:'btn sm sec',onclick:print},N('PDF / طباعة','PDF / Print'));
-  const runBtn=h('button',{id:'run-report',type:'button',class:'btn',onclick:()=>run()},N('عرض','Show statement'));
+  const control=(id,label,onclick,glyph,tone)=>paper?datedPaperAction(label,{id,onclick,glyph,tone}):h('button',{id,type:'button',class:id==='run-report'?'btn':'btn sm sec',onclick},label);
+  const xls=control('exp-xlsx','Excel',()=>{if(canExport())download(fileName()+'.xlsx',toXlsx([cols(),...rows()],T('كشف الحساب','Statement'),{rtl:currentLanguage()!=='en'}));});
+  const csv=control('exp-csv','CSV',()=>{if(canExport())download(fileName()+'.csv',toCsv([cols(),...rows()].map(r=>r.map(safeCsvCell))));});
+  const pdf=control('exp-pdf',N('PDF / طباعة','PDF / Print'),print,'printer');
+  const runBtn=control('run-report',N('عرض','Show statement'),()=>run(),'chart-bar','primary');
   const stateCopy={idle:['اختَر الطرف والفترة، واضغط عرض.','Choose an account and dates, then select Show statement.'],loading:['جارٍ تحميل كشف الحساب…','Loading statement…'],offline:['كشف الحساب المؤكّد يحتاج إنترنت.','Connect to the internet to verify the statement.'],denied:['ما عندك صلاحية لعرض كشف الحساب.','You do not have access to this account statement.'],invalidParty:['اختَر الطرف أولاً.','Choose an account first.'],invalidRange:['اختر فترة صحيحة.','Enter a valid date range.'],failed:['ما قدرنا نتحقق من كشف الحساب للفترة المختارة.','Could not verify the statement for the selected dates.']};
   function paint(){
     root.lang=currentLanguage();root.dir=root.lang==='en'?'ltr':'rtl';
     const state=allowed()?phase:'denied';runBtn.disabled=!allowed()||state==='loading';
     for(const el of [xls,csv,pdf])el.disabled=!canExport();
-    if(state==='ready'&&result){out.replaceChildren(balances(),result.note?h('p',{class:'muted',dir:'auto'},statementNote(result.note,currentLanguage())):null,tableData(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null);return;}
-    out.replaceChildren(h('p',{class:'muted',role:['failed','denied','invalidParty','invalidRange'].includes(state)?'alert':'status'},T(...stateCopy[state])));
+    if(state==='ready'&&result){out.replaceChildren(...[paper?screenBalances():balances(),result.note?h('p',{class:paper?'rdp-statement-note':'muted',dir:'auto'},statementNote(result.note,currentLanguage())):null,paper?screenTable():tableData(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null].filter(Boolean));return;}
+    out.replaceChildren(paper?datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state):h('p',{class:'muted',role:['failed','denied','invalidParty','invalidRange'].includes(state)?'alert':'status'},T(...stateCopy[state])));
   }
   function reset(next='idle'){request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
   async function run(){
@@ -2026,7 +2034,8 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     }catch{if(current(ctrl,id,range))reset('failed');}
   }
   const chips=h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();reset();}},N(ar,['Today','This week','This month','Last month','This year'][i]))));
-  root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party),runBtn),h('div',{class:'row noprint mk-classic-statement-exports'},xls,csv,pdf),out);
+  if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),buttons:[runBtn,xls,csv,pdf],out}));
+  else root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party),runBtn),h('div',{class:'row noprint mk-classic-statement-exports'},xls,csv,pdf),out);
   for(const field of [from,to,party])field.addEventListener('change',()=>reset(),{signal});
   window.addEventListener('offline',()=>reset('offline'),{signal});window.addEventListener('online',()=>reset(),{signal});
   window.addEventListener('hashchange',()=>{life.abort();request?.abort();},{once:true,signal});
@@ -2107,7 +2116,13 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
       const damage=tbl([[T('التاريخ','Date'),x=>x.date],[T('الصنف','Product'),x=>x.product],[T('الكمية','Quantity'),x=>Number(x.qty)],[T('السبب','Reason'),x=>x.reason],[T('التكلفة','Cost'),x=>Number(x.cost)]],r.damage,{title:damageTitle,titleId:'rdp-damage',primary:1,wide:[3],nowrap:[0],details:details(r.damage,unitDetails?.damage,'damage')});
       el=paper?h('div',{class:'rdp-results'},counts,damage):h('div',{},h('h4',{},countsTitle),counts,h('h4',{},damageTitle),damage);
     }
-    else if (k === 'people') { const r = result; el = h('div', {}, h('h4', {}, T('العمال',"Employees")), tbl([[T('العامل',"Employee"), x => x.name], [T('مستحق له',"Amount owed"), x => Number(x.due_to_employee)], [T('استحقاق الفترة',"Accrued in period"), x => Number(x.period_accrued)], [T('مدفوع الفترة',"Paid in period"), x => Number(x.period_paid)]], r.employees), h('h4', {}, T('الملاك',"Owners")), tbl([[T('المالك',"Owner"), x => x.name], [T('إيداعات',"Contributions"), x => Number(x.contributions)], [T('سحوبات',"Withdrawals"), x => Number(x.withdrawals)]], r.owners)); }
+    else if(k==='people'){
+      const employeesTitle=T('العمال','Employees'),ownersTitle=T('الملاك','Owners');
+      const employees=tbl([[T('العامل','Employee'),x=>x.name],[(paper?T('المستحق الآن','Amount owed now'):T('مستحق له','Amount owed')),x=>Number(x.due_to_employee)],[T('استحقاق الفترة','Accrued in period'),x=>Number(x.period_accrued)],[T('مدفوع الفترة','Paid in period'),x=>Number(x.period_paid)]],result.employees,{title:employeesTitle,titleId:'rdp-employees',primary:0,kind:'users'});
+      // Preserve Classic export parity: the last table, Owners, is the export.
+      const owners=tbl([[T('المالك','Owner'),x=>x.name],[T('إيداعات','Contributions'),x=>Number(x.contributions)],[T('سحوبات','Withdrawals'),x=>Number(x.withdrawals)]],result.owners,{title:ownersTitle,titleId:'rdp-owners',primary:0,kind:'users'});
+      el=paper?h('div',{class:'rdp-results'},employees,owners):h('div',{},h('h4',{},employeesTitle),employees,h('h4',{},ownersTitle),owners);
+    }
     else if (k === 'item') { const r = result; el = h('div', {}, h('p', {}, T('الرصيد الافتتاحي: ',"Opening quantity: ") + fmt(r.opening_qty, 3)), tbl([[T('التاريخ',"Date"), x => x.date], [T('النوع',"Type"), x => enumName(CLASSIC_MOVEMENT_TYPES,x.type)], [T('الكمية',"Quantity"), x => Number(x.qty)], [T('التكلفة',"Cost"), x => Number(x.cost)]], r.rows)); }
     else if(k==='integrity'&&paper){
       const r=result;

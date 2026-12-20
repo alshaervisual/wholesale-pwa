@@ -368,10 +368,11 @@ async function renderRoute(epoch) {
     } finally {if(epoch===navigation)initialRoute=false;}
     return;
   }
-  if(current==='reports'&&sub==='classic'&&['counts','cash','expenses','summary','profit','debts','integrity'].includes(docId?.split('?')[0]||'summary')){
+  const classicStatementRoute=current==='reports'&&(sub==='statement-classic'||sub==='classic'&&docId?.split('?')[0]==='statement');
+  if(current==='reports'&&(classicStatementRoute||sub==='classic'&&['counts','cash','expenses','summary','profit','debts','integrity','people'].includes(docId?.split('?')[0]||'summary'))){
     try{
-      const {classicDatedDestination}=await import('./views.js');if(epoch!==navigation)return;
-      const content=classicDatedDestination(ctx,applyTheme);
+      const [{classicDatedDestination}]=await Promise.all([import('./views.js'),classicStatementRoute?readyForCatalog.then(loadCatalog):null]);if(epoch!==navigation)return;
+      const content=await classicDatedDestination(ctx,applyTheme);if(epoch!==navigation)return;
       if(content){home?.dispose();home=null;legacyListeners?.abort();legacyListeners=null;$('#app').replaceChildren(content);initialRoute=false;return;}
     }catch{if(epoch!==navigation)return;}
   }

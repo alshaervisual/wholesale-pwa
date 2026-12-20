@@ -8,6 +8,8 @@ import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 const kindInfo={
   debts:{title:['الديون','Account balances'],description:['أرصدة الأطراف الحالية. الرصيد الموجب إلنا، والسالب علينا.','Current account balances. Positive means owed to us; negative means we owe it.']},
   integrity:{title:['فحص السلامة','Ledger checks'],description:['فحص ميزان المراجعة والمخزون في الدفتر وحركاته والدفعات السالبة.','Checks the trial balance, ledger inventory, stock movements, and negative batches.']},
+  people:{title:['العمال والملاك','Employees and owners'],description:['المستحق للعمال الآن، وحركة الأجور وإيداعات الملاك وسحوباتهم خلال الفترة.','Current employee amounts owed, and wages, owner contributions and withdrawals in the selected period.']},
+  statement:{title:['كشف الحساب','Account statement'],description:['تابع الأرصدة والحركات المُرحّلة للطرف خلال الفترة.','View balances and posted transactions for one account and date range.']},
   cash:{title:['حركة الصناديق','Cash account activity'],description:['رصيد كل صندوق في بداية الفترة ونهايتها، والمبالغ الداخلة والخارجة.','Opening and closing balances, money in and money out by cash account for the selected period.']},
   expenses:{title:['المصاريف','Expenses'],description:['المصاريف حسب التصنيف في الفترة المحددة، وما يُضاف منها إلى تكلفة المخزون.','Expenses by category for the selected period, including categories added to stock cost.']},
   summary:{title:['الملخص وصافي الربح','Summary and net profit'],description:['نتائج الفترة المحددة، مع الأرصدة الحالية وقيمة المخزون.','Results for the selected period, with current balances and inventory value.']},
@@ -29,7 +31,7 @@ export function classicIntegrityResult({ok,T}){
     h('div',{},h('h2',{},ok?T('الفحص سليم','Check passed'):T('الفحص كشف خللاً','A check failed')),
       h('p',{},ok?T('ميزان المراجعة متوازن، والمخزون في الدفتر يطابق الحركات ضمن حدود الفحص، وما في دفعات سالبة.','No differences beyond the check limits. The ledger and inventory movements agree, and no batch is negative.'):T('راجع قيم الفحص أدناه.','Review the values below.'))));
 }
-export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
+export function datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run}){
   const selected=h('bdi',{class:'rdp-period-value',id:'rdp-period-value'});
   const refresh=()=>{selected.textContent=purchaseRangeLabel(from.value,to.value,currentLanguage());};
   const filter=reportFilters({title:()=>currentLanguage()==='en'?'Date range':'الفترة',locale:currentLanguage,
@@ -38,8 +40,18 @@ export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunSh
   const filterButton=filterAction(N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
   const controls=h('div',{class:'rdp-period-block'},h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);
   from.type=to.type='hidden';refresh();bind(refresh);
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},from,to,controls,filter.sheet,reportActions({N,run,exportRows,print})),out);
+  return [from,to,controls,filter.sheet];
 }
+export function datedActions({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
+  const dateControls=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange,autoRunShortcut,run});
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,exportRows,print})),out);
+}
+export function classicStatementControls({N,bind,party,from,to,quickDates,reset,buttons,out}){
+  const dates=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange:reset});
+  const [run,xls,csv,pdf]=buttons;
+  return [h('div',{class:'rdp-config noprint'},h('div',{class:'rdp-picker'},field(N('الطرف','Account'),party)),dates,h('div',{class:'rdp-toolbar'},run,h('div',{class:'rdp-exports'},xls,csv,pdf))),out];
+}
+export {action as datedPaperAction};
 export function datedLineDetails({base,parts,unitCost,T}){
   const format=n=>h('bdi',{dir:'ltr'},fmt(n,6));
   return h('div',{class:'rdp-line-details'},
@@ -64,15 +76,16 @@ export function datedRecordTable({labels,rows,empty,title,titleId,primary,kind='
   const table=h('div',{class:'rdp-table-shell'},h('table',{role:'table','aria-labelledby':titleId},h('thead',{role:'rowgroup'},h('tr',{role:'row'},labels.map(label=>h('th',{scope:'col',role:'columnheader'},label)))),h('tbody',{role:'rowgroup'},rows.map(line))));
   return h('section',{class:'rdp-table-part'},h('h2',{id:titleId},title),rows.length?table:datedNotice(empty,'empty'));
 }
-export function datedClassicShell({key,ctx,company,copy,list,report,applyTheme}){
+export function datedClassicShell({key,ctx,company,copy,list,report,applyTheme,reference=null,title=null,extraClass=''}){
   const {node:N,attr,bind,mount}=copy,info=kindInfo[key];
-  const element=h('div',{class:'mk-purchase mk-classic-dated-paper',dataset:{reportKey:key}});
+  const element=h('div',{class:['mk-purchase','mk-classic-dated-paper',extraClass].filter(Boolean).join(' '),dataset:{reportKey:key}});
   const more=pilotMore(currentLanguage(),ctx),nav=pilotNav('more',currentLanguage(),e=>more.openMore(e.currentTarget));
   nav.querySelector('button').setAttribute('aria-current','page');
   const theme=attr(action(null,{tone:'outline',glyph:'moon',onclick:()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(next);try{localStorage.setItem('theme',next);}catch{}paintTheme();}}),'aria-label','تبديل الوضع الداكن','Toggle dark mode');
   function paintTheme(){theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}
   const brand=h('header',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark','aria-hidden':'true'},mikyalMark()),h('div',{},h('strong',{},N('مكيال','Mikyal')),company?.name?h('small',{},h('bdi',{},company.name)):null)),theme);
   const picker=h('select',{id:'rdp-report-select',onchange:e=>{const next=e.currentTarget.value;if(next!==key&&list.some(([id])=>id===next))location.hash='#/reports/classic/'+next;}},list.map(([id,ar,en])=>h('option',{value:id,selected:id===key},N(ar,en))));
-  const main=h('main',{class:'mp-body rdp-body'},h('a',{href:'#/reports',class:'rdp-action quiet rdp-back noprint'},icon('left'),N('كل التقارير','All reports')),h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},field(N('التقرير','Report'),picker)),report);
+  const back=h('a',{href:'#/reports',class:'rdp-action quiet rdp-back noprint'},icon('left'),N('كل التقارير','All reports'));
+  const main=h('main',{class:'mp-body rdp-body'},reference?h('div',{class:'rdp-route-links noprint'},back,reference):back,h('header',{class:'rdp-title'},h('p',{},N('تقارير مكيال','Mikyal reports')),h('h1',{},title||N(...info.title)),h('p',{},N(...info.description))),h('div',{class:'rdp-picker noprint'},field(N('التقرير','Report'),picker)),report);
   element.append(brand,main,h('div',{class:'mp-dock'},nav),more);bind(()=>{paintTheme();nav.refreshLabels(currentLanguage());});mount(element);return element;
 }
