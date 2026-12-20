@@ -333,3 +333,15 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mk-admin-sheet .mk-work-actions>.btn:first-child{width:100%}
 .mk-catalog-workspace .tabs{flex-flow:row wrap}
 .mk-catalog-workspace .tabs button{width:auto;flex:0 0 auto}
+/* Retained invoice review and corrections keep the native visual language. */
+.mk-retained-invoice-backdrop>.modal{background:var(--paper);border:1px solid var(--rule);border-radius:var(--r-sheet)}
+.mk-retained-invoice{display:grid;gap:10px;color:var(--ink)}
+.mk-retained-invoice h3{margin:0;font-size:18px}
+.mk-retained-invoice>p{margin:0;font-size:13px}
+.mk-retained-invoice>.tw,.mk-return-controls>.tw{border:1px solid var(--rule);border-radius:var(--r-control)}
+.mk-retained-invoice>.tw :is(th,td),.mk-return-controls>.tw :is(th,td){padding:7px 6px;font-size:12px}
+.mk-return-controls{margin:0;padding:9px 10px;border:1px solid var(--rule);border-radius:var(--r-control);background:var(--ground)}
+.mk-return-controls>summary{cursor:pointer;font-weight:700;padding:4px 0}
+.mk-return-controls .ret-qty{max-width:105px;min-height:40px}
+.mk-return-controls .u-hint:empty{display:none}
+.mk-return-controls .btn.bad{margin-top:8px}

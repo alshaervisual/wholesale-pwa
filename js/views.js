@@ -152,7 +152,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     held=true;b.disabled=true;
     const pendingMessage=()=>status.replaceChildren('في طلب لهالفاتورة محفوظ على هالجهاز ولسه ما تسجّل.',h('a',{href:'#/sync',onclick:()=>m.close()},'راجع المزامنة قبل إعادة المحاولة.'));
     try{
-      if(!await confirmBox(review))return;
+      const reverse=type==='reverse_sale';
+      if(!await workConfirm(reverse?'تأكيد عكس الفاتورة':'مراجعة المرتجع',kind==='sale'?'فاتورة بيع':'فاتورة شراء',warning(review),reverse?'تأكيد العكس':'تأكيد المرتجع','undo-2'))return;
       const existing=(await SY.list()).some(o=>['pending','sending'].includes(o.status)&&(['sales_return','purchase_return'].includes(o.type)&&(o.payload.sales_invoice_id===inv.id||o.payload.purchase_invoice_id===inv.id)||o.type==='reverse_sale'&&o.payload.id===inv.id));
       if(!allow()||!m.el?.isConnected)return;
       if(existing){pendingMessage();return;}
@@ -174,7 +175,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     }
   }
   const status=h('p',{class:'u-hint',role:'status'});
-  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint'},h('summary',{id:'return-toggle'},'تسجيل مرتجع'),h('p',{class:'muted'},kind==='sale'?'يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.':'يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.'),
+  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'return-toggle'},'تسجيل مرتجع'),h('p',{class:'muted'},kind==='sale'?'يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.':'يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.'),
     dataTable([['الصنف',r=>r.name],['كمية الفاتورة',r=>fmt(r.qty,3),'num'],['كمية المرتجع',r=>h('input',{class:'ret-qty num',type:'text',inputmode:'decimal',dir:'ltr','aria-label':'كمية مرتجع '+r.name,dataset:{line:r.line_id}})]],inv.items),status,
     h('button',{class:'btn bad',id:'save-return',onclick:async ev=>{
       const selected=[];const seen=new Set();
@@ -192,7 +193,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       await commitReturn(ev,mayReturn,kind==='sale'?'sales_return':'purchase_return',body,review,'مرتجع','تم تسجيل المرتجع',status);
     }},'اعتماد المرتجع')):null;
   const reversalStatus=h('p',{class:'u-hint',role:'status'});
-  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint'},h('summary',{id:'reverse-toggle'},'عكس الفاتورة بالكامل'),h('p',{class:'muted'},'يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.'),
+  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'reverse-toggle'},'عكس الفاتورة بالكامل'),h('p',{class:'muted'},'يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.'),
     field('سبب العكس',h('input',{id:'reverse-reason',placeholder:'ثلاثة أحرف على الأقل'})),reversalStatus,
     h('button',{class:'btn bad',id:'save-reverse',onclick:async ev=>{
       const reason=m.el.querySelector('#reverse-reason').value.trim();if(reason.length<3)return toast('اكتب سبب العكس','error');
@@ -202,13 +203,13 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   const editControl=canEditDoc&&!isOld?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{m.close();editInvoice(inv,kind,onChange);}},'تعديل الفاتورة'):null;
   const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||''})},'طباعة / مشاركة / تصدير');
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
-  m = modal(h('div', { id: 'invoice' }, h('h3', {}, (kind === 'sale' ? 'فاتورة بيع ' : 'فاتورة شراء ') + inv.doc_no), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
+  m = modal(h('div', { id: 'invoice',class:'mk-workspace mk-retained-invoice' },h('header',{class:'mk-work-section-head'},h('span',{class:'mk-work-symbol'},iconEl('receipt')),h('h3',{},(kind==='sale'?'فاتورة بيع ':'فاتورة شراء ')+inv.doc_no)), h('p', {}, `التاريخ: ${inv.date} — ${kind === 'sale' ? 'الزبون' : 'المورد'}: ${inv.party || 'نقدي'}`),
     kind==='purchase'&&typeof inv.supplier_invoice_no==='string'&&inv.supplier_invoice_no.trim()?h('dl',{class:'mp-supplier-reference'},h('dt',{},'مرجع المورد'),h('dd',{},h('bdi',{},inv.supplier_invoice_no))):null,
     dataTable([['الصنف', r => r.name], ['الوحدة', r => r.unit], ['الكمية', r => fmt(r.qty, 3), 'num'], ['السعر', r => money(r.price), 'num'], ['خصم', r => money(r.discount), 'num'], ['الإجمالي', r => money(r.total), 'num']], inv.items),
     h('p', {}, h('b', {}, 'الإجمالي: ' + money(inv.total)), scope&&kind==='purchase'?(inv.paid!=null?' · المدفوع: '+money(inv.paid):null):' · المدفوع: '+money(paidAmt),' · المتبقي: '+money(inv.outstanding)),
     canPay && !isOld && kind==='purchase' && can(appCtx.perms,'purchases.create') ? h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),'دفعة بتوزيع يدوي') : null,
     payControl,returnControl,reverseControl,oldNote,editControl?h('div',{class:'row noprint'},editControl):null,
-    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{class:'btn sec',onclick:()=>m.close()},'إغلاق'))));
+    h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{class:'btn sec',onclick:()=>m.close()},'إغلاق'))),{className:'mk-retained-invoice-backdrop'});
   revisionsBox(inv,kind).then(b=>{if(b)m.el.querySelector('#rev-slot')?.replaceChildren(b);});
 });
 
