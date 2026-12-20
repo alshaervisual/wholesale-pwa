@@ -224,8 +224,7 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mk-ops-info{padding:0 8px;border-radius:var(--r-control);background:var(--ground);color:var(--dim)}
 .mk-ops-info>summary{display:flex;align-items:center;gap:6px;min-height:44px;list-style:none;cursor:pointer;color:var(--brand);font-size:12px}
 .mk-ops-info>summary::-webkit-details-marker{display:none}
-.mk-ops-info>summary::after{content:'+';margin-inline-start:auto;font-size:16px}
-.mk-ops-info[open]>summary::after{content:'−'}
+
 .mk-ops-info>p{padding-block-end:8px}
 .mk-ops-reason>div{display:grid;gap:4px}
 
@@ -455,3 +454,18 @@ dialog select:not([multiple]):not([size]):not(.mk-catalog-select select){
 
 .mp-edit-fields>label{align-self:end}
 #integrity-result>svg,.tw .warn>.ic{width:16px;height:16px;vertical-align:middle}
+
+.mk-ops-form .mk-transfer-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.mk-transfer-hint{grid-column:1/-1}
+.mk-transfer-hint:has(>[role=status]:empty){display:none}
+.mk-settings-workspace .mk-work-add{padding:8px 0 0;background:none;border-block-start:1px solid var(--rule);border-radius:0}
+:is(.mk-ops-info,.mk-work-add)>summary:has(>.ic:last-child){display:flex;gap:6px;align-items:center;list-style:none}
+:is(.mk-ops-info,.mk-work-add)>summary:has(>.ic:last-child)::-webkit-details-marker{display:none}
+:is(.mk-ops-info,.mk-work-add)>summary>.ic:last-child{width:16px;height:16px;margin-inline-start:auto;flex:none}
+:is(.mk-ops-info,.mk-work-add)[open]>summary>.ic:last-child{transform:rotate(180deg)}
+@supports(grid-template-rows:subgrid){
+  .mk-count-line .cnt-part{grid-row:span 3;grid-template-rows:subgrid;align-self:stretch}
+  .mk-count-line .cnt-part>span:first-child{grid-row:1;align-self:end}
+  .mk-count-line .cnt-part>:is(.c-bc,.u-hint){grid-row:2;align-self:center}
+  .mk-count-line .cnt-part>.c-qty{grid-row:3}
+}
