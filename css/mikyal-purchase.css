@@ -102,5 +102,10 @@ body:has(.mk-purchase){background:var(--ground)}
 
 .mk-party-statement[dir=ltr] .mp-sp-back svg{transform:none}
 
-.mk-report-details:dir(ltr) .mp-sp-back svg{transform:none}
+.mk-reports-board:dir(ltr) .mp-sp-back svg{transform:none}
 .mk-report-details .mp-report-content>button.mp-outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+
+.mk-reports-board .mp-report-row .mp-bill-who{flex:1;min-width:0}
+.mk-reports-board .mp-report-row .mp-bill-who>:is(strong,small){white-space:normal;overflow-wrap:anywhere}
+.mp-report-filter-sheet .mp-report-date-group+.mp-report-date-group{margin-block-start:12px}
+.mp-report-filter-sheet .mp-report-date-group:has(strong){margin-block-end:8px}

@@ -1386,7 +1386,7 @@ async function reports(ctx) {
     const filtered=REPORTS.filter(([key])=>permitted(allowed[key]));
     return h('div',{},top('التقارير القديمة',h('a',{href:'#/reports',class:'btn sec'},'التقارير الجديدة')),filtered.length?tabs(filtered,filtered.some(([key])=>key===requested)?requested:filtered[0][0],async k=>reportTab(k,null,k===requested?{...statementRange(params.get('from'),params.get('to')),second:statementRange(params.get('f2'),params.get('t2'))}:null)):h('p',{role:'alert'},'لا توجد تقارير متاحة لهالصلاحية.'));
   }
-  if(!business||!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('التقارير'),h('p',{role:'alert'},'ما قدرنا نتحقق من بيانات المنشأة للتقارير.'));
+  if(!business||!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText('التقارير','Reports')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من بيانات المنشأة للتقارير.','Could not verify the business details for reports.')));
   return mountReportsBoard({ctx,business,active,permitted,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click(),view:Object.hasOwn(reportPages,view)||view==='report-unavailable'?view:'',params});
 }
 const kpis = list => h('div', { class: 'grid g4 kpis' }, list.map(a => kpi(...a)));
