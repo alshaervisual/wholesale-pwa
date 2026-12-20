@@ -16,7 +16,8 @@ const NAV = [
   ['invoices', 'كاشف الفواتير', 'invoices', null], ['reports', 'التقارير', 'reports', 'reports.view'], ['sync', 'المزامنة', 'sync', null], ['settings', 'الإعدادات', 'settings', null]];
 const LEGACY_NAV_EN={dashboard:'Home',sales:'Sales',purchases:'Purchases',items:'Products and contacts',inventory:'Inventory',finance:'Money and accounts',invoices:'Invoice finder',reports:'Reports',sync:'Sync',settings:'Settings'};
 const NAV_SHORT={items:'الأصناف',inventory:'المخزون',finance:'المال',invoices:'الفواتير'};
-const localizeLegacyShell=()=>['settings','items','sync','invoices','reports'].includes(current);
+const localizedPaymentRoute=()=>{const [,name,view,,source]=location.hash.split('/');return name==='finance'&&(view==='supplier-pay'||view==='customer-receipt'||(view==='receive'&&source==='statement'));};
+const localizeLegacyShell=()=>['settings','items','sync','invoices','reports'].includes(current)||(current==='finance'&&localizedPaymentRoute());
 const localizedShellEnglish=()=>localizeLegacyShell()&&currentLanguage()==='en';
 function paintLocalizedShell(){
   const side=document.querySelector('.shell>.side');if(!side)return;

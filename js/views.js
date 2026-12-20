@@ -531,7 +531,7 @@ async function purchases(ctx) {
       if(!current())return;
       await showInvoice(id,'purchase',()=>register.refresh(),{biz,invoice,lang:language,signal:ctrl.signal,active:current,present:({inv,payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,history})=>{
         function leaveToRegister(){closeDetail();location.hash='#/purchases/list';}
-        const pay=canPay&&!isOld?h('a',{class:'btn mp-primary',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id)},iconEl('wallet'),T("تسجيل دفعة","Record payment (Arabic)")):null;
+        const pay=canPay&&!isOld?h('a',{class:'btn mp-primary',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id)},iconEl('wallet'),T("تسجيل دفعة","Record payment")):null;
         const control=h('button',{class:'mp-outline',type:'button','aria-haspopup':'dialog'},iconEl('chevron-down'),T("إجراءات","Actions"));
         const action=(label,glyph,run)=>h('button',{class:'mp-outline',type:'button',onclick:run},iconEl(glyph),label);
         let panel;
@@ -1257,22 +1257,24 @@ function damageTab() {
 // ---------------- المال ----------------
 async function finance(ctx) {
   const [, ,financeView,financeParty,financeOrigin,financeFrom,financeTo]=location.hash.split('/');
+  const en=currentLanguage()==='en',T=(ar,eng)=>en?eng:ar;
+  const paymentBlocked=(title,message,back,backLabel)=>h('div',{lang:en?'en':'ar',dir:en?'ltr':'rtl'},top(title),h('p',{role:'alert'},message),h('a',{href:back},backLabel));
   if(financeView==='supplier-pay'){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(b=>b.id===biz),parts=location.hash.split('/');
     const canUse=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'purchases.create');
-    if(!business||!canUse())return h('div',{},top('دفعة لمورد'),h('p',{role:'alert'},'دفعة المورّد تحتاج صلاحية المشتريات والحسابات.'),h('a',{href:'#/dashboard'},'ارجع للرئيسية'));
+    if(!business||!canUse())return paymentBlocked(T('دفعة لمورد','Supplier payment'),T('دفعة المورّد تحتاج صلاحية المشتريات والحسابات.','Supplier payments require purchases and finance access.'),'#/dashboard',T('ارجع للرئيسية','Back to Home'));
     const valid=id=>/^[A-Za-z0-9-]{1,64}$/.test(id||'')?id:'';
     const start={party:valid(parts[3]),invoice:valid(parts[4])};
     const fromStatement=parts[5]==='statement'&&validPartyAccountId(start.party)?statementPath(start.party,true,statementRange(parts[6],parts[7])):null;
-    return mountSupplierPayment({ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties:cat.parties.filter(p=>['supplier','both'].includes(p.party_type)),cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start,backHref:fromStatement||(start.invoice?'#/purchases/list':'#/finance/pay'),backLabel:fromStatement?'كشف الحساب':start.invoice?'سجل المشتريات':'الحسابات',applyTheme:()=>document.getElementById('themebtn')?.click()});
+    return mountSupplierPayment({ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties:cat.parties.filter(p=>['supplier','both'].includes(p.party_type)),cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start,backHref:fromStatement||(start.invoice?'#/purchases/list':'#/finance/pay'),backLabel:fromStatement?['كشف الحساب','Account statement']:start.invoice?['سجل المشتريات','Purchase invoices']:['الحسابات','Accounts'],applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   if(financeView==='customer-receipt'||(financeView==='receive'&&financeOrigin==='statement')){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(b=>b.id===biz),parties=cat.parties.filter(row=>['customer','both'].includes(row.party_type));
     if(financeOrigin==='sale'){
       const id=financeFrom,party=financeParty,route=location.hash,back=saleId(id)?'#/sales/detail/'+id:'#/sales/list';
-      const denied=message=>h('div',{},top('قبض لهذه الفاتورة'),h('p',{role:'alert'},message),h('a',{href:back},'رجوع للفاتورة'));
+      const denied=(ar,eng)=>paymentBlocked(T('قبض لهذه الفاتورة','Receipt for this invoice'),T(ar,eng),back,T('رجوع للفاتورة','Back to invoice'));
       const active=()=>{const perms=SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:[];return !!actor&&getSession()?.user?.id===actor&&B()===biz&&location.hash===route&&SY.state.business===biz&&!!SY.state.device&&['sales.create','finance.manage','sync.use'].every(p=>can(perms,p));};
-      if(!business||!active()||!saleId(party)||!saleId(id)||financeTo||!parties.some(row=>row.id===party&&row.business_id===biz&&row.is_active!==false))return denied('ما قدرنا نثبت الفاتورة والعميل وصلاحية القبض.');
+      if(!business||!active()||!saleId(party)||!saleId(id)||financeTo||!parties.some(row=>row.id===party&&row.business_id===biz&&row.is_active!==false))return denied('ما قدرنا نثبت الفاتورة والعميل وصلاحية القبض.',"Couldn't verify the invoice, customer or permission to record a receipt.");
       const verifyExact=async (owner,options)=>{
         if(!active()||owner!==party||!navigator.onLine)throw Error('SALE_RECEIPT_SCOPE');
         const inv=saleDetail(await rpc('get_invoice',{p_business:biz,p_kind:'sale',p_id:id},options),id);
@@ -1287,15 +1289,15 @@ async function finance(ctx) {
       try{
         const options={signal:AbortSignal.timeout(12000)};
         const [,boxes]=await Promise.all([verifyExact(party,options),dbSelect('cash_accounts',new URLSearchParams({select:'id,business_id,is_active,currency_code',business_id:`eq.${biz}`,is_active:'eq.true',currency_code:`eq.${business.currency}`}).toString(),options)]);
-        if(!Array.isArray(boxes)||!active())return denied('ما قدرنا نثبت الصناديق بنفس عملة الفاتورة.');
+        if(!Array.isArray(boxes)||!active())return denied('ما قدرنا نثبت الصناديق بنفس عملة الفاتورة.',"Couldn't verify cash accounts in the invoice currency.");
         const verifiedBoxIds=new Set(boxes.filter(x=>saleId(x?.id)&&x.business_id===biz&&x.is_active===true&&x.currency_code===business.currency).map(x=>x.id));
-        return mountSupplierPayment({ledger:'customer',ctx,business,active,canPost:active,parties:parties.filter(row=>row.id===party),cashAccounts:cat.cash.filter(box=>box.business_id===biz&&verifiedBoxIds.has(box.id)&&box.is_active!==false),read:rpc,readOp:()=>null,start:{party,invoice:id,previewOnly:true,verifyExact},backHref:back,backLabel:'فاتورة البيع',applyTheme:()=>document.getElementById('themebtn')?.click()});
-      }catch{return denied('ما قدرنا نثبت إن الفاتورة الحالية مفتوحة لهالعميل وبنفس عملة القبض. ما تسجّل شي.');}
+        return mountSupplierPayment({ledger:'customer',ctx,business,active,canPost:active,parties:parties.filter(row=>row.id===party),cashAccounts:cat.cash.filter(box=>box.business_id===biz&&verifiedBoxIds.has(box.id)&&box.is_active!==false),read:rpc,readOp:()=>null,start:{party,invoice:id,previewOnly:true,verifyExact},backHref:back,backLabel:['فاتورة البيع','Sales invoice'],applyTheme:()=>document.getElementById('themebtn')?.click()});
+      }catch{return denied('ما قدرنا نثبت إن الفاتورة الحالية مفتوحة لهالعميل وبنفس عملة القبض. ما تسجّل شي.',"Couldn't verify that this invoice is open for this customer in the receipt currency. Nothing was recorded.");}
     }
     const exact=financeOrigin==='statement'&&validPartyAccountId(financeParty),back=exact?statementPath(financeParty,false,statementRange(financeFrom,financeTo)):'#/finance';
     const canUse=()=>!!actor&&getSession()?.user?.id===actor&&B()===biz&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'sales.create');
-    if(!business||!canUse()||(financeOrigin==='statement'&&(!exact||!parties.some(row=>row.id===financeParty))))return h('div',{},top('قبض من عميل'),h('p',{role:'alert'},'ما قدرنا نثبت صلاحية القبض لهالعميل.'),h('a',{href:back},exact?'رجوع لكشف الحساب':'رجوع للحسابات'));
-    return mountSupplierPayment({ledger:'customer',ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties,cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start:{party:exact?financeParty:''},backHref:back,backLabel:exact?'كشف الحساب':'الحسابات',classicHref:'#/finance',applyTheme:()=>document.getElementById('themebtn')?.click()});
+    if(!business||!canUse()||(financeOrigin==='statement'&&(!exact||!parties.some(row=>row.id===financeParty))))return paymentBlocked(T('قبض من عميل','Customer receipt'),T('ما قدرنا نثبت صلاحية القبض لهالعميل.','Could not verify permission to record a receipt for this customer.'),back,exact?T('رجوع لكشف الحساب','Back to account statement'):T('رجوع للحسابات','Back to accounts'));
+    return mountSupplierPayment({ledger:'customer',ctx,business,active:canUse,canPost:()=>canUse()&&can(ctx.perms,'sync.use'),parties,cashAccounts:cat.cash,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start:{party:exact?financeParty:''},backHref:back,backLabel:exact?['كشف الحساب','Account statement']:['الحسابات','Accounts'],classicHref:'#/finance',applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   const actor=getSession()?.user?.id;
   const biz=B();
