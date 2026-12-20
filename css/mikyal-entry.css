@@ -504,4 +504,5 @@ input[type="search"]::-webkit-search-cancel-button{
 .mp-product-move-actions>button:disabled{opacity:.5;cursor:not-allowed}
 @media(min-width:720px){.mp-product-move-toolbar{grid-template-columns:minmax(0,1fr) auto}.mp-product-move-actions{grid-template-columns:repeat(2,minmax(8rem,1fr))}}
 
+.mk-ops-form .mk-transfer-fields.mk-expense-fields{align-items:start}
 .mk-expense-fields>div:has(input[type=date]){grid-column:auto}
