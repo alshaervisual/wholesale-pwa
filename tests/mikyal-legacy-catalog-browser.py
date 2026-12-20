@@ -56,6 +56,24 @@ def run(browser,theme,owner):
     edit=p.locator('tr').filter(has=p.get_by_role('link',name='أرز بسمتي',exact=True)).get_by_role('button',name='تعديل',exact=True);expect(edit).to_have_count(int(owner))
     if owner:
         edit.click();dlg=p.get_by_role('dialog').filter(has_text='تعديل صنف');expect(dlg.locator('#p-name')).to_have_value('أرز بسمتي');expect(dlg.locator('.ps-info').first).to_contain_text('99');expect(dlg.locator('.ps-price').first).to_have_value('85')
+        # Gate UI-001/002/003. Exercise clipped/long Arabic copy and both paired rows.
+        for width in (320,390,1024):
+            p.set_viewport_size(dict(width=width,height=880))
+            result=dlg.evaluate("""d=>{
+              const pairs=[...d.querySelectorAll('.mk-vendor-grid')].map(g=>{
+                const [code,price,unit,barcode]=g.querySelectorAll('input,select');
+                const label=price.parentElement.querySelector('label'),old=label.textContent;
+                label.textContent='سعر المورد الخاص (للوحدة المشمولة باتفاق الشراء)';
+                const y=x=>x.getBoundingClientRect().top;
+                const got=[Math.abs(y(code)-y(price)),Math.abs(y(unit)-y(barcode))];label.textContent=old;return got;
+              });
+              return {pairs,width:d.querySelector('.mk-catalog-editor-content').scrollWidth,area:d.querySelector('.mk-catalog-editor-content').clientWidth,
+                nativeHeader:getComputedStyle(d.querySelector('header')).backgroundColor===getComputedStyle(d).backgroundColor,
+                bad:[...d.querySelectorAll('svg')].filter(x=>!x.dataset.icon||x.getAttribute('viewBox')!=='0 0 24 24'||!x.querySelector('path')||parseFloat(getComputedStyle(x).strokeWidth)!==1.5).length};
+            }""")
+            assert all(max(pair)<=1 for pair in result['pairs']) and result['width']<=result['area']+1 and result['nativeHeader'] and not result['bad'],(width,theme,result)
+        p.set_viewport_size(dict(width=390,height=880))
+
         for index,name,scale,buy,sell in [(2,'ربطة',12,'36','45'),(3,'طبليّة',48,'120','165')]:
             dlg.locator('#add-unit').click();unit=dlg.locator(f'[data-unit="{index}"]');unit.locator('.u-name').fill(name);unit.locator('.u-conv').fill(str(scale));unit.locator('.u-buy').fill(buy);unit.locator('.u-price').fill(sell)
         expect(dlg.locator('.mk-catalog-unit-index button')).to_have_count(4)

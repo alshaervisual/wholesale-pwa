@@ -1,8 +1,9 @@
 // إضافة باركود عبر عملية المزامنة barcode_add: التعارض يُسجَّل للمراجعة بدل رفض الحفظ، ويعمل دون اتصال
 import { h, toast, errText, uuid } from './util.js';
 import { cat, loadCatalog } from './data.js';
-import { controls, workActions, workSheet } from './mikyal-workspace-ui.js';
+import { catalogSheet } from './mikyal-workspace-ui.js';
 import { field, sel, productPicker } from './ui.js';
+import { iconEl } from './icons.js';
 import * as SY from './sync.js';
 import * as D from './idb.js';
 
@@ -37,8 +38,9 @@ export function linkBarcodeModal(code, onDone, opts={}) {
   const pick = (p, u) => { picked = p; const us = cat.unitsOf[p.id] || []; unitSel.replaceChildren(...us.map(x => h('option', { value: x.id }, x.unit_name))); unitSel.value = (u || us.find(x => x.is_base) || us[0])?.id; info.textContent = 'الصنف: ' + p.name; };
   const error=h('p',{role:'alert',class:'mk-link-error'});
   const report=message=>{error.textContent=message;toast(message,'error');};
-  const content=h('div',{class:'mk-ops-stack mk-link-body'},h('dl',{class:'mk-work-metrics'},h('div',{},h('dt',{},'الباركود'),h('dd',{},h('bdi',{},code)))),
-    productPicker(pick,{compact:true,id:'lk-search',placeholder:'ابحث عن الصنف بالاسم'}),info,controls(field('الوحدة',unitSel),field('نوع الباركود',kind),field('المورد (اختياري)',sup)),error);
+  const labeled=(name,select)=>{const node=field(name,select),wrapper=h('span',{class:'mk-catalog-select'});select.before(wrapper);wrapper.append(select,iconEl('chevron-down'));return node;};
+  const content=h('div',{class:'mk-catalog-sheet-content mk-link-body'},h('div',{class:'mk-catalog-code'},iconEl('barcode'),h('span',{},'الباركود'),h('bdi',{},code)),
+    h('div',{class:'mk-catalog-find'},h('label',{for:'lk-search'},'ابحث عن الصنف'),productPicker(pick,{compact:true,restyled:true,id:'lk-search',placeholder:'اسم الصنف أو رمزه'})),info,h('div',{class:'mk-vendor-grid'},labeled('الوحدة',unitSel),labeled('نوع الباركود',kind),labeled('المورد (اختياري)',sup)),error);
   const btn=h('button',{type:'button',class:'btn',id:'lk-save',onclick:async()=>{
       if(opts.scope&&!opts.scope.active())return report('تغيّر الحساب أو صلاحية إدارة الأصناف.');
       if (!picked) return report('اختر الصنف أولاً'); const u = cat.unitById[unitSel.value]; if (!u) return report('اختر الوحدة');
@@ -46,8 +48,8 @@ export function linkBarcodeModal(code, onDone, opts={}) {
       try { const r = await addBarcode(u, code, { kind: kind.value, supplier: sup.value || null, source: 'scan',scope:opts.scope }); sheet.close();
         if (r.status === 'conflict') toast(`الباركود مستعمل لـ«${r.owner}» — سُجّل في «تعارض الباركودات» للمراجعة`, 'warn'); else toast(opts.scope?'انحفظ الربط عالجهاز. راجع المزامنة للتأكيد.':'رُبط الباركود بالصنف «'+picked.name+'»',opts.scope?'info':'ok');
         await loadCatalog(); if(r.status!=='conflict'||!opts.scope)onDone?.(picked,u); } catch (e) { report(errText(e)); } finally{btn.disabled=false;}
-  }},'ربط');
-  const sheet=workSheet('ربط الباركود بصنف موجود','الباركود بيرتبط بوحدة من نفس الصنف، بدون إنشاء صنف ثاني.','barcode',content,workActions(btn,h('button',{type:'button',class:'btn sec',onclick:()=>sheet.close()},'إلغاء')));
-  sheet.classList.add('mk-barcode-link');sheet.addEventListener('close',()=>opts.onClose?.(),{once:true});
+  }},iconEl('check'),'ربط الباركود');
+  const sheet=catalogSheet('ربط الباركود بصنف موجود','اختَر الصنف ووحدته. ما بننشئ صنف ثاني.',content,btn,{kind:'link',closeText:'إلغاء',onClose:opts.onClose});
+  sheet.classList.add('mk-barcode-link');
   return {el:sheet,close:()=>sheet.close()};
 }

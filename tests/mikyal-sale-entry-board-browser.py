@@ -43,6 +43,16 @@ try:
      opts=sale.locator('.ms-pay-options summary');opts.click();sale.locator('[data-mode="partial"]').click();sale.locator('#ms-account-0').select_option('cash');sale.locator('.ms-pay-row input').first.fill('100');opts.click()
      expect(sale.locator('.ms-totals dd').first).to_have_text('360.00 ILS');expect(sale.locator('.ms-totals dd').last).to_have_text('260.00 ILS')
      assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+     # Force a real label wrap without changing the app's approved wording.
+     stress=sale.locator('.ms-detail-fields').evaluate("""grid=>{
+       const [a,b]=grid.querySelectorAll(':scope > label'); const label=a.querySelector('span'),old=label.textContent;
+       label.textContent='اسم الجهة المستخدمة لهذه الفاتورة ولهذه العملية وذلك لمراجعة عملية الشراء والحساب المسجل والمعلومات المتفق عليها والواردة في دفتر المعاملات';
+       const r={height:label.getBoundingClientRect().height,line:parseFloat(getComputedStyle(label).lineHeight),dx:Math.abs(a.querySelector('select').getBoundingClientRect().top-b.querySelector('select').getBoundingClientRect().top)};
+       label.textContent=old;return r;
+     }""")
+     assert stress['height']>stress['line'] and stress['dx']<=1,(width,theme,stress)
+     assert sale.locator('.ms-detail-fields select').first.evaluate("e=>getComputedStyle(e).appearance==='none'&&decodeURIComponent(getComputedStyle(e).backgroundImage).includes('M6 9L12 15L18 9')")
+
      if width==390:
         p.evaluate('document.activeElement.blur();window.scrollTo(0,0)');capture(p,'sales-new-top',theme)
         y=sale.locator('#ms-payment').evaluate('el=>el.getBoundingClientRect().top+scrollY');p.evaluate('y=>window.scrollTo(0,y)',y-14)

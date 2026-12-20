@@ -68,6 +68,8 @@ The `sales-new` and `sales-new-sheet` boards use `.mk-sale-board` in `css/mikyal
 
 The `sales-list`, `sales-detail` and `desktop-invoice` boards use `.mk-sale-register-board` in `css/mikyal-register.css` and `js/mikyal-register.js`. Scoped `list_documents` supplies the period and amounts for up to 20 posted documents; search filters those rows only. Exact `sales_invoices` metadata supplies currency and revision identity. No current-copy or payment link is based on a suffix in the invoice number. `get_invoice` supplies exact line and summary data; unknown status and currency prevent unsafe actions and fabricated values. The open balance can decrease through a return, not only payment. The wide board keeps the current invoice selected in the sidebar and links back to the filtered list. The separate action drawer preserves verified copy, printing and invoice finder. For the new invoice-origin receipt, the exact current invoice and customer, `open_invoices`, a same-currency verified cash account and effective finance/sales/sync permissions gate a read-only preview. See `mikyal-exact-sale-receipt-guard.md` for the requirement to protect final submission on the server.
 
+Cross-app visual defect gate: [Mikyal design defect checklist](mikyal-design-defect-checklist.md). Run it before sending any refreshed screen for review.
+
 ## How to update this reference with each section
 
 1. Record the exact approved board ID and any explicit, additive functional difference. Use the same reusable component or document why it cannot be used.

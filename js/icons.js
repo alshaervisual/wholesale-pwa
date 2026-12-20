@@ -56,7 +56,7 @@ export function iconSvg(name) {
   return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + p.map(d => '<path d="' + d + '"/>').join('') + '</svg>';
 }
 export function iconEl(name) {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); if(P[name])s.setAttribute('data-icon',name); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
   s.innerHTML = (P[name] || []).map(d => '<path d="' + d + '"/>').join(''); return s;
 }
 export const hasIcon = n => n in P;

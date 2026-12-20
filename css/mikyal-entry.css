@@ -270,44 +270,90 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mp-report-paper.is-zoom .mp-report-paper-pages canvas{width:760px;max-width:none}
 
 /* Catalog edits use a single native workspace in catalog and the sale draft. */
-.mk-catalog-editor:not([open]){display:none}
-.mk-catalog-editor[open]{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,820px);max-width:100%;height:min(94dvh,860px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:0;overflow:hidden;background:var(--ground);border:1px solid var(--rule);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:0}
-.mk-catalog-editor::backdrop{background:rgb(7 25 21/.60)}
-.mk-catalog-editor-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;padding:11px 13px;background:var(--hero);color:var(--hero-ink)}
-.mk-catalog-editor-head h2{margin-block:1px;font-size:22px;color:var(--hero-ink)}
-.mk-catalog-editor-head p{font-size:12px;color:var(--hero-dim)}
-.mk-catalog-editor-head .btn.mk-catalog-close{min-width:44px;background:transparent;color:var(--hero-ink);border-color:var(--hero-rule)}
-.mk-catalog-editor-content{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);align-content:start;gap:9px;padding:9px 11px;min-height:0;overflow:auto;overscroll-behavior:contain}
-.mk-catalog-editor-content .mk-work-panel{padding:10px;gap:8px}
-.mk-catalog-editor-content .mk-work-section-head h2{font-size:16px}
-.mk-catalog-editor-content label{font-size:12px}
-.mk-catalog-editor-content .mk-catalog-more .mk-ops-stack{padding-block:5px 8px}
-.mk-catalog-editor-foot{display:grid;gap:4px;padding:7px 11px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--rule);background:var(--paper)}
-.mk-catalog-editor-foot .mk-ops-actions{margin:0}
-.mk-catalog-unit-index{display:flex;flex-wrap:wrap;gap:5px}
-.mk-catalog-unit-index>.btn{color:var(--ink);background:var(--tint);border-color:transparent;max-width:100%;text-align:start;padding-inline:6px;min-width:74px}
+/* Catalog flows use the accepted paper sheet, flat section headings and grouped rows. */
+.mk-catalog-native:not([open]){display:none}
+.mk-catalog-native[open]{position:fixed;inset:auto 0 0;margin:0 auto;width:min(calc(100% - 24px),520px);max-width:none;max-height:min(92dvh,860px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:0;overflow:hidden;background:var(--paper);border:1px solid var(--rule);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:0;color:var(--ink)}
+.mk-catalog-native.mk-catalog-editor[open]{height:min(94dvh,860px);max-height:94dvh;width:min(calc(100% - 20px),720px)}
+.mk-catalog-native::backdrop{background:rgb(8 18 16/.66)}
+.mk-catalog-editor-head{display:flex;align-items:start;justify-content:space-between;gap:8px;padding:14px 16px 12px;border-bottom:1px solid var(--rule);background:var(--paper)}
+.mk-catalog-editor-head h2{margin:0;color:var(--ink);font-size:24px;line-height:1.38;letter-spacing:0}
+.mk-catalog-editor-head p{font-size:12px;color:var(--dim);margin:4px 0 0;line-height:1.55}
+.mk-catalog-native .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;box-shadow:none;border-radius:var(--r-control);font-weight:730}
+.mk-catalog-native .btn.sec{color:var(--ink);border-color:var(--field);background:var(--paper)}
+.mk-catalog-editor-head .btn.mk-catalog-close{min-inline-size:52px;margin:0}
+.mk-catalog-editor-content,.mk-catalog-sheet-content{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:0 16px 18px;scroll-padding-top:58px}
+.mk-catalog-sheet-content{padding-block:14px;display:grid;gap:12px;align-content:start}
+.mk-catalog-sections{display:flex;position:sticky;top:0;z-index:1;background:var(--paper);margin:0 0 15px;border-bottom:1px solid var(--rule)}
+.mk-catalog-sections button{min-height:44px;flex:1;min-width:0;padding:4px 5px;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--dim);font-weight:700;font-size:13px}
+.mk-catalog-sections button.is-current{color:var(--brand);border-bottom-color:var(--brand)}
+.mk-catalog-section{display:grid;gap:8px;margin:0 0 19px}
+.mk-catalog-section h3{font-size:18px;line-height:1.45;color:var(--ink);margin:0}
+.mk-catalog-section .mk-catalog-caption,.mk-vendor-caption{color:var(--dim);font-size:12px;margin:0;line-height:1.55}
+.mk-catalog-native label{display:block;font-size:12px;font-weight:700;line-height:1.4;margin:0 0 4px}
+.mk-catalog-native :is(input:not([type=checkbox]),select){min-height:46px;width:100%;background:var(--paper);border:1px solid var(--field);border-radius:var(--r-control);margin:0;box-shadow:none}
+.mk-catalog-native .mk-catalog-select{display:block;position:relative;min-width:0}
+.mk-catalog-native .mk-catalog-select select{appearance:none;padding-inline-end:30px}
+.mk-catalog-native .mk-catalog-select svg.ic{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--dim);width:16px;height:16px}
+.mk-catalog-native svg.ic,.mk-catalog-workspace .cf-row svg.ic{stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;margin:0;flex:none}
+.mk-catalog-more{border-bottom:1px solid var(--rule);padding:0;color:var(--ink)}
+.mk-catalog-more summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:670;cursor:pointer;list-style:none}
+.mk-catalog-more summary::-webkit-details-marker{display:none}
+.mk-catalog-more[open] summary svg{transform:rotate(180deg)}
+.mk-catalog-more .mk-ops-stack{padding-block:0 10px}
+.mk-catalog-editor-foot{padding:10px 16px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--rule);background:var(--paper)}
+.mk-catalog-editor-foot .btn{width:100%;min-height:46px}
+.mk-catalog-footer-inner{display:grid;gap:5px}
+.mk-catalog-unit-index{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:var(--r-card);overflow:hidden}
+.mk-catalog-unit-index>.btn.sec{border:0;border-radius:0;background:var(--paper);min-width:0;text-align:start;padding:5px 6px;color:var(--ink);font-size:12px}
 .mk-catalog-unit-index>.btn>span{display:grid;min-width:0;overflow-wrap:anywhere}
-.mk-catalog-unit-index>.btn small{font-size:10px;line-height:1.25;color:var(--dim)}
+.mk-catalog-unit-index>.btn svg{width:15px;height:15px}
+.mk-catalog-unit-index>.btn small{font-size:10px;line-height:1.35;color:var(--dim)}
 .mk-catalog-editor .ubox{display:grid;gap:8px;min-width:0}
-.mk-catalog-editor .ubox>.mk-catalog-unit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px;background:var(--ground);align-items:start}
+.mk-catalog-editor .ubox>.mk-catalog-unit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;row-gap:8px;padding:12px;background:var(--paper);align-items:end;border:1px solid var(--rule);border-radius:var(--r-card);box-shadow:none;margin:0}
 .mk-catalog-unit :is(.u-head,.bc-row,.u-profit,.u-hint),.mk-catalog-unit>div:has(.bc-row){grid-column:1/-1;margin:0}
-.mk-catalog-unit .u-head{display:flex;align-items:center;justify-content:space-between}
-.mk-catalog-unit .u-head>b{font-size:15px}
+.mk-catalog-unit .u-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:5px;min-height:46px}
+.mk-catalog-unit .u-head>b{display:flex;align-items:center;gap:7px;font-size:15px}
+.mk-catalog-unit .u-head .btn{width:44px;padding:0;background:transparent;border-color:transparent;color:var(--err)}
 .mk-catalog-unit .u-hint:empty,.mk-catalog-editor .u-hint:empty{display:none}
 .mk-catalog-unit .bc-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;align-items:center}
-.mk-catalog-unit .bc-row .btn{min-height:44px;padding-inline:6px;min-width:44px}
-.mk-catalog-suppliers{display:grid;gap:7px;min-width:0}
-.mk-catalog-suppliers .ps-row{background:var(--ground);display:grid;gap:8px;padding:10px}
-.mk-catalog-supplier-name{display:flex;align-items:center;gap:6px;font-size:15px}
-.mk-catalog-supplier-name>svg{color:var(--brand)}
-.mk-catalog-suppliers .ps-row>.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:6px;align-items:start}
+.mk-catalog-unit .bc-row .btn{padding-inline:7px;min-width:44px}
+.mk-catalog-suppliers{display:grid;gap:10px;min-width:0}
+.mk-catalog-vendor{display:grid;gap:9px;padding:0 11px 8px;border:1px solid var(--rule);border-radius:var(--r-card);background:var(--paper);min-width:0}
+.mk-catalog-supplier-name{display:flex;align-items:center;gap:7px;min-height:54px;border-bottom:1px solid var(--rule);padding-block:7px;font-size:15px}
+.mk-catalog-supplier-name>div{flex:1;min-width:0}
+.mk-catalog-tile{display:grid;place-items:center;width:31px;height:31px;border-radius:var(--r-control);background:var(--tint);color:var(--ink);flex:none}
+.mk-catalog-tile svg{width:16px;height:16px}
+.mk-catalog-chip{display:inline-flex;align-items:center;gap:3px;margin-inline-start:auto;border-radius:999px;background:var(--brand-quiet);color:var(--brand);padding:3px 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.mk-catalog-chip svg{width:13px;height:13px}
+.mk-vendor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 8px;align-items:end}
+.mk-vendor-grid>div{min-width:0;display:grid;grid-template-rows:subgrid;grid-row:span 2;gap:0}
+.mk-vendor-grid label{align-self:end;overflow-wrap:normal}
+.mk-catalog-history{display:flex;align-items:start;gap:7px;padding:7px 8px;border-radius:var(--r-control);background:var(--ground);color:var(--dim);font-size:12px;line-height:1.5}
+.mk-catalog-history strong{display:block;color:var(--ink);font-size:12px}
+.mk-catalog-history svg{width:16px;height:16px;margin-top:2px}
+.mk-catalog-history .ps-info{margin:0;font-size:11.5px;color:var(--dim)}
+.mk-catalog-vendor-actions{display:flex;justify-content:space-between;align-items:center;gap:7px}
+.mk-catalog-vendor-actions>label{display:flex;align-items:center;gap:6px;margin:0}
+.mk-catalog-vendor-actions>.btn.bad{border-color:transparent;background:transparent;color:var(--err);font-size:12px;padding-inline:4px}
+.mk-catalog-vendor-actions .btn svg{width:15px;height:15px}
+.mk-catalog-code{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px;padding:9px 10px;border:1px solid var(--rule);border-radius:var(--r-card);min-width:0}
+.mk-catalog-code>bdi{font:700 16px 'Mikyal Inter',sans-serif;direction:ltr;overflow-wrap:anywhere}
+.mk-catalog-code>span{font-size:12px;color:var(--dim)}
+.mk-catalog-code>svg{color:var(--dim);width:17px;height:17px}
+.mk-catalog-find .picker-row .has-ic{width:100%;min-width:0}
+.mk-link-body #lk-info{background:var(--brand-quiet);color:var(--brand);border-radius:var(--r-control);padding:7px 9px;font-size:13px;margin:0}
+.mk-catalog-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:hidden;border:1px solid var(--rule);border-radius:var(--r-card);font-size:14px}
+.mk-catalog-compare>div{min-width:0;display:grid;gap:2px;padding:8px 10px;overflow-wrap:anywhere}
+.mk-catalog-compare>div+div{border-inline-start:1px solid var(--rule);background:var(--brand-quiet)}
+.mk-catalog-compare :is(small,span){color:var(--dim);font-size:12px}
+@media(max-width:350px){.mk-catalog-editor-head,.mk-catalog-editor-foot,.mk-catalog-editor-content,.mk-catalog-sheet-content{padding-inline:11px}.mk-catalog-editor-head h2{font-size:21px}}
+@media(min-width:720px){.mk-catalog-native[open],.mk-catalog-native.mk-catalog-editor[open]{inset:0;margin:auto;border-radius:var(--r-sheet)}.mk-catalog-editor-content .ubox{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mk-catalog-error,.mk-link-error{padding:5px 7px;background:var(--err-bg);color:var(--err);font-size:12px;border-radius:var(--r-control)}
 .mk-catalog-error:empty,.mk-link-error:empty{display:none}
 .mk-barcode-link .picker-row .rel{flex:1;min-width:0}.mk-barcode-link .picker-row .rel input{padding-inline-start:34px}
 .mk-barcode-link #lk-info{padding:7px;border-radius:var(--r-control);background:var(--brand-quiet);color:var(--brand)}
 .mk-catalog-workspace .cf-row{display:grid;gap:7px;margin-top:8px}
 .mk-catalog-workspace .cf-row .row{display:flex;gap:5px;flex-wrap:wrap}
-@media (min-width:720px){.mk-catalog-editor[open]{inset:0;margin:auto;border-radius:var(--r-sheet)}.mk-catalog-editor-content .ubox{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mk-catalog-conflict-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .mk-catalog-workspace .cf-row{margin-top:0;background:var(--ground)}
 .mk-catalog-workspace .cf-row .mk-work-metrics dd{font-family:inherit;font-size:13px}
@@ -345,3 +391,67 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mk-return-controls .ret-qty{max-width:105px;min-height:40px}
 .mk-return-controls .u-hint:empty{display:none}
 .mk-return-controls .btn.bad{margin-top:8px}
+.mk-catalog-unit-index{grid-template-columns:repeat(auto-fit,minmax(58px,1fr))}
+.mk-catalog-unit-index>.btn.sec{width:100%;justify-content:center}
+.mk-link-body .picker-row{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:8px;align-items:start}
+.mk-link-body .picker-row button[aria-label]{width:46px;height:46px;padding:0}
+.mk-link-body .picker-row button[aria-label]>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* The recurring design gate: approved affordances and shared field baselines. */
+:root{--mk-select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23515956' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9L12 15L18 9'/%3E%3C/svg%3E")}
+:root[data-theme=dark]{--mk-select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8c1bd' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9L12 15L18 9'/%3E%3C/svg%3E")}
+/* Leave the native widget and its option panel intact. The catalog's inline SVG is already compliant. */
+#app select:not([multiple]):not([size]):not(.mk-catalog-select select),
+dialog select:not([multiple]):not([size]):not(.mk-catalog-select select){
+  appearance:none;background-image:var(--mk-select-chevron);background-repeat:no-repeat;background-size:17px;
+  background-position:right 8px center;padding-inline-end:28px;text-overflow:ellipsis;
+}
+:is(#app,dialog) select:not([multiple]):not([size]):not(.mk-catalog-select select):dir(rtl){background-position:left 8px center}
+@media(forced-colors:active){
+  :is(#app,dialog) select:not([multiple]):not([size]){appearance:auto;background-image:none;padding-inline-end:9px}
+  .mk-catalog-select>svg{visibility:hidden}
+}
+/* Branded home and entry heroes remain untouched; retained workspace titles use standard paper. */
+.mk-workspace>.mk-work-heading{background:var(--paper);border:1px solid var(--rule);color:var(--ink);align-items:center}
+.mk-workspace>.mk-work-heading :is(.mk-work-kicker,p){color:var(--dim)}
+.mk-workspace>.mk-work-heading .mk-work-symbol{background:var(--brand-quiet);color:var(--brand);border:0}
+#cnt-back svg,.tools #failedcount svg{width:15px;height:15px;vertical-align:middle}
+#cnt-back:dir(rtl) svg{transform:scaleX(-1)}
+/* Align controls even when only one label wraps. Restrict to direct field wrappers. */
+@supports(grid-template-rows:subgrid){
+ .mk-sale-board :is(.ms-detail-fields,.ms-pay-row)>label.ms-field,
+ .mk-sale-board .ms-line-fields>label.ms-field:not(:last-child),
+ .mk-purchase .mp-board-line-grid>div:has(>label:first-child + :is(input,select,textarea):last-child){
+    align-self:stretch;display:grid;grid-row:span 2;grid-template-rows:subgrid;row-gap:4px;min-inline-size:0;
+ }
+ .mk-sale-board :is(.ms-detail-fields,.ms-line-fields,.ms-pay-row)>label.ms-field>span,
+ :is(.mp-fields,.mp-board-line-grid,.mp-edit-fields,.mk-work-fields)>div>label:first-child{align-self:end}
+}
+
+.mk-admin-sheet .mk-admin-field{align-self:stretch;grid-row:span 3;grid-template-rows:subgrid;row-gap:4px}
+.mk-admin-field>label{grid-row:1;align-self:end}.mk-admin-field>:is(input,select,textarea,output){grid-row:2}
+.mk-admin-field>.u-hint{grid-row:3}
+.mk-count-lines .mk-count-line{background:var(--paper);border:0;border-radius:0;padding:12px 0}
+.mk-count-lines .mk-count-line+.mk-count-line{border-block-start:1px solid var(--rule)}
+.cnt-part{align-self:end}
+
+/* Purchase-origin catalog keeps its own invoice-only fields and supplier operations. */
+.mp-product-panel .ps-row>.row:nth-child(2){align-items:end}
+.mp-product-panel .ps-row>.row:nth-child(2)>div{display:grid;gap:4px}
+.mp-product-panel .ps-row>.row:nth-child(2)>div>label{margin:0}
+.mp-product-panel :is(.ubox,.mp-product-rows){border:0;border-radius:0}
+.mp-product-panel :is(.ubox,.mp-product-rows)>.card{padding-inline:0}
+.mp-product-panel .mp-product-invoice{background:var(--ground);border-color:var(--rule)}
+.mp-product-panel summary:has(>svg){display:flex;justify-content:space-between;align-items:center;gap:6px;list-style:none}
+.mp-product-panel summary:has(>svg)::-webkit-details-marker{display:none}
+.mp-product-panel details[open]>summary>svg{transform:rotate(180deg)}
+.mp-product-panel summary>svg{width:16px;height:16px}
+
+/* Mixed wrappers such as the searchable supplier keep their original grid placement. */
+.mk-purchase .mp-fields>div,.mk-purchase .mp-board-payment .pay-row>div{align-self:end}
+.mp-product-panel .ps-row>.row:nth-child(2)>div:first-child{grid-column:auto}
+.mp-product-panel .mp-product-actions{bottom:0;padding-block:9px max(12px,env(safe-area-inset-bottom))}
+.mp-product-panel .mp-product-actions #save-product{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+.mp-product-panel .mp-product-actions #save-product>svg{width:16px;height:16px;flex:none}
+
+.mp-edit-fields>label{align-self:end}
+#integrity-result>svg,.tw .warn>.ic{width:16px;height:16px;vertical-align:middle}

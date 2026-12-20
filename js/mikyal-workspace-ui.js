@@ -26,3 +26,13 @@ export function workConfirm(title,copy,notice,okLabel,glyph='triangle-alert'){
   });
 }
 export const warning=(text)=>h('p',{class:'mk-ops-warning'},icon('triangle-alert'),h('span',{},text));
+
+let catalogSheetId=0;
+export function catalogSheet(title,context,content,primary,{editor=false,kind='details',onClose,closeText='إغلاق'}={}){
+  const id=editor?'mk-catalog-editor-title':'mk-catalog-sheet-title-'+(++catalogSheetId);
+  const close=h('button',{type:'button',class:'btn sec mk-catalog-close',onclick:()=>sheet.close()},closeText);
+  const head=h('header',{class:'mk-catalog-editor-head'},h('div',{},h('h2',{id},title),context?h('p',{},context):null),close);
+  const sheet=h('dialog',{class:'mk-workspace mk-catalog-native'+(editor?' mk-catalog-editor':''),dir:'rtl','aria-labelledby':id,dataset:{catalogKind:kind}},head,content,primary?h('footer',{class:'mk-catalog-editor-foot'},primary):null);
+  sheet.addEventListener('close',()=>{sheet.remove();onClose?.(sheet.returnValue);},{once:true});
+  document.body.append(sheet);sheet.showModal();return sheet;
+}

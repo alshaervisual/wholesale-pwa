@@ -241,7 +241,7 @@ async function updateBar() {
   const bar = $('#statusbar'); if (!bar) return; const c = await SY.counts(); const S = SY.state;
   const st = !navigator.onLine ? ['off', 'غير متصل — تعمل محلياً'] : S.flushing ? ['sync', 'جارٍ المزامنة…'] : c.pending ? ['sync', 'بانتظار المزامنة'] : ['', 'متصل ومتزامن'];
   bar.replaceChildren(h('span', { id: 'conn' }, h('i', { class: 'dot ' + st[0] }), st[1]),
-    h('span', { class: 'tools' }, c.pending ? h('a', { href: '#/sync', id: 'pendingcount' }, `معلّقة: ${c.pending}`) : '', ' ', c.failed ? h('a', { href: '#/sync', class: 'bad', id: 'failedcount' }, `⚠ فاشلة: ${c.failed}`) : '',
+    h('span', { class: 'tools' }, c.pending ? h('a', { href: '#/sync', id: 'pendingcount' }, `معلّقة: ${c.pending}`) : '', ' ', c.failed ? h('a', { href: '#/sync', class: 'bad', id: 'failedcount' }, icon('triangle-alert'), ` فاشلة: ${c.failed}`) : '',
       S.lastSync ? h('span', { class: 'muted' }, ' آخر مزامنة ' + new Date(S.lastSync).toLocaleTimeString('ar')) : '',
       h('button', { class: 'iconbtn', id: 'themebtn', title: 'الوضع الداكن/الفاتح', 'aria-label': 'تبديل الوضع الداكن', onclick: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; applyTheme(t); try { localStorage.setItem('theme', t); } catch {} } }, icon('moon'))));
 }

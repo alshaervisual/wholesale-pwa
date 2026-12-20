@@ -50,7 +50,7 @@ export function lineEditor({ kind, whGetter, canOverride, dateGetter, partyGette
       const avail = stockOf(l.product_id, whGetter()); const low = kind === 'sale' && bq > avail;
       const lab = t => ({ dataset: { label: t } });
       return h('tr', { dataset: { line: i } },
-        h('td', lab('الصنف'), cat.byId[l.product_id]?.name, kind === 'sale' ? h('div', { class: 'stock-pill' + (avail <= 0 ? ' zero' : '') }, `المتوفر ${fmt(avail, 3)} ${baseUnit(l.product_id)?.unit_name || ''}`) : null, low ? h('div', { class: 'warn', style: 'font-size:12px' }, '⚠ أكبر من المتاح محلياً (الخادم يقرر)') : null,
+        h('td', lab('الصنف'), cat.byId[l.product_id]?.name, kind === 'sale' ? h('div', { class: 'stock-pill' + (avail <= 0 ? ' zero' : '') }, `المتوفر ${fmt(avail, 3)} ${baseUnit(l.product_id)?.unit_name || ''}`) : null, low ? h('div', { class: 'warn', style: 'font-size:12px' }, iconEl('triangle-alert'), ' أكبر من المتاح محلياً (الخادم يقرر)') : null,
           l.batches?.length ? h('div', { class: 'badge' }, 'دفعة يدوية') : null, unitDetails ? detailsEl(l) : null),
         h('td', lab('الوحدة'), sel([...units].sort((a, b) => b.conversion_to_base - a.conversion_to_base).map(x => [x.id, x.unit_name]), l.unit_id, { class: 'f-unit', onchange: e => { l.unit_id = e.target.value; const nu = cat.unitById[l.unit_id]; if (kind === 'sale' && nu?.default_sale_price != null) l.price = nu.default_sale_price; l.batches = null; redraw(); upd(); } })),
         h('td', lab('الكمية'), numInput({ kind: 'qty', value: l.qty, attrs: { class: 'f-qty', 'aria-label': 'الكمية' } }), h('div', { class: 'u-hint l-conv' }, convText(l))),
