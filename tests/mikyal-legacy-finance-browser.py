@@ -12,7 +12,7 @@ REASON='اختبار محلي لا مرحّل فعلياً'
 
 
 def setup(b,origin,theme,role,lang='ar',width=390):
-    state={'settled':False,'reversed':False,'reject_transfer':True,'checks':[],'invoices_available':True,'open_invoices':True,'settlement_available':True,'employee_available':True}
+    state={'settled':False,'reversed':False,'reject_transfer':True,'checks':[],'invoices_available':True,'open_invoices':True,'settlement_available':True,'employee_available':True,'people_state':'ready','people_post':'processed'}
     expected={
       'expense':dict(date=DAY,category_id='operating',cash_account_id='cash',amount=30,notes='فاتورة تجريبية'),
       'transfer':dict(date=DAY,from_account_id='cash',to_account_id='bank',amount=20,fee=2),
@@ -32,8 +32,9 @@ def setup(b,origin,theme,role,lang='ar',width=390):
             if not state['invoices_available']:r.fulfill(status=503,json={'message':'fixture invoices unavailable'});return True
             r.fulfill(json=[{'id':'sale-open' if args['p_ledger']=='customer' else 'purchase-open','doc_no':'S-041' if args['p_ledger']=='customer' else 'P-041','date':DAY,'outstanding':20}] if state['open_invoices'] else []);return True
         if k=='report_workers_owners':
-            assert args['p_business']==BIZ and 'finance.manage' in perms
-            r.fulfill(json={'employees':[{'employee_id':EMP,'name':'عامل التجربة'}],'owners':[{'owner_id':OWNER,'name':'مالك التجربة'}]});return True
+            assert args=={'p_business':BIZ,'p_from':'2000-01-01','p_to':'2999-12-31'} and 'finance.manage' in perms
+            if state['people_state']=='unavailable':r.fulfill(status=503,json={'message':'fixture people unavailable'});return True
+            empty=state['people_state']=='empty';r.fulfill(json={'employees':[] if empty else [{'employee_id':EMP,'name':'عامل التجربة'}],'owners':[] if empty else [{'owner_id':OWNER,'name':'مالك التجربة'}]});return True
         if k=='report_cash_movement':
             assert args['p_business']==BIZ and 'finance.manage' in perms
             r.fulfill(json=[{'cash_account_id':'cash','closing':500},{'cash_account_id':'bank','closing':1400}]);return True
@@ -53,11 +54,16 @@ def setup(b,origin,theme,role,lang='ar',width=390):
             assert args['p_business']==BIZ and args['p_device']=='purchase-pilot-device'
             reply=[]
             for op in args['p_ops']:
-                name=op['type'];assert role in ('owner','reverse') and (role!='reverse' or name=='reverse_document') and (name in expected or name=='payment'),op
+                name=op['type'];assert role in ('owner','reverse') and (role!='reverse' or name=='reverse_document') and (name in expected or name in ('payment','upsert')),op
+                if name=='upsert':
+                    body=dict(op['payload']);assert body.pop('id') and body['row']['id'];body['row']={k:v for k,v in body['row'].items() if k!='id'};assert body in ({'table':'employees','row':{'name':'عامل جديد تجريبي','monthly_salary':1500}},{'table':'owners','row':{'name':'مالك جديد تجريبي','ownership_ratio':0.4}}),body
+                    sent.append(op);state['checks'].append(name);reply.append(dict(op_id=op['op_id'],status='processed'));continue
                 if name=='payment':
                     body=dict(op['payload']);pid=body.pop('id');assert pid and body['date']==DAY and body['amount']==30 and body['cash_account_id']=='cash';sent.append(op);reply.append(dict(op_id=op['op_id'],status='processed',result={'id':pid,'doc_no':'PAY-QA'}));continue
                 body=dict(op['payload']);pid=body.pop('id');want=dict(expected[name]);assert pid if 'id' not in want else pid==want.pop('id'),op
                 assert body==want,(body,want);sent.append(op)
+                if name in ('employee_tx','owner_tx') and state['people_post']=='rejected':
+                    reply.append(dict(op_id=op['op_id'],status='rejected',error_code='INVALID_CASH_ACCOUNT'));continue
                 if name=='transfer' and state['reject_transfer']:
                     state['reject_transfer']=False;reply.append(dict(op_id=op['op_id'],status='rejected',error_code='INSUFFICIENT_CASH'));continue
                 if name=='settle_unitemized':state['settled']=True

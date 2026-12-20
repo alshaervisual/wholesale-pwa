@@ -1347,7 +1347,6 @@ async function finance(ctx) {
     return financePage(workPanel(N('الوصول مقيّد','Access restricted'),null,'lock',h('p',{role:'alert'},N('ما عندك صلاحية لعرض عمليات الحسابات.','You do not have access to finance transactions.')),h('a',{class:'btn sec',href:'#/dashboard'},N('رجوع للرئيسية','Back to Home'))));
   }
   const sections=[['receive','قبض من زبون','Customer receipt','arrow-down-left'],['pay','دفع لمورد','Supplier payment','arrow-up-right'],['expense','تسجيل مصروف','Record an expense','receipt'],['transfer','تحويل بين حسابين','Transfer between accounts','refresh-cw'],['unitemized','مبيعات غير مفصّلة','Unitemized sales','shopping-cart'],['settle','تسوية غير المفصّلة','Settle unitemized sales','circle-check'],['workers','العمال','Employees','users'],['owners','الملاك','Owners','users'],['discount','خصم مورد','Supplier discount','tag'],['opening','رصيد افتتاحي','Opening balance','wallet'],...(allowed('documents.reverse')?[['reverse','عكس مستند','Reverse a document','undo-2']]:[])];
-  const remaining=new Set(['workers','owners']);
   const manualLink=(sales)=>allowed(sales?'sales.create':'purchases.create')?h('a',{class:'btn',href:sales?'#/finance/customer-receipt':'#/finance/supplier-pay'},iconEl('wallet'),sales?N('قبض من عميل للتوزيع اليدوي','Customer receipt with manual allocation'):N('دفعة بتوزيع يدوي','Supplier payment with manual allocation')):null;
   const content=h('div',{class:'mk-ops-stack'});let current=location.hash==='#/finance/pay'?'pay':'receive',serial=0;
   const open=h('button',{type:'button',class:'btn sec mk-ops-choose',id:'fin-choose',onclick:()=>{
@@ -1355,13 +1354,13 @@ async function finance(ctx) {
     const sheet=workSheet(live('اختَر الحركة','Choose a transaction'),null,'layout-grid',menu,null,{locale:currentLanguage()});
   }},iconEl('layout-grid'),N('تغيير الحركة','Change transaction'),iconEl('chevron-down'));
   const show=async key=>{
-    const job=++serial;current=key;const [,ar,eng,glyph]=sections.find(x=>x[0]===key),old=remaining.has(key);
+    const job=++serial;current=key;const [,ar,eng,glyph]=sections.find(x=>x[0]===key);
     const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},N('جارٍ التحميل…','Loading…')));
-    content.replaceChildren(workPanel(N(ar,eng),null,glyph,old?h('p',{class:'mk-classic-finance-language-note muted'},N('النموذج الكلاسيكي بالعربي.','This Classic form is still in Arabic.')):null,inner));
+    content.replaceChildren(workPanel(N(ar,eng),null,glyph,inner));
     const same=()=>job===serial&&inner.isConnected&&scoped();
     const form=formScope(same);
-    const render={receive:()=>h('div',{},manualLink(true),paymentForm('customer',form)),pay:()=>h('div',{},manualLink(false),paymentForm('supplier',form)),expense:()=>expenseForm(form),transfer:()=>transferForm(form),unitemized:()=>unitemizedForm(form),discount:()=>discountForm(form),workers:workersForm,owners:ownersForm,opening:()=>openingForm(form),reverse:()=>financeDocumentList(form,true),settle:()=>financeDocumentList(form,false)};
-    try{const result=await render[key]();if(job===serial)inner.replaceChildren(old?h('div',{lang:'ar',dir:'rtl'},result):result);}
+    const render={receive:()=>h('div',{},manualLink(true),paymentForm('customer',form)),pay:()=>h('div',{},manualLink(false),paymentForm('supplier',form)),expense:()=>expenseForm(form),transfer:()=>transferForm(form),unitemized:()=>unitemizedForm(form),discount:()=>discountForm(form),workers:()=>financePeople(false,form),owners:()=>financePeople(true,form),opening:()=>openingForm(form),reverse:()=>financeDocumentList(form,true),settle:()=>financeDocumentList(form,false)};
+    try{const result=await render[key]();if(job===serial)inner.replaceChildren(result);}
     catch{if(job===serial)inner.replaceChildren(h('p',{role:'alert'},N('ما قدرنا نعرض الحركة. اخترها من جديد للمحاولة.','Could not show this transaction. Choose it again to retry.')));}
     finally{inner.removeAttribute('aria-busy');}
   };
@@ -1426,21 +1425,51 @@ function unitemizedForm({copy,save:submit,same}) {
   const save=h('button',{class:'btn',id:'save-unitemized',onclick:async()=>{if(!(num(amt.value)>0))return financeToast(copy,'المبلغ مطلوب','Enter an amount greater than zero.');const op=await submit('unitemized_sale',{date:date.value,cash_account_id:cash.value,amount:num(amt.value),description:desc.value},'مبيعات غير مفصلة',['تم التسجيل','Unitemized sale recorded.'],save);if(same()&&op.status==='processed')amt.value='';}},N('حفظ','Save'));
   return h('div',{class:'mk-ops-form'},h('p',{class:'muted'},N('مبلغ مقبوض دون تفصيل أصناف: يدخل الصندوق ويبقى معلّقاً حتى تُصنَّف تكلفته من الجرد (خيار «مبيعات غير مفصلة»).','Cash received without item lines goes into the cash account. The sale remains pending until its costs are matched in stock count under Unitemized sales.')),controls(field(N('الصندوق','Cash account'),cash),field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),field(N('وصف','Description'),desc),workActions(save));
 }
-async function simpleTx(type, kind, entities, typeOpts, needCash) {
-  const e = sel(entities, '', { id: 'tx-entity' }), t = sel(typeOpts, '', { id: 'tx-type' }), cash = sel(cat.cash.map(x => [x.id, x.name]), '', { id: 'tx-cash' }), amt = numInput({ kind: 'money', value: '', attrs: { id: 'tx-amount' } }), date = dateInput(); const cg = cashGuard(cash, amt, () => ['cash_advance', 'payment', 'personal_withdrawal'].includes(t.value)); t.addEventListener('change', () => cg.update());
-  const save = h('button', { class: 'btn', id: 'save-tx', onclick: async () => { if (!(num(amt.value) > 0)) return toast('المبلغ مطلوب', 'error'); const op = await submitDoc(type, { date: date.value, [kind]: e.value, type: t.value, amount: num(amt.value), cash_account_id: cash.value }, 'حركة', 'تم التسجيل', save); if (op.status === 'processed') amt.value = ''; } }, 'حفظ');
-  return h('div', { class: 'mk-ops-form' }, controls(field('الشخص', e), field('النوع', t), h('div', {}, field('الصندوق', cash), cg), field('المبلغ', amt), field('التاريخ', date)), workActions(save));
+function financePersonEditor(owner,form){
+  // This is the existing people upsert, scoped to the active Finance form.
+  const copy=workspaceLocale(),{node:N}=copy,id=uuid(),key=owner?'ownership_ratio':'monthly_salary';
+  const title=owner?N('إضافة مالك','Add owner'):N('إضافة عامل','Add employee');
+  const name=h('input',{id:'e-name',dir:'auto',autocomplete:'off',required:true});
+  const value=numInput({kind:'qty',value:owner?1:0,attrs:{id:'e-'+key}});
+  const error=h('p',{class:'mk-catalog-error',role:'alert'}),issue=()=>error.replaceChildren(N('الاسم مطلوب.','Enter a name.'));
+  const close=h('button',{class:'btn sec',type:'button',onclick:()=>sheet.close()},N('إلغاء','Cancel'));
+  const save=h('button',{class:'btn',type:'button',id:'entity-save',onclick:async()=>{
+    error.replaceChildren();
+    if(!name.value.trim())return issue();
+    const label=(owner?'مالك ':'عامل ')+name.value.trim();
+    const op=await form.save('upsert',{table:owner?'owners':'employees',row:{id,name:name.value.trim(),[key]:num(value.value)}},label,owner?['تم تسجيل المالك','Owner recorded.']:['تم تسجيل العامل','Employee recorded.'],save);
+    if(form.same()&&!['blocked','unknown'].includes(op.status)){sheet.close();rerender();}
+  }},N('حفظ','Save'));
+  const sheet=workSheet(title,null,'users',h('div',{class:'mk-admin-form'},controls(field(N('الاسم','Name'),name),field(owner?N('نسبة الملكية (٠ إلى ١)','Ownership ratio (0 to 1)'):N('الراتب الشهري','Monthly salary'),value)),error),workActions(save,close),{locale:currentLanguage()});
+  copy.bind(()=>sheet.querySelector('.mk-ops-sheet-close').setAttribute('aria-label',copy.text('إغلاق','Close')));copy.mount(sheet);
+  const onLeave=()=>sheet.close();window.addEventListener('hashchange',onLeave,{once:true});sheet.addEventListener('close',()=>window.removeEventListener('hashchange',onLeave),{once:true});
 }
-async function workersForm() {
-  const emps = (await D.all('employees').catch(() => []));
-  let list = []; try { list = (await rpc('report_workers_owners', { p_business: B(), p_from: '2000-01-01', p_to: '2999-12-31' })).employees; } catch {}
-  const add = h('button', { class: 'btn sec', id: 'new-employee', onclick: () => entityForm('employees', 'عامل', [{ k: 'name', label: 'الاسم', req: true }, { k: 'monthly_salary', label: 'الراتب الشهري', type: 'number', def: 0 }], {}) }, '+ عامل');
-  return h('div', {}, add, list.length ? await simpleTx('employee_tx', 'employee_id', list.map(x => [x.employee_id, x.name]), [['wage_accrual', 'استحقاق أجر'], ['cash_advance', 'سلفة'], ['payment', 'دفعة']]) : h('p', { class: 'muted' }, 'أضف عاملاً أولاً (يتطلب اتصالاً لقراءة القائمة)'));
+function financePersonTransaction(owner,people,{copy,same,save:submit}){
+  const {node:N}=copy,types=owner?[['capital_contribution',N('إيداع رأس مال','Capital contribution')],['personal_withdrawal',N('سحب شخصي','Personal withdrawal')]]:[['wage_accrual',N('استحقاق أجر','Wage accrual')],['cash_advance',N('سلفة','Cash advance')],['payment',N('دفعة','Payment')]];
+  const e=sel(people,'',{id:'tx-entity',dir:'auto'}),t=sel(types,'',{id:'tx-type'}),cash=sel(cat.cash.map(x=>[x.id,x.name]),'',{id:'tx-cash',dir:'auto'}),amt=numInput({kind:'money',value:'',attrs:{id:'tx-amount'}}),date=financeDate(copy);
+  const cg=cashGuard(cash,amt,()=>['cash_advance','payment','personal_withdrawal'].includes(t.value),{copy});t.addEventListener('change',cg.update);
+  const save=h('button',{class:'btn',type:'button',id:'save-tx',onclick:async()=>{
+    const amount=num(amt.value);
+    if(!(amount>0))return financeToast(copy,'المبلغ مطلوب','Enter an amount greater than zero.');
+    const op=await submit(owner?'owner_tx':'employee_tx',{date:date.value,[owner?'owner_id':'employee_id']:e.value,type:t.value,amount,cash_account_id:cash.value},'حركة',['تم التسجيل','Transaction recorded.'],save);
+    if(same()&&op.status==='processed')amt.value='';
+  }},N('حفظ','Save'));
+  return h('div',{class:'mk-ops-form'},controls(field(owner?N('المالك','Owner'):N('العامل','Employee'),e),field(N('النوع','Type'),t),h('div',{},field(N('الصندوق','Cash account'),cash),cg),field(N('المبلغ','Amount'),amt),field(N('التاريخ','Date'),date)),workActions(save));
 }
-async function ownersForm() {
-  let list = []; try { list = (await rpc('report_workers_owners', { p_business: B(), p_from: '2000-01-01', p_to: '2999-12-31' })).owners; } catch {}
-  const add = h('button', { class: 'btn sec', id: 'new-owner', onclick: () => entityForm('owners', 'مالك', [{ k: 'name', label: 'الاسم', req: true }, { k: 'ownership_ratio', label: 'نسبة الملكية (0–1)', type: 'number', def: 1 }], {}) }, '+ مالك');
-  return h('div', {}, add, list.length ? await simpleTx('owner_tx', 'owner_id', list.map(x => [x.owner_id, x.name]), [['capital_contribution', 'إيداع رأس مال'], ['personal_withdrawal', 'سحب شخصي']]) : h('p', { class: 'muted' }, 'أضف مالكاً أولاً'));
+async function financePeople(owner,form){
+  const {copy,biz,same,canRead,access}=form,{node:N}=copy;
+  let list=null;
+  if(canRead())try{
+    const report=await rpc('report_workers_owners',{p_business:biz,p_from:'2000-01-01',p_to:'2999-12-31'},{signal:AbortSignal.timeout(12000)});
+    const rows=report?.[owner?'owners':'employees'],key=owner?'owner_id':'employee_id';
+    if(same()&&canRead()&&Array.isArray(rows)&&rows.every(row=>saleId(row?.[key])&&typeof row.name==='string'))list=rows.map(row=>[row[key],row.name]);
+  }catch{}
+  const add=h('button',{class:'btn sec',type:'button',id:owner?'new-owner':'new-employee',onclick:()=>{
+    if(!access())return financeToast(copy,'ما قدرنا نثبت صلاحية تسجيل الحركة.','Could not verify permission to record this transaction.');
+    financePersonEditor(owner,form);
+  }},iconEl('plus'),owner?N('إضافة مالك','Add owner'):N('إضافة عامل','Add employee'));
+  const unavailable=()=>h('p',{class:'muted',role:'status'},navigator.onLine?N('ما قدرنا نتحقق من القائمة. اختر الحركة من جديد للمحاولة.','Could not verify the list. Choose this transaction again to retry.'):N('اتصل بالإنترنت لعرض القائمة، وبعدين اختر الحركة من جديد.','Connect to the internet, then choose this transaction again to load the list.'));
+  return h('div',{class:'mk-ops-stack'},workActions(add),list?.length?financePersonTransaction(owner,list,form):list?h('p',{class:'muted',role:'status'},owner?N('أضف مالكاً أولاً.','Add an owner first.'):N('أضف عاملاً أولاً.','Add an employee first.')):unavailable());
 }
 const FINANCE_KINDS = [['payments','قبض ودفع','Receipts and payments'],['expenses','مصاريف','Expenses'],['cash_transfers','تحويلات','Transfers'],['employee_transactions','حركات العمال','Employee transactions'],['owner_transactions','حركات الملاك','Owner transactions'],['supplier_discounts','خصومات الموردين','Supplier discounts']];
 const FINANCE_STATUS = {posted:['مرحّل','Posted'],reversed:['معكوس','Reversed'],pending:['معلّق','Pending'],settled:['مسوّى','Settled']};
