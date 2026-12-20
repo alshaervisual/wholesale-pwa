@@ -385,8 +385,16 @@ body:has(.mk-workspace) .modal-bg .modal .btn.sec{border-color:var(--rule);backg
 .mk-retained-invoice>p{margin:0;font-size:13px}
 .mk-retained-invoice>.tw,.mk-return-controls>.tw{border:1px solid var(--rule);border-radius:var(--r-control)}
 .mk-retained-invoice>.tw :is(th,td),.mk-return-controls>.tw :is(th,td){padding:7px 6px;font-size:12px}
-.mk-return-controls{margin:0;padding:9px 10px;border:1px solid var(--rule);border-radius:var(--r-control);background:var(--ground)}
-.mk-return-controls>summary{cursor:pointer;font-weight:700;padding:4px 0}
+.mk-return-controls{display:block;margin:0;padding:5px 0;border:0;border-block-start:1px solid var(--rule);border-radius:0;background:transparent}
+.mk-return-controls>summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:700;list-style:none;color:var(--ink)}
+.mk-return-controls>summary::-webkit-details-marker{display:none}
+.mk-return-controls>summary>svg{width:16px;height:16px;flex:none;color:var(--brand)}
+.mk-return-controls>summary>svg:last-child{margin-inline-start:auto}
+.mk-return-controls[open]>summary>svg:last-child{transform:rotate(180deg)}
+.mk-return-controls>p{margin:0 0 8px;color:var(--dim)}
+:is(.mk-retained-invoice,.mk-return-controls)>.tw :is(table,thead,tbody,tr,td,th){background:transparent;color:var(--ink);box-shadow:none;border-color:var(--rule)}
+:is(.mk-retained-invoice,.mk-return-controls)>.tw th{color:var(--dim)}
+.mk-return-controls .btn.bad{min-height:44px}
 .mk-return-controls .ret-qty{max-width:105px;min-height:40px}
 .mk-return-controls .u-hint:empty{display:none}
 .mk-return-controls .btn.bad{margin-top:8px}

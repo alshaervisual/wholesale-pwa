@@ -176,7 +176,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     }
   }
   const status=h('p',{class:'u-hint',role:'status'});
-  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'return-toggle'},'تسجيل مرتجع'),h('p',{class:'muted'},kind==='sale'?'يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.':'يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.'),
+  const returnControl=mayReturn()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'return-toggle'},iconEl('undo-2'),'تسجيل مرتجع',iconEl('chevron-down')),h('p',{class:'muted'},kind==='sale'?'يرجع الصنف لنفس الدفعات بتكلفته الأصلية. الخادم يتحقق من الكمية اللي ممكن ترجع.':'يخرج المرتجع من الدفعة الأصلية فقط. الخادم يتحقق من الكمية اللي ممكن ترجع.'),
     dataTable([['الصنف',r=>r.name],['كمية الفاتورة',r=>fmt(r.qty,3),'num'],['كمية المرتجع',r=>h('input',{class:'ret-qty num',type:'text',inputmode:'decimal',dir:'ltr','aria-label':'كمية مرتجع '+r.name,dataset:{line:r.line_id}})]],inv.items),status,
     h('button',{class:'btn bad',id:'save-return',onclick:async ev=>{
       const selected=[];const seen=new Set();
@@ -194,7 +194,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       await commitReturn(ev,mayReturn,kind==='sale'?'sales_return':'purchase_return',body,review,'مرتجع','تم تسجيل المرتجع',status);
     }},'اعتماد المرتجع')):null;
   const reversalStatus=h('p',{class:'u-hint',role:'status'});
-  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'reverse-toggle'},'عكس الفاتورة بالكامل'),h('p',{class:'muted'},'يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.'),
+  const reverseControl=canReverse()&&!isOld?h('details',{class:'noprint mk-workspace mk-return-controls'},h('summary',{id:'reverse-toggle'},iconEl('undo-2'),'عكس الفاتورة بالكامل',iconEl('chevron-down')),h('p',{class:'muted'},'يُسجَّل مرتجع لكل اللي ما رجع قبل. السبب إلزامي ويُحفظ في سجل التدقيق.'),
     field('سبب العكس',h('input',{id:'reverse-reason',placeholder:'ثلاثة أحرف على الأقل'})),reversalStatus,
     h('button',{class:'btn bad',id:'save-reverse',onclick:async ev=>{
       const reason=m.el.querySelector('#reverse-reason').value.trim();if(reason.length<3)return toast('اكتب سبب العكس','error');
