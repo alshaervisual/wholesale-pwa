@@ -64,15 +64,15 @@ export function mountReportsBoard({ctx,business,active,permitted,read,select,app
   const typeLabels=()=>({'':L('كل الحركات'),customer:L('عملاء'),supplier:L('موردون'),both:L('جهات بالصفتين'),landed:L('مرتبطة بالمخزون'),operating:L('تشغيلية')});
   const fresh=()=>snapshot&&alive()&&current()&&frame.isConnected&&navigator.onLine&&Date.now()-checkedAt<120000;
   const exportBtn=filterAction(L('معاينة وتصدير'),async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;
-    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&doc===snapshot)await showReportExport(doc,{fresh:()=>fresh()&&doc===snapshot,signal});}finally{exporting=false;}
+    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&doc===snapshot)await showReportExport(doc,{fresh:()=>fresh()&&doc===snapshot,signal,businessId:business.id,read});}finally{exporting=false;}
   },'report-export','download');exportBtn.disabled=true;
   const reportLegacy=cfg?h('a',{class:'mp-outline',href:classic(cfg[4],dated?a:null)},L('التقرير القديم والتصدير')):null;
   const drawScope=()=>{periodLabel.textContent=dated?(isTwo?dateLabel(a)+' / '+dateLabel(b):dateLabel(a)):L('لقطة حالية');
     if(reportLegacy)reportLegacy.href=classic(cfg[4],dated?a:null)+(isTwo?'&f2='+b.from+'&t2='+b.to:'');
     chips.replaceChildren(...[dimension&&typeLabels()[dimension]?filterChip(L('التصفية'),typeLabels()[dimension]):null,sort==='name'?filterChip(null,L('الترتيب بالاسم')):null,...(view==='cash'&&cashChoice?[filterChip(L('الصندوق'),cashChoice==='all'?L('بعملة المنشأة'):accountsOptions.find(([id])=>id===cashChoice)?.[1]||L('غير متاح'))]:[])].filter(Boolean));
   };
-  const book=(columns,rows,extras=[],totals=[])=>{
-    snapshot={locale:lang,title,business:business.name,name:'report-'+view+(dated?'-'+a.from+'-'+a.to:''),scope:[periodLabel.textContent,...extras],totals,columns,rows};checkedAt=Date.now();exportBtn.disabled=false;
+  const book=(columns,rows,extras=[],totals=[],visual=null)=>{
+    snapshot={locale:lang,title,business:business.name,name:'report-'+view+(dated?'-'+a.from+'-'+a.to:''),scope:[periodLabel.textContent,...extras],totals,columns,rows,visual};checkedAt=Date.now();exportBtn.disabled=false;
   };
   const picker=reportFilters({dated,extraDate:isTwo,locale:()=>lang,get:()=>({...a,f2:b.from,t2:b.to,cash:cashChoice,type:dimension,sort}),defaults:()=>({...filterDefault(),f2:previousMonth().from,t2:previousMonth().to,cash:'all',type:'',sort:'source'}),
     dimensions:()=>[...(view==='cash'&&accountsOptions.length?[['cash',L('الصندوق'),[['all',L('كل الصناديق بعملة المنشأة')],...accountsOptions]]]:[]),
@@ -135,7 +135,8 @@ export function mountReportsBoard({ctx,business,active,permitted,read,select,app
         out=[c.products.length?h('div',{class:'mp-edit-line'},field(L('الصنف'),choice),warning,action(L('اعرض حركة الصنف'),()=>{if(!c.products.some(x=>x.id===choice.value)){warning.textContent=L('اختَر صنف أولاً.');return;}location.hash='#/items/file/'+choice.value+'/moves?from='+range.from+'&to='+range.to;},'package')):empty(L('ما في أصناف فعّالة مؤكدة.'))];
       }else if(view==='balances'){
         const data=verifiedPartyAccounts(await read('report_debts',base,opt)).filter(r=>!dimension||r.type===dimension);if(sort==='name')data.sort((x,y)=>x.name.localeCompare(y.name,'ar')||x.party_id.localeCompare(y.party_id));const owing=data.reduce((n,r)=>n+Math.max(0,r.balance),0),owe=data.reduce((n,r)=>n+Math.max(0,-r.balance),0);
-        pendingBook=[[L('الجهة'),L('النوع'),L('الرصيد')],data.map(x=>[x.name,typeLabels()[x.type],Number(x.balance)]),[L('العملة: ')+business.currency,L('نوع الجهة: ')+(dimension?typeLabels()[dimension]:L('كل الجهات')),L('الموجب إلنا، والسالب علينا')],[[L('إلنا'),round(owing)],[L('علينا'),round(owe)]]];
+        pendingBook=[[L('الجهة'),L('النوع'),L('الرصيد')],data.map(x=>[x.name,typeLabels()[x.type],Number(x.balance)]),[L('العملة: ')+business.currency,L('نوع الجهة: ')+(dimension?typeLabels()[dimension]:L('كل الجهات')),L('الموجب إلنا، والسالب علينا')],[[L('إلنا'),round(owing)],[L('علينا'),round(owe)]],{kind:'balances',company:{currency:business.currency},summaryScope:[
+          {label:mkText('نوع التقرير','Report type',lang),val:L('لقطة حالية')},{label:L('نوع الجهة'),val:dimension?typeLabels()[dimension]:L('كل الجهات')},{label:mkText('العملة','Currency',lang),val:business.currency,direction:'ltr'}],note:L('الموجب إلنا، والسالب علينا')}];
         out=[data.length?metrics(val(L('إلنا'),money(round(owing))),val(L('علينا'),money(round(owe)))):empty(L('ما في أرصدة غير صفرية حسب التقرير.')),data.length?links(data.map(x=>row(x.name,({supplier:L('مورد'),customer:L('عميل'),both:L('عميل ومورد')})[x.type],'users','#/reports/statement/'+x.party_id+(x.type==='supplier'?'/suppliers':'/customers'),money(Math.abs(x.balance)),x.balance>0?L('مدين لنا'):L('دائن علينا')))):null,note(L('يعرض التقرير الرصيد غير الصفري. الطرف ذو الصفتين بينحسب مرة واحدة.'))];
       }else if(view==='cash'){
         const [report,raw]=await Promise.all([read('report_cash_movement',q,opt),select('cash_accounts',new URLSearchParams({select:'id,business_id,name,currency_code,is_active',business_id:'eq.'+business.id,order:'name.asc',limit:'1000'}).toString(),opt)]);

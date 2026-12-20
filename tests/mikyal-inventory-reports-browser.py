@@ -32,7 +32,9 @@ try:
    p.evaluate("location.hash='#/reports/counts'");expect(board.get_by_role('heading',name='Stock counts and damage',exact=True)).to_be_visible();expect(body).to_contain_text('CNT-018');expect(body).to_contain_text('تلف عبوة');expect(body).to_contain_text('Posted stock counts');expect(body).to_contain_text('Damage events');expect(board.get_by_role('link',name='أرز بسمتي',exact=False)).to_have_attribute('href','#/items/file/b4ab0d9a-71e2-4e72-bba7-9b9322c95c82/moves?from=2026-12-01&to=2026-12-19');shot('counts-en')
    board.get_by_role('button',name='Filter and sort',exact=True).click();shot('count-filters-en');sheet.locator('#filter-type').select_option('damage');sheet.get_by_role('button',name='Apply').click();expect(body).not_to_contain_text('CNT-018');expect(body).to_contain_text('تلف عبوة');shot('damage-en')
    board.locator('#report-export').click();dlg=p.get_by_role('dialog',name='Report preview');expect(dlg.locator('canvas')).to_be_visible();shot('count-preview-en');
-   with p.expect_download() as grab:dlg.get_by_role('button',name='CSV',exact=True).click()
+   dlg.locator('#report-export-options').click()
+   with p.expect_download() as grab:p.locator('#report-export-menu #report-csv').click()
+   p.keyboard.press('Escape')
    csv=grab.value.path().read_text(encoding='utf-8-sig');assert 'Movement' in csv and 'تلف عبوة' in csv and 'CNT-018' not in csv and ',-2,' in csv
    dlg.locator('header button').click();p.evaluate('window.__testClock=Date.now;Date.now=()=>window.__testClock()+121000');switch();expect(board).to_have_attribute('dir','rtl');expect(board.locator('#report-export')).to_be_disabled();switch();expect(board).to_have_attribute('dir','ltr');expect(board.locator('#report-export')).to_be_disabled();p.evaluate('Date.now=window.__testClock');c.set_offline(True);expect(body).to_contain_text('A verified report needs an internet connection');expect(board.locator('#report-export')).to_be_disabled();shot('counts-offline-en');assert not ops and not err,(ops,err);c.close()
   c,p,calls,err,ops,known,state=t.setup(b,origin,inventory=True);p.evaluate("()=>{localStorage.setItem('mikyal.home.language','en');location.hash='#/reports/stock-report'}");expect(p.get_by_role('alert')).to_contain_text('Your account needs cost report access');assert not [args for k,args in calls if k in ('report_stock','report_counts_damage','damage_events')];assert not ops and not err;c.close()
@@ -40,9 +42,11 @@ try:
    c,p,calls,err,ops,known,state=t.setup(b,origin,390,theme,role='manager',inventory=True,inventory_reports=True,height=844);board=p.locator('.mk-inventory-report');body=board.locator('.mp-inv-report-content');label=f'390-{theme}'
    p.evaluate("location.hash='#/reports/stock-report'");expect(body).to_contain_text('3,528.00 ILS');shot('stock-ar');board.locator('#report-filters').click();sheet=board.get_by_role('dialog',name='تصفية وفرز');expect(sheet).to_be_visible();shot('stock-filters-ar');sheet.locator('header button').click()
    p.evaluate("location.hash='#/reports/counts'");expect(body).to_contain_text('CNT-018');shot('counts-ar');board.locator('#report-filters').click();expect(sheet).to_be_visible();shot('count-filters-ar');sheet.locator('#filter-type').select_option('damage');sheet.get_by_role('button',name='تطبيق').click();expect(body).not_to_contain_text('CNT-018');expect(body).to_contain_text('تلف عبوة');shot('damage-ar');board.locator('#report-export').click();dlg=p.get_by_role('dialog',name='معاينة التقرير');expect(dlg.locator('canvas')).to_be_visible();shot('count-preview-ar');dlg.locator('header button').click();c.set_offline(True);expect(body).to_contain_text('التقرير المؤكد يحتاج إنترنت');shot('counts-offline-ar');assert not ops and not err;c.close()
-  ref=b.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1.3,reduced_motion='reduce');file=root/'Mikyal-Phase5-Apple-preview.html'
-  for theme in ('light','dark'):
-   for view in ('stock-report','counts'):
-    ref.goto(file.as_uri()+f'?view={view}&mode={theme}');ref.evaluate('document.fonts.ready');ref.evaluate('window.scrollTo(0,0)');ref.screenshot(path=out/f'board-{view}-{theme}.png',animations='disabled',full_page=True);
+  file=root/'Mikyal-Phase5-Apple-preview.html'
+  if file.is_file():
+   ref=b.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1.3,reduced_motion='reduce')
+   for theme in ('light','dark'):
+    for view in ('stock-report','counts'):
+     ref.goto(file.as_uri()+f'?view={view}&mode={theme}');ref.evaluate('document.fonts.ready');ref.evaluate('window.scrollTo(0,0)');ref.screenshot(path=out/f'board-{view}-{theme}.png',animations='disabled',full_page=True);
   print('Inventory reports passed: warehouse scope and stale quantities, signed separate count and damage sections, exact scoped links, range/empty/unavailable, themes, role gate and no writes.')
 finally:server.shutdown()

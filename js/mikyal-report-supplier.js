@@ -10,7 +10,7 @@ const nameFor={purchase:'supplier-purchases',payment:'supplier-payments'};
 const enSort={newest:'Newest first',oldest:'Oldest first',highest:'Highest amount first',lowest:'Lowest amount first'};
 const enCols={purchase:['Date','Document no.','Supplier','Warehouse','Amount','Currency'],payment:['Date','Document no.','Supplier','Cash account','Amount','Currency']};
 const statuses={offline:['التقرير المؤكد يحتاج إنترنت.','Connect to the internet to verify the report.'],loading:['جارٍ التحقق من التقرير…','Verifying the report…'],wide:['النتيجة كبيرة. اختَر فترة أقصر أو مورد واحد.','Too many results. Choose a shorter date range or one supplier.'],selection:['ما قدرنا نتحقق من المورد أو الحساب المختار. عدّل التصفية.','Could not verify the selected supplier or account. Change the filters.'],invalid:['ما قدرنا نتحقق من كل البيانات، التصدير غير متاح.','Could not verify all report data. Export is unavailable.']};
-export function mountSupplierReport({ctx,business,active,applyTheme,kind,select,params,canOpen}){
+export function mountSupplierReport({ctx,business,active,applyTheme,kind,read,select,params,canOpen}){
   let lang=currentLanguage();const T=(ar,en)=>mkText(ar,en,lang);
   const {frame,body,header,more,setLanguage}=reportFrame({ctx,business,applyTheme,language:lang,modifier:'mk-report-details',onLanguage(next,sheet){lang=next;sheet.close();paint();}});
   const life=new AbortController();let job,choices,snapshot,verified,phase='loading',checkedAt=0,exporting=false;
@@ -25,7 +25,7 @@ export function mountSupplierReport({ctx,business,active,applyTheme,kind,select,
   const exportBtn=filterAction('معاينة وتصدير',async()=>{
     if(!fresh()||exporting)return;
     exporting=true;const frozen=snapshot;
-    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&frozen===snapshot)await showReportExport(frozen,{fresh:()=>fresh()&&snapshot===frozen,signal:life.signal});}
+    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&frozen===snapshot)await showReportExport(frozen,{fresh:()=>fresh()&&snapshot===frozen,signal:life.signal,businessId:business.id,read});}
     finally{exporting=false;}
   },'report-export','download');exportBtn.disabled=true;
   const picker=reportFilters({get:()=>filters,defaults,locale:()=>lang,onApply:next=>{filters=next;const p=new URLSearchParams(filters);history.replaceState(history.state,'','#/reports/'+nameFor[kind]+'?'+p);load();},

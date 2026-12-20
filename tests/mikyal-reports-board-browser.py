@@ -73,7 +73,9 @@ try:
     if k=='reports':expect(page.get_by_role('link',name='Inventory value',exact=False)).to_be_visible();expect(page.get_by_role('link',name='Stock counts and damage',exact=False)).to_be_visible()
     if k=='pnl':
      page.get_by_role('button',name='Preview and export').click();dlg=p.get_by_role('dialog',name='Report preview');expect(dlg.locator('canvas')).to_be_visible();grab('pnl-preview-en',True)
-     with p.expect_download() as downloaded:dlg.locator('#report-csv').click()
+     dlg.locator('#report-export-options').click()
+     with p.expect_download() as downloaded:p.locator('#report-export-menu #report-csv').click()
+     p.keyboard.press('Escape')
      data=Path(downloaded.value.path()).read_text(encoding='utf-8-sig');assert all(v in data for v in ('Profit and loss','Net sales','18420','Net profit','5340','Currency: ILS')) and '999999' not in data,data;dlg.get_by_role('button',name='Close').click()
     if k=='comparison':
      page.get_by_role('button',name='Filter and sort').click();sheet=page.get_by_role('dialog',name='Filter and sort');expect(sheet).to_be_visible();grab('comparison-period-en',True);sheet.locator('#filter-f2').fill('2026-11-20');sheet.get_by_role('button',name='Apply').click();expect(sheet.get_by_role('alert')).to_contain_text('The start date must be on or before the end date');sheet.get_by_role('button',name='Cancel').click()

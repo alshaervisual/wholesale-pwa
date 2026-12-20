@@ -52,7 +52,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   const sheet=picker.sheet,show=filterAction(L('تصفية وفرز',"Filter and sort"),picker.open,'report-filters');
   const fresh=()=>snapshot&&frame.isConnected&&here()&&navigator.onLine&&Date.now()-checkedAt<120000;
   const exp=filterAction(L('معاينة وتصدير',"Preview and export"),async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;
-    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&snapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&snapshot===doc,signal});}finally{exporting=false;}
+    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&snapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&snapshot===doc,signal,businessId:business.id,read});}finally{exporting=false;}
   },'report-export','download');exp.disabled=true;
   const control=reportToolbar(scopeLabel,show,exp);
   const make=(columns,rows,totals)=>{snapshot={locale:lang,title:title(),business:business.name,name:'report-'+kind+(reportStock?'':'-'+period.from+'-'+period.to),scope:[reportStock?L('لقطة حالية · ',"Current snapshot · ")+scopeLabel.textContent:lang==='en'?purchaseRangeLabel(period.from,period.to,lang):filterDateLabel(period),...reportStock?[L('العملة: ',"Currency: ")+code]:[L('نوع الحركة: ',"Movement type: ")+(type==='count'?L('الجرد فقط',"Counts only"):type==='damage'?L('التالف فقط',"Damage only"):L('الجرد والتالف',"Stock counts and damage"))]],totals,columns,rows};exp.disabled=!fresh();};

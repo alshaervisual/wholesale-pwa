@@ -38,7 +38,9 @@ try:
        board.locator('.mp-dock .mk-pill-nav button').click();board.locator('.mk-shared-more[open] .mk-more-language').click();expect(board).to_have_attribute('dir',direction);p.keyboard.press('Escape');expect(body).not_to_contain_text('P-00322');expect(body).to_contain_text('S-01042')
       assert not [x for x in calls[len(before):] if x[0] in ('sync_pull','report_item_movement')]
      board.locator('#report-export').click();dlg=p.get_by_role('dialog',name='Report preview');expect(dlg.locator('canvas')).to_be_visible();shot('product-move-preview')
-     with p.expect_download() as download:dlg.get_by_role('button',name='CSV',exact=True).click()
+     dlg.locator('#report-export-options').click()
+     with p.expect_download() as download:p.locator('#report-export-menu #report-csv').click()
+     p.keyboard.press('Escape')
      csv=download.value.path().read_text(encoding='utf-8-sig');assert 'Product movements: أرز بسمتي' in csv and 'Sale,-24,S-01042' in csv and 'P-00322' not in csv and 'Full closing balance,48' in csv;dlg.locator('header button').click()
     if tab=='suppliers':expect(body).to_contain_text('توريدات الوادي')
     if tab=='refs':
@@ -56,10 +58,12 @@ try:
     if tab=='refs':
      board.get_by_role('button',name='تاريخ مراجعة فاتورة البيع',exact=False).click();history=board.get_by_role('dialog',name='تاريخ مراجعة فاتورة البيع');expect(history).to_contain_text('ما في تعديلات مسجّلة');p.screenshot(path=out/f'app-invoice-refs-history-ar-{label}.png',animations='disabled');history.locator('header button').click();c.set_offline(True);expect(body).to_contain_text('الملف المؤكد يحتاج إنترنت');p.screenshot(path=out/f'app-product-offline-ar-{label}.png',animations='disabled');
    assert not ops and not err,(ops,err);c.close()
-  ref=b.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1.3,reduced_motion='reduce');file=root/'Mikyal-Phase5-Apple-preview.html'
-  for theme in ('light','dark'):
-   for view in ('product','product-moves','product-units','product-suppliers','invoice-refs'):
-    ref.goto(file.as_uri()+f'?view={view}&mode={theme}');ref.evaluate('document.fonts.ready');ref.evaluate('window.scrollTo(0,0)');ref.screenshot(path=out/f'board-{view}-{theme}.png',animations='disabled',full_page=True);
-    if view=='product':ref.locator('[data-sheet="period"]').first.evaluate('el=>el.click()');ref.screenshot(path=out/f'board-product-sheet-{theme}.png',animations='disabled');
+  file=root/'Mikyal-Phase5-Apple-preview.html'
+  if file.is_file():
+   ref=b.new_page(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1.3,reduced_motion='reduce')
+   for theme in ('light','dark'):
+    for view in ('product','product-moves','product-units','product-suppliers','invoice-refs'):
+     ref.goto(file.as_uri()+f'?view={view}&mode={theme}');ref.evaluate('document.fonts.ready');ref.evaluate('window.scrollTo(0,0)');ref.screenshot(path=out/f'board-{view}-{theme}.png',animations='disabled',full_page=True);
+     if view=='product':ref.locator('[data-sheet="period"]').first.evaluate('el=>el.click()');ref.screenshot(path=out/f'board-product-sheet-{theme}.png',animations='disabled');
   print('Product profile passed: overview/units/movement/suppliers/references, both themes and wide layout, role gating, exact links and no writes.')
 finally:server.shutdown()

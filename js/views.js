@@ -1954,7 +1954,7 @@ async function reports(ctx) {
   if(view==='supplier-purchases'||view==='supplier-payments'){
     const active=()=>permitted('reports.view');
     if(!business||!active())return workspace(mkText('التقارير','Reports'),mkText('الموردون','Suppliers'),mkText('ما عندك صلاحية لعرض التقرير.','You do not have access to this report.'),'lock',h('a',{class:'btn sec',href:'#/reports'},mkText('رجوع للتقارير','Back to reports')));
-    return mountSupplierReport({ctx,business,active,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:view==='supplier-purchases'?'purchase':'payment',select:dbSelect,params,canOpen:()=>permitted('purchases.create')});
+    return mountSupplierReport({ctx,business,active,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:view==='supplier-purchases'?'purchase':'payment',read:rpc,select:dbSelect,params,canOpen:()=>permitted('purchases.create')});
   }
   if(view==='classic'){
     const requested=REPORTS.some(([key])=>partyId===key)?partyId:'summary';const allowed=classicDatedAccess;

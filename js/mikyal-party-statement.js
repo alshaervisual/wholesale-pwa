@@ -91,7 +91,7 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
   const period=picker.sheet,periodBtn=filterAction('تصفية وفرز',picker.open,'report-filters');periodBtn.setAttribute('aria-haspopup','dialog');
   const fresh=()=>snapshot&&active()&&shell.isConnected&&!signal.aborted&&navigator.onLine&&Date.now()-checkedAt<120000;
   const expBtn=filterAction('معاينة وتصدير',async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;
-    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&snapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&snapshot===doc,signal});}finally{exporting=false;}
+    try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&snapshot===doc)await showReportExport(doc,{fresh:()=>fresh()&&snapshot===doc,signal,businessId:biz,read});}finally{exporting=false;}
   },'report-export','download');expBtn.disabled=true;
   const chips=h('div',{class:'mp-report-chips'});
   const body=h('div',{class:'mp-statement-content'});
