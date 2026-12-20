@@ -44,7 +44,7 @@ with sync_playwright() as pw:
  def apply():sheet.locator('#report-filter-apply').click()
  def show():root.locator('#run-report').click()
  def download(sel):
-  with page.expect_download() as pending:root.locator(sel).click()
+  with page.expect_download() as pending:page.locator('#classic-report-export-trigger').click();root.locator(sel).click()
   return pending.value
  def capture(label):
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');page.evaluate('document.fonts.ready');page.mouse.move(2,2);page.evaluate('window.scrollTo(0,0);document.activeElement.blur()')
@@ -63,7 +63,7 @@ with sync_playwright() as pw:
  d=download('#exp-xlsx');assert d.suggested_filename==L('تقرير-counts.xlsx','report-counts.xlsx');
  with zipfile.ZipFile(d.path()) as z:
   xml=z.read('xl/worksheets/sheet1.xml').decode();assert sku in xml and count not in xml and 'عبوة' not in xml and 'rdp-entered-units' not in xml
- page.evaluate('()=>{window.print=()=>window.timesPrinted=(window.timesPrinted??0)+1}');root.locator('#exp-pdf').click();assert page.evaluate('window.timesPrinted')==1
+ page.evaluate('()=>{window.print=()=>window.timesPrinted=(window.timesPrinted??0)+1}');page.locator('#classic-report-export-trigger').click();root.locator('#exp-pdf').click();assert page.evaluate('window.timesPrinted')==1
  page.emulate_media(media='print');expect(root.locator('#run-report')).to_be_hidden();expect(data.locator('thead')).to_have_count(2);expect(data.get_by_text(count)).to_be_visible();expect(data.get_by_text(sku)).to_be_visible()
  if output and (lang,theme,width)==('en','light',1280):page.pdf(path=output/'dated-counts-print.pdf',format='A4',prefer_css_page_size=True)
  page.emulate_media(media='screen');open_period();sheet.locator('#filter-quick-dates').select_option('0');apply();expect(data).not_to_contain_text(sku);assert len(requests)==before;open_period();range_values(start,end);apply();assert len(requests)==before

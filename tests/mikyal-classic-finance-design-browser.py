@@ -27,7 +27,7 @@ with sync_playwright() as w:
   root.locator('#rdp-filter-period').click();expect(sheet).to_be_visible();assert p.locator('.chips').count()==0
   sheet.locator('#filter-mode').select_option('range');sheet.locator('#filter-from').fill(start);sheet.locator('#filter-to').fill(stop);sheet.locator('#report-filter-apply').click();expect(sheet).to_be_hidden()
  def download(id):
-  with p.expect_download() as pending:root.locator(id).click()
+  with p.expect_download() as pending:p.locator('#classic-report-export-trigger').click();root.locator(id).click()
   return pending.value
  for target,record,headers,values,metric in [('cash',cash1,[L('الحساب','Account'),L('افتتاحي','Opening balance'),L('داخل','Money in'),L('خارج','Money out'),L('ختامي','Closing balance')],[[cash1,'1200','835.25','410.5','1624.75'],[cash2,'75','0','125','-50']],'1,574.75'),('expenses',exp1,[L('التصنيف','Category'),L('الإجمالي','Total'),L('يضاف للتكلفة','Added to stock cost')],[[exp1,'245.5',L('نعم','Yes')],[exp2,'120',''],[exp3,'0','']],'365.5')]:
   phase='ready'
@@ -43,7 +43,7 @@ with sync_playwright() as w:
   file=download('#exp-xlsx');assert file.suggested_filename==L('تقرير','report')+'-'+target+'.xlsx'
   with zipfile.ZipFile(file.path()) as z:
    x=z.read('xl/worksheets/sheet1.xml').decode();assert record in x and headers[0] in x
-  p.evaluate('window.print=()=>window.printed=true');root.locator('#exp-pdf').click();assert p.evaluate('window.printed');p.emulate_media(media='print');expect(root.locator('#run-report')).to_be_hidden();expect(R.get_by_text(record,exact=True)).to_be_visible();p.emulate_media(media='screen')
+  p.evaluate('window.print=()=>window.printed=true');p.locator('#classic-report-export-trigger').click();root.locator('#exp-pdf').click();assert p.evaluate('window.printed');p.emulate_media(media='print');expect(root.locator('#run-report')).to_be_hidden();expect(R.get_by_text(record,exact=True)).to_be_visible();p.emulate_media(media='screen')
   p.evaluate("l=>{localStorage.setItem('mikyal.home.language',l);window.dispatchEvent(new CustomEvent('mikyal:language',{detail:{language:l}}))}",L('en','ar'));expect(root).to_have_attribute('lang',L('en','ar'));expect(R.get_by_text(record,exact=True)).to_be_visible();assert len(requests)==before+1;p.evaluate("l=>{localStorage.setItem('mikyal.home.language',l);window.dispatchEvent(new CustomEvent('mikyal:language',{detail:{language:l}}))}",lang)
   root.locator('#rdp-filter-period').click();sheet.locator('#filter-quick-dates').select_option('0');sheet.locator('#report-filter-apply').click();expect(R).not_to_contain_text(record);assert len(requests)==before+1;dates()
   for phase in ('empty','invalid','failed'):

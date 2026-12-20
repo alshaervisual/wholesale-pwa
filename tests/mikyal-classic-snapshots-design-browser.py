@@ -28,12 +28,12 @@ with sync_playwright() as w:
  def capture(label):
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth');p.evaluate('document.fonts.ready');p.mouse.move(2,2);p.evaluate('window.scrollTo(0,0);document.activeElement.blur()');p.screenshot(path=out/f'{label}-{lang}-{theme}-{width}.png',animations='disabled')
  def export(code,rows,token):
-  with p.expect_download() as d:root.locator('#exp-csv').click()
+  with p.expect_download() as d:p.locator('#classic-report-export-trigger').click();root.locator('#exp-csv').click()
   file=d.value;assert file.suggested_filename==f"{L('تقرير','report')}-{code}.csv"
   assert list(csv.reader(file.path().open(encoding='utf-8-sig')))==rows
-  with p.expect_download() as d:root.locator('#exp-xlsx').click()
+  with p.expect_download() as d:p.locator('#classic-report-export-trigger').click();root.locator('#exp-xlsx').click()
   with zipfile.ZipFile(d.value.path()) as z:assert token in z.read('xl/worksheets/sheet1.xml').decode()
-  p.evaluate('window.print=()=>window.didPrint=true');root.locator('#exp-pdf').click();assert p.evaluate('window.didPrint');p.emulate_media(media='print');expect(root.locator('#run-report')).to_be_hidden();expect(R.get_by_role('table')).to_be_visible();p.emulate_media(media='screen')
+  p.evaluate('window.print=()=>window.didPrint=true');p.locator('#classic-report-export-trigger').click();root.locator('#exp-pdf').click();assert p.evaluate('window.didPrint');p.emulate_media(media='print');expect(root.locator('#run-report')).to_be_hidden();expect(R.get_by_role('table')).to_be_visible();p.emulate_media(media='screen')
  mount('debts');assert not calls;run();expect(R.get_by_text(name,exact=True)).to_be_visible();expect(R.get_by_text('-716.25',exact=True)).to_be_visible();expect(R.get_by_text('716.25',exact=True)).to_be_visible();expect(R.get_by_text(name3,exact=True)).to_be_visible();capture('balances')
  export('debts',[[L('الطرف','Account'),L('النوع','Type'),L('الرصيد (موجب = مدين لنا)','Balance (positive means owed to us)')],[name,L('زبون','Customer'),'2048.735'],[name2,L('مورد','Supplier'),'-716.25'],[name3,L('زبون ومورد','Customer and supplier'),'0']],name3)
  for phase in ('empty','invalid','error'):

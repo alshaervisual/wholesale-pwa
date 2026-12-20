@@ -1,6 +1,6 @@
 import {classicStatementExportPaper,statementIdentity,issuerDetails} from './mikyal-statement-export-paper.js';
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
-import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
+import {datedClassicPaper,datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicReportExportMenu,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
@@ -2117,8 +2117,9 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     }catch{if(current(ctrl,id,range))reset('failed');}
   }
   const chips=h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();reset();}},N(ar,['Today','This week','This month','Last month','This year'][i]))));
+  const legacyMenu=!paper&&classicReportExportMenu({N,controls:[xls,csv,printControl],statement:true});
   if(paper)root.append(...classicStatementControls({N,bind,party,from,to,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),reset:()=>reset(),run:runBtn,exportTrigger,out}),exportSheet,shareSheet);
-  else root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party),runBtn),h('div',{class:'row noprint mk-classic-statement-exports'},xls,csv,printControl),out);
+  else root.append(chips,h('div',{class:'row noprint mk-classic-statement-controls'},field(N('من','From'),from),field(N('إلى','To'),to),field(N('الطرف','Account'),party)),h('div',{class:'noprint classic-export-actions'},runBtn,legacyMenu.trigger,legacyMenu.sheet),out);
   for(const field of [from,to,party])field.addEventListener('change',()=>reset(),{signal});
   window.addEventListener('offline',()=>reset('offline'),{signal});window.addEventListener('online',()=>reset(),{signal});
   window.addEventListener('hashchange',()=>{stopImage();closeShare();closeExport();life.abort();request?.abort();},{once:true,signal});
@@ -2246,7 +2247,7 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
     const filename=T('تقرير','report')+'-'+k;
     download(`${filename}.${type}`,type==='csv'?toCsv(rows):toXlsx(rows,k));
   };
-  const ex=h('div',{class:'row noprint'},h('button',{class:'btn sm sec',id:'exp-xlsx',onclick:()=>exportRows('xlsx')},'Excel'),h('button',{class:'btn sm sec',id:'exp-csv',onclick:()=>exportRows('csv')},'CSV'),h('button',{class:'btn sm sec',id:'exp-pdf',onclick:()=>{if(active())printPage();}},N('PDF / طباعة','PDF / Print')));
+  const menu=classicReportExportMenu({N,exportRows,print:()=>{if(active())printPage();}});
   const chips=hasRange?h('div',{class:'chips noprint',style:'margin-bottom:12px;flex-wrap:wrap'},PRESETS.map(([ar,fn],i)=>h('button',{type:'button',class:'chip',onclick:()=>{[from.value,to.value]=fn();if(k==='summary'||k==='compare')run();}},N(ar,['Today','This week','This month','Last month','This year'][i])))):null;
   const life=new AbortController(),{signal}=life;
   window.addEventListener('syncstate',()=>{if(out.isConnected&&!active())clear('denied');},{signal});
@@ -2255,9 +2256,9 @@ function reportTab(k,initialPeriod,{copy,biz,active,paper=false}){
   const container=out;const observer=new MutationObserver(()=>{if(!container.isConnected){observer.disconnect();dispose();life.abort();request?.abort();}});
   setTimeout(()=>{const card=out.parentElement;if(card?.parentElement&&out.isConnected)observer.observe(card.parentElement,{childList:true});else{dispose();life.abort();}},0);
   if(k==='summary'||k==='compare')setTimeout(()=>{if(out.isConnected)run();},0);
-  if(paper&&!hasRange)return classicSnapshotActions({N,run,exportRows,print:()=>{if(active())printPage();},out});
-  if(paper)return datedActions({N,bind,from,to,secondFrom:f2,secondTo:t2,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary'||k==='compare',run,exportRows,print:()=>{if(active())printPage();},out});
-  return h('div',{class:'card'},chips,h('div',{class:'row noprint'},hasRange?[field(N('من','From'),from),field(N('إلى','To'),to)]:null,extra,h('button',{class:'btn',type:'button',id:'run-report',onclick:run},N('عرض','Show report'))),ex,out);
+  if(paper&&!hasRange)return classicSnapshotActions({N,run,menu,out});
+  if(paper)return datedActions({N,bind,from,to,secondFrom:f2,secondTo:t2,quickDates:()=>PRESETS.map(([ar,fn],i)=>[String(i),T(ar,['Today','This week','This month','Last month','This year'][i]),fn]),onPeriodChange:()=>clear(),autoRunShortcut:k==='summary'||k==='compare',run,menu,out});
+  return h('div',{class:'card'},chips,h('div',{class:'row noprint'},hasRange?[field(N('من','From'),from),field(N('إلى','To'),to)]:null,extra),h('div',{class:'noprint classic-export-actions'},h('button',{class:'rdp-action primary',type:'button',id:'run-report',onclick:run},iconEl('chart-bar'),N('عرض','Show report')),menu.trigger,menu.sheet),out);
 }
 
 function validClassicReport(k,r,range,second,summary){

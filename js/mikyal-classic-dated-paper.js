@@ -20,11 +20,29 @@ export const datedClassicPaper=key=>Object.hasOwn(kindInfo,key);
 const action=(text,{tone='quiet',glyph,id,onclick}={})=>h('button',{type:'button',class:'rdp-action '+tone,id,onclick},glyph?icon(glyph):null,text);
 const field=(text,input,date=false)=>h('div',{class:'rdp-field'+(date?' rdp-date':'')},h('label',{for:input.id},text),h('div',{},input,icon(date?'calendar':'chevron-down')));
 export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
-const reportActions=({N,run,exportRows,print})=>h('div',{class:'rdp-toolbar'},
-  action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),
-  h('div',{class:'rdp-exports'},action('Excel',{id:'exp-xlsx',onclick:()=>exportRows('xlsx')}),action('CSV',{id:'exp-csv',onclick:()=>exportRows('csv')}),action(N('PDF / طباعة','PDF / Print'),{glyph:'printer',id:'exp-pdf',onclick:print})));
-export function classicSnapshotActions({N,run,exportRows,print,out}){
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},reportActions({N,run,exportRows,print})),out);
+export function classicReportExportMenu({N,exportRows,print,controls,statement=false}){
+  const caption=()=>statement?N('تصدير الكشف','Export statement'):N('تصدير التقرير','Export report');
+  const closeMenu=()=>{if(sheet.open)sheet.close();};
+  const close=action(null,{tone:'outline',glyph:'x',id:'classic-report-export-close',onclick:closeMenu});
+  close.append(h('span',{class:'classic-export-visually-hidden'},N('إغلاق','Close')));close.autofocus=true;
+  const makeChoice=(text,id,glyph,fn)=>action(text,{id,glyph,tone:'outline',onclick:()=>{closeMenu();fn();}});
+  const choices=controls||[
+    makeChoice('Excel','exp-xlsx','layout-grid',()=>exportRows('xlsx')),
+    makeChoice('CSV','exp-csv','list',()=>exportRows('csv')),
+    makeChoice(N('طباعة / حفظ PDF','Print / Save PDF'),'exp-pdf','printer',print)];
+  const sheet=h('dialog',{id:'classic-report-export-menu','aria-labelledby':'classic-report-export-title',class:'mk-dock-menu mse-export-menu classic-export-menu noprint'},
+    h('header',{class:'mk-dock-menu-head'},h('h2',{id:'classic-report-export-title'},caption()),close),h('div',{class:'mk-dock-menu-links mse-export-options classic-export-choices'},choices));
+  const trigger=action(caption(),{tone:'outline',glyph:'download',id:'classic-report-export-trigger',onclick:()=>{if(sheet.open)return;sheet.showModal();trigger.setAttribute('aria-expanded','true');close.focus({preventScroll:true});}});
+  trigger.setAttribute('aria-controls',sheet.id);trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');
+  sheet.addEventListener('close',()=>{if(sheet.open)return;trigger.setAttribute('aria-expanded','false');if(trigger.isConnected&&!trigger.disabled)trigger.focus({preventScroll:true});});
+  sheet.addEventListener('click',e=>{if(e.target!==sheet)return;const r=sheet.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu();});
+  if(controls)for(const control of controls)control.addEventListener('click',closeMenu,{capture:true});
+  return {trigger,sheet};
+}
+const reportActions=({N,run,menu})=>h('div',{class:'rdp-toolbar classic-export-actions'},
+  action(N('عرض','Show report'),{tone:'primary',glyph:'chart-bar',id:'run-report',onclick:run}),menu.trigger,menu.sheet);
+export function classicSnapshotActions({N,run,menu,out}){
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},reportActions({N,run,menu})),out);
 }
 export function classicIntegrityResult({ok,T}){
   return h('div',{class:'rdp-integrity-result',id:'integrity-result',dataset:{status:ok?'ok':'warn'}},
@@ -47,9 +65,9 @@ export function datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDat
   from.type=to.type='hidden';if(comparable)secondFrom.type=secondTo.type='hidden';refresh();bind(refresh);
   return [from,to,secondFrom,secondTo,controls,filter.sheet];
 }
-export function datedActions({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run,exportRows,print,out}){
+export function datedActions({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut=false,run,menu,out}){
   const dateControls=datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDates,onPeriodChange,autoRunShortcut,run});
-  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,exportRows,print})),out);
+  return h('div',{class:'rdp-content'},h('div',{class:'rdp-config noprint'},dateControls,reportActions({N,run,menu})),out);
 }
 export function classicStatementControls({N,bind,party,from,to,quickDates,reset,run,exportTrigger,out}){
   const dates=datedPeriodControls({N,bind,from,to,quickDates,onPeriodChange:reset});

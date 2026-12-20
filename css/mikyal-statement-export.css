@@ -54,3 +54,9 @@
 .mk-statement-paper .mp-report-filter-sheet :is(#filter-quick-dates,#filter-mode,input[type=date]){box-sizing:border-box;inline-size:100%;min-inline-size:0;block-size:48px;min-block-size:48px;margin:0;padding-inline:var(--s3);font-size:1rem;font-weight:680}
 .mk-statement-paper .mp-report-filter-sheet .mp-report-export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);padding-block-start:var(--s3);border-block-start:1px solid var(--rule)}
 .mk-statement-paper .mp-report-filter-sheet .mp-report-export-actions>button{min-block-size:48px;min-inline-size:0;inline-size:100%;margin:0;padding-inline:var(--s2);font-size:.875rem;font-weight:710;text-align:center}
+/* Old Classic export rows share the Mikyal bottom-sheet presentation, not new formats. */
+.classic-export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);min-width:0;width:min(100%,42rem)}
+.classic-export-actions>button{min-width:0;min-height:48px;padding-inline:var(--s2);text-align:center}
+.classic-export-menu #classic-report-export-close{min-width:44px;min-height:44px;padding-inline:0}
+.classic-export-menu .classic-export-choices>#exp-pdf{grid-column:1/-1}
+.classic-export-visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}

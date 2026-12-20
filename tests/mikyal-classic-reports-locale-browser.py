@@ -53,7 +53,7 @@ def suite(b,origin,lang,theme,out):
             p.locator('#rdp-filter-period').click();p.locator('#filter-mode').select_option('range');p.locator('#filter-from').fill(START);p.locator('#filter-to').fill(DAY);p.locator('#report-filter-apply').click()
         else:p.locator('#r-from').fill(START);p.locator('#r-to').fill(DAY)
     def download(selector):
-        with p.expect_download() as pending:p.locator(selector).click()
+        with p.expect_download() as pending:p.locator('#classic-report-export-trigger').click();p.locator(selector).click()
         return pending.value
     run();expect(R).to_contain_text(NAME);expect(R).to_contain_text('2.125');expect(R).to_contain_text(L('تحت حد الطلب','At or below reorder level'));screenshot('stock');before=list(calls)
     toggle('ar' if en else 'en');expect(root).to_have_attribute('lang','ar' if en else 'en');expect(R).to_contain_text(NAME);assert calls==before;toggle(lang)
