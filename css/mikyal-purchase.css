@@ -101,3 +101,6 @@ body:has(.mk-purchase){background:var(--ground)}
 .mk-purchase:dir(ltr) .mp-detail-frame .mp-sp-back svg{transform:none}.mp-detail-frame .mp-sp-back .mp-detail-back-label{color:inherit}
 
 .mk-party-statement[dir=ltr] .mp-sp-back svg{transform:none}
+
+.mk-report-details:dir(ltr) .mp-sp-back svg{transform:none}
+.mk-report-details .mp-report-content>button.mp-outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px}

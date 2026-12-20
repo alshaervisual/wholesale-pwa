@@ -1378,7 +1378,7 @@ async function reports(ctx) {
   const business=ctx.businesses.find(x=>x.id===biz);
   if(view==='supplier-purchases'||view==='supplier-payments'){
     const active=()=>permitted('reports.view');
-    if(!business||!active())return workspace('التقارير','الموردون','ما عندك صلاحية لعرض التقرير.','lock',h('a',{class:'btn sec',href:'#/reports'},'رجوع للتقارير'));
+    if(!business||!active())return workspace(mkText('التقارير','Reports'),mkText('الموردون','Suppliers'),mkText('ما عندك صلاحية لعرض التقرير.','You do not have access to this report.'),'lock',h('a',{class:'btn sec',href:'#/reports'},mkText('رجوع للتقارير','Back to reports')));
     return mountSupplierReport({ctx,business,active,applyTheme:()=>document.getElementById('themebtn')?.click(),kind:view==='supplier-purchases'?'purchase':'payment',select:dbSelect,params,canOpen:()=>permitted('purchases.create')});
   }
   if(view==='classic'){

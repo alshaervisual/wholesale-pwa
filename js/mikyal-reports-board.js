@@ -43,7 +43,8 @@ export function reportFrame({ctx,business,applyTheme,modifier='',language='ar',o
   const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':language==='en'?'Switch theme':'تبديل الوضع الداكن'});
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},language==='en'?'Mikyal':'مكيال'),h('small',{},business.name))),theme);
   const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),frame=h('div',{class:'mk-purchase mk-reports-board '+modifier,lang:language,dir:language==='en'?'ltr':'rtl'},brand,body,h('div',{class:'mp-dock'},nav),more);
-  return {frame,body,header,more};
+  const setLanguage=lang=>{const en=lang==='en';frame.lang=lang;frame.dir=en?'ltr':'rtl';brand.querySelector('strong').textContent=en?'Mikyal':'مكيال';theme.setAttribute('aria-label',en?'Switch theme':'تبديل الوضع الداكن');nav.refreshLabels(lang);};
+  return {frame,body,header,more,setLanguage};
 }
 export function mountReportsBoard({ctx,business,active,permitted,read,select,applyTheme,view,params}){
   const {frame,header,body,more}=reportFrame({ctx,business,applyTheme,modifier:'mk-report-'+(view||'hub')});
