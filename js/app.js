@@ -92,12 +92,34 @@ async function accountDevice(bid, actor) {
 const clearAuthNotices = () => $('#toasts')?.replaceChildren();
 const authToast = (message, kind) => { clearAuthNotices(); toast(message,kind); };
 const authShell = (title, sub, ...content) => h('main', { class: 'auth' }, h('div', { class: 'auth-brand' }, h('div', { class: 'auth-logo mk-auth-mark', 'aria-hidden': 'true' }, mikyalMark()), h('span', {class:'mk-auth-wordmark'}, 'مكيال'), h('h1', {}, title), h('p', {}, sub)), ...content);
+function entryTheme() {
+  const draw = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const label = dark ? 'الوضع الفاتح' : 'الوضع الداكن';
+    button.setAttribute('aria-label', label);button.title=label;
+    button.replaceChildren(icon(dark ? 'sun' : 'moon'));
+  };
+  const button=h('button',{type:'button',class:'mk-entry-theme',onclick:()=>{
+    const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    applyTheme(next);try{localStorage.setItem('theme',next);}catch{} draw();
+  }});
+  draw();return button;
+}
+function entryShell(mode, form) {
+  const login=mode==='login';
+  return h('main',{class:'mk-entry',lang:'ar','aria-labelledby':'mk-entry-title'},
+    h('div',{class:'mk-entry-wrap'},
+      h('header',{class:'mk-entry-top'},h('div',{class:'mk-entry-brand'},h('span',{class:'mk-entry-logo','aria-hidden':'true'},mikyalMark()),h('strong',{},'مكيال')),entryTheme()),
+      h('div',{class:'mk-entry-grid'},
+        h('section',{class:'mk-entry-hero'},h('span',{class:'mk-entry-kicker'},'مساحة العمل'),h('h1',{id:'mk-entry-title'},login?'تسجيل الدخول':'إنشاء حساب'),h('p',{},login?'ارجع لفواتيرك ومخزونك وحساباتك.':'أنشئ حسابك وبعدها جهّز منشأتك.'),h('div',{class:'mk-entry-scope','aria-hidden':'true'},[['receipt','الفواتير'],['package','المخزون'],['wallet','الحسابات']].map(([glyph,label])=>h('span',{},icon(glyph),label)))),
+        h('div',{class:'mk-entry-body'},form,h('p',{class:'mk-entry-foot'},icon('info'),'أول تسجيل دخول يحتاج إنترنت. بعدها بتقدر تشتغل محلياً عهالجهاز.')))));
+}
 function renderLogin(mode = 'login') {
   const em = h('input', { type: 'email', id: 'email', autocomplete: 'username', required: true, inputmode: 'email', dir: 'ltr', placeholder: 'name@example.com', autocapitalize: 'none', spellcheck: 'false' });
   const pw = h('input', { type: 'password', id: 'pw', autocomplete: mode === 'login' ? 'current-password' : 'new-password', required: true, minlength: 8, dir: 'ltr', placeholder: mode === 'login' ? 'كلمة المرور' : '8 أحرف على الأقل' });
   const eye = h('button', { type: 'button', class: 'eye', id: 'pw-eye', 'aria-label': 'إظهار كلمة المرور', 'aria-pressed': 'false', onclick: () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(show)); eye.setAttribute('aria-label', show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'); eye.replaceChildren(icon(show ? 'eye-off' : 'eye')); } }, icon('eye'));
   let waiting = false;
-  const f = h('form', { class: 'login card', onsubmit: async ev => {
+  const f = h('form', { class: 'mk-entry-form', onsubmit: async ev => {
     ev.preventDefault();
     if (waiting) return;
     waiting = true; f.setAttribute('aria-busy','true'); f.querySelectorAll('button').forEach(x=>x.disabled=true);
@@ -106,15 +128,18 @@ function renderLogin(mode = 'login') {
       await API.login(em.value, pw.value); clearAuthNotices(); await boot();
     } catch (e) { authToast(e.offline ? 'يلزم اتصال بالإنترنت لتسجيل الدخول' : errText(e), 'error'); }
     finally { waiting=false; f.removeAttribute('aria-busy'); f.querySelectorAll('button').forEach(x=>x.disabled=false); }
-  } }, h('h2', {}, mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب'),
-    h('label', { for: 'email' }, 'البريد الإلكتروني'), h('div', { class: 'field-ic' }, icon('mail'), em),
-    h('label', { for: 'pw' }, 'كلمة المرور'), h('div', { class: 'field-ic has-eye' }, icon('lock'), pw, eye),
-    h('button', { class: 'btn', style: 'width:100%;margin-top:20px', id: 'loginbtn' }, mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب'),
-    h('div', { class: 'auth-links' },
-      mode === 'login' ? h('button', { type: 'button', class: 'lnk', id: 'forgot', onclick: async () => { if (!em.value.trim()) return authToast('اكتب بريدك أولاً ثم اضغط «نسيت كلمة المرور»', 'error'); try { await API.recover(em.value.trim()); authToast('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور', 'ok'); } catch (x) { authToast(errText(x), 'error'); } } }, 'نسيت كلمة المرور؟') : null,
-      h('div', { class: 'auth-or' }, 'أو'),
-      h('button', { type: 'button', class: 'btn sec', id: 'authswitch', onclick: () => (clearAuthNotices(), renderLogin(mode === 'login' ? 'signup' : 'login')) }, mode === 'login' ? 'إنشاء حساب جديد' : 'لديّ حساب — تسجيل الدخول')));
-  $('#app').replaceChildren(authShell(mode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب', mode === 'login' ? 'سجّل الدخول لمتابعة المبيعات والمخزون والحسابات' : 'أنشئ حسابك ثم أعدّ منشأتك', f, h('div', { class: 'auth-foot' }, 'أول تسجيل دخول يحتاج إنترنت. بعدها يمكن العمل دون اتصال على هذا الجهاز.')));
+  } },
+    h('div',{class:'mk-entry-field'},h('label',{for:'email'},'البريد الإلكتروني'),h('div',{class:'mk-entry-input'},icon('mail'),em)),
+    h('div',{class:'mk-entry-field'},h('label',{for:'pw'},'كلمة المرور'),h('div',{class:'mk-entry-input'},icon('lock'),pw,eye)),
+    mode==='login'?h('button',{type:'button',class:'mk-entry-link',id:'forgot',onclick:async()=>{
+      if(!em.value.trim())return authToast('اكتب بريدك أولاً ثم اضغط «نسيت كلمة المرور»','error');
+      try{await API.recover(em.value.trim());authToast('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور','ok');}catch(x){authToast(errText(x),'error');}
+    }},'نسيت كلمة المرور؟'):null,
+    h('button',{type:'submit',class:'mk-entry-submit',id:'loginbtn'},mode==='login'?'دخول':'إنشاء الحساب',icon('left')),
+    h('div',{class:'mk-entry-switch'},h('span',{},mode==='login'?'أول مرة على مكيال؟':'عندك حساب؟'),h('button',{type:'button',class:'mk-entry-link',id:'authswitch',onclick:()=>{
+      clearAuthNotices();renderLogin(mode==='login'?'signup':'login');$('#email')?.focus();
+    }},mode==='login'?'أنشئ حساب':'تسجيل الدخول')));
+  $('#app').replaceChildren(entryShell(mode,f));
 }
 function renderSetup() {
   const nm = h('input', { id: 'bname', required: true, placeholder: 'اسم المحل' });
@@ -130,27 +155,57 @@ function renderShell() {
   legacyListeners?.abort();
   legacyListeners = new AbortController();
   const { signal } = legacyListeners;
-  const items = NAV.filter(n => !n[3] || can(ctx.perms, n[3]) || (n[0] === 'reports' && (can(ctx.perms, 'reports.view_cost')||can(ctx.perms, 'finance.manage'))));
+  const menuItems = () => {
+    const perms=SY.state.pullAccess?.business===ctx.business?SY.state.pullAccess.permissions:ctx.perms;
+    return NAV.filter(n=>!n[3]||can(perms,n[3])||(n[0]==='reports'&&(can(perms,'reports.view_cost')||can(perms,'finance.manage'))));
+  };
+  const items=menuItems();
   const SHORT = { items: 'الأصناف', inventory: 'المخزون', finance: 'المال', invoices: 'الفواتير' };
   const link = (n, cls = '') => h('a', { href: '#/' + n[0], dataset: { nav: n[0] }, class: cls, 'aria-label': n[1] }, icon(NAVICON[n[2]]), h('span', { class: 'nl-full' }, n[1]), h('span', { class: 'nl-short' }, SHORT[n[0]] || n[1]));
   const bar = h('div', { class: 'bar', id: 'statusbar' });
   const main = h('main', { class: 'main', id: 'main' });
-  $('#app').replaceChildren(h('div', {}, bar, h('div', { class: 'shell' }, h('nav', { class: 'side' }, h('h1', {}, h('i'), ctx.businesses[0]?.name || 'محل الجملة'), items.map(n => link(n))), main), bottomNav(items, link, signal)));
+  const side=h('nav',{class:'side'},h('h1',{},h('i'),ctx.businesses.find(x=>x.id===ctx.business)?.name||'محل الجملة'),items.map(n=>link(n)));
+  const dock=bottomNav(items,link);
+  $('#app').replaceChildren(h('div',{},bar,h('div',{class:'shell'},side,main),dock));
+  let key=items.map(x=>x[0]).join('|');
+  const refreshMenus=()=>{
+    if(signal.aborted)return;
+    const next=menuItems();const value=next.map(x=>x[0]).join('|');if(key===value)return;key=value;
+    side.replaceChildren(side.firstElementChild,...next.map(n=>link(n)));dock.updateLinks(next);markNavCurrent();
+  };
+  readyForCatalog.then(refreshMenus);addEventListener('syncstate',refreshMenus,{signal});
   addEventListener('syncstate', updateBar, { signal }); updateBar();
 }
-function bottomNav(items, link, signal) {
-  const main = items.slice(0, 4), more = items.slice(4);
-  const nav = h('nav', { class: 'bottom' }, main.map(n => link(n)));
-  if (!more.length) return nav;
-  const closeBtn = h('button', { type: 'button', class: 'iconbtn', id: 'moreclose', 'aria-label': 'إغلاق', onclick: e => { e.stopPropagation(); setMore(false); } }, icon('x'));
-  const sheet = h('div', { class: 'sheet', id: 'moresheet', hidden: true, role: 'dialog', 'aria-label': 'المزيد من الأقسام' }, h('div', { class: 'sheet-head' }, h('h2', {}, 'المزيد من الأقسام'), closeBtn), h('div', { class: 'sheet-grid' }, more.map(n => link(n))));
-  const btn = h('button', { class: 'morebtn', id: 'morebtn', 'aria-haspopup': 'true', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); setMore(sheet.hidden); } }, icon('ellipsis'), h('span', {}, 'المزيد'));
-  function setMore(open) { sheet.hidden = !open; btn.setAttribute('aria-expanded', String(open)); }
-  sheet.addEventListener('click', () => setMore(false));
-  document.addEventListener('click', e => { if (!sheet.hidden && !sheet.contains(e.target)) setMore(false); }, { signal });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') setMore(false); }, { signal });
-  window.addEventListener('hashchange', () => setMore(false), { signal });
-  nav.append(btn, sheet); return nav;
+function bottomNav(items, link) {
+  const entry=(group,href,glyph,label)=>h('a',{href,dataset:{dockGroup:group}},icon(glyph),h('span',{},label));
+  const menu=h('dialog',{class:'mk-dock-menu',id:'moresheet','aria-labelledby':'mk-dock-menu-title'});
+  const btn=h('button',{type:'button',class:'morebtn',id:'morebtn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'moresheet',onclick:()=>{
+    menu.showModal();btn.setAttribute('aria-expanded','true');
+  }},icon('ellipsis'),h('span',{},'المزيد'));
+  const closeBtn=h('button',{type:'button',class:'mk-entry-theme',id:'moreclose','aria-label':'إغلاق',onclick:()=>menu.close()},icon('x'));
+  const grouped=new Set(['dashboard','inventory']);
+  const links=h('div',{class:'mk-dock-menu-links'});
+  const updateLinks=next=>{const focused=links.contains(document.activeElement)?document.activeElement.dataset.nav:null;links.replaceChildren(...next.filter(n=>!grouped.has(n[0])).map(n=>link(n)));if(focused)([...links.children].find(a=>a.dataset.nav===focused)||closeBtn).focus();};
+  updateLinks(items);
+  menu.append(h('div',{class:'mk-dock-menu-head'},h('h2',{id:'mk-dock-menu-title'},'المزيد من الأقسام'),closeBtn),links);
+  menu.addEventListener('close',()=>{btn.setAttribute('aria-expanded','false');if(btn.isConnected&&btn.getClientRects().length)btn.focus();});
+  menu.addEventListener('click',e=>{if(e.target.closest('a[href]')||e.target===menu)menu.close();});
+  const nav=h('nav',{class:'mk-legacy-dock mk-mobile-dock','aria-label':'التنقل الرئيسي'},
+    entry('dashboard','#/dashboard','home','الرئيسية'),entry('invoices','#/sales/list','receipt','الفواتير'),entry('inventory','#/inventory','package','المخزون'),btn);
+  const host=h('div',{class:'mk-legacy-dock-host'},nav,menu);host.updateLinks=updateLinks;return host;
+}
+function markNavCurrent(){
+  document.querySelectorAll('[data-nav]').forEach(a => {
+    const active = a.dataset.nav === current;
+    a.classList.toggle('on', active);
+    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  const group=['sales','purchases','invoices'].includes(current)?'invoices':current;
+  document.querySelectorAll('[data-dock-group]').forEach(a=>{
+    if(a.dataset.dockGroup===group)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');
+  });
+  const more=$('#morebtn');
+  if(more)more.classList.toggle('on',!['dashboard','invoices','inventory'].includes(group));
 }
 async function updateBar() {
   const bar = $('#statusbar'); if (!bar) return; const c = await SY.counts(); const S = SY.state;
@@ -245,12 +300,7 @@ async function route() {
   }
   home?.dispose(); home = null; initialRoute = false;
   if (!$('#main')) renderShell();
-  document.querySelectorAll('[data-nav]').forEach(a => {
-    const active = a.dataset.nav === current;
-    a.classList.toggle('on', active);
-    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  });
-  $('#morebtn')?.classList.toggle('on', !!$('#moresheet [data-nav].on'));
+  markNavCurrent();
   const main = $('#main'); const routeName = current;
   main.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
   try {

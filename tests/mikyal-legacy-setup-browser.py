@@ -96,6 +96,7 @@ def suite(chrome,origin,theme):
                 for p in payload['products']:
                     st['catalogue'].append({'id':'new-'+str(len(st['catalogue'])),'business_id':BIZ,'name':p['name'],'mock_units':p['units']})
             result={'ok':not duplicate,'summary':summary,'errors':[{'message':'هذا الملف مستورد سابقاً'}] if duplicate else [],'warnings':[]}
+        elif name in {'report_debts','sales_invoices','purchase_invoices'}:result=[]
         else:errors.append(('unexpected',name));r.abort();return
         r.fulfill(json=result)
     c.route('**/*',handle);p=c.new_page();p.on('pageerror',lambda e:errors.append(str(e)))
@@ -103,6 +104,11 @@ def suite(chrome,origin,theme):
     p.goto(origin+'/index.html#/settings');expect(p.get_by_role('heading',name='تسجيل الدخول')).to_be_visible()
     expect(p.locator('#email')).to_have_attribute('autocomplete','username');expect(p.locator('#pw')).to_have_attribute('autocomplete','current-password')
     p.evaluate('document.fonts.ready');p.screenshot(path=out/f'legacy-entry-{theme}.png',animations='disabled')
+    expect(p.locator('.mk-entry-brand')).to_have_text('مكيال')
+    expect(p.locator('.mk-entry input')).to_have_count(2)
+    toggle=p.locator('.mk-entry-theme');toggle.click();expect(p.locator('html')).to_have_attribute('data-theme','dark' if theme=='light' else 'light');toggle.click()
+    p.set_viewport_size({'width':320,'height':640});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');expect(p.locator('#loginbtn')).to_be_in_viewport();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'entry-narrow-{theme}.png',animations='disabled')
+    p.set_viewport_size({'width':1180,'height':840});expect(p.locator('#loginbtn')).to_be_in_viewport();p.screenshot(path=out/f'entry-wide-{theme}.png',animations='disabled');p.set_viewport_size({'width':390,'height':880})
     p.locator('#pw-eye').click();expect(p.locator('#pw')).to_have_attribute('type','text');p.locator('#pw-eye').click();expect(p.locator('#pw')).to_have_attribute('type','password')
     p.locator('#forgot').click();assert not [x for x in calls if x[0]=='recover'];p.locator('#email').fill(EMAIL);p.locator('#forgot').click();expect(p.get_by_text('إن كان البريد مسجّلاً',exact=False)).to_be_visible()
     p.locator('#authswitch').click();expect(p.locator('#pw')).to_have_attribute('autocomplete','new-password');p.locator('#email').fill(NEW);p.locator('#pw').fill('synthetic-password');p.locator('#loginbtn').click();expect(p.get_by_text('إنشاء الحساب غير متاح الآن')).to_be_visible()
@@ -112,6 +118,13 @@ def suite(chrome,origin,theme):
     login(EMAIL,'wrong-password');expect(p.get_by_text('بيانات الدخول غير صحيحة')).to_be_visible();login(EMAIL)
     expect(p.get_by_role('heading',name='إعداد منشأتك')).to_be_visible();p.screenshot(path=out/f'legacy-setup-{theme}.png',animations='disabled');p.locator('#bname').fill('   ');p.locator('#createbiz').click();assert not [x for x in calls if x[0]=='create_business'];p.locator('#bname').fill('محل تجريبي');p.locator('#createbiz').click()
     expect(p.locator('#store-card')).to_be_visible();expect(p.get_by_text('الجهاز: '+DEV)).to_be_visible();p.screenshot(path=out/f'legacy-settings-{theme}.png',animations='disabled')
+    nav=p.get_by_role('navigation',name='التنقل الرئيسي');expect(nav).to_be_visible();expect(nav.locator(':scope > *')).to_have_count(4)
+    assert nav.locator(':scope > *').evaluate_all('nodes=>nodes.every(n=>{const r=n.getBoundingClientRect();return r.height>=44&&r.width>=44})')
+    more=nav.get_by_role('button',name='المزيد');expect(more).to_have_class('morebtn on');more.click();expect(more).to_have_attribute('aria-expanded','true',timeout=800)
+    menu=p.get_by_role('dialog',name='المزيد من الأقسام');expect(menu.get_by_role('link',name='الأصناف والجهات')).to_be_visible();expect(menu.get_by_role('link',name='الإعدادات')).to_have_attribute('aria-current','page');expect(menu.get_by_role('link',name='المبيعات')).to_be_visible();expect(menu.get_by_role('link',name='المال والحسابات')).to_be_visible();expect(menu.get_by_role('link',name='المشتريات')).to_have_count(0)
+    p.screenshot(path=out/f'dock-more-{theme}.png',animations='disabled');p.keyboard.press('Escape');expect(menu).not_to_be_visible();expect(more).to_be_focused()
+    nav.get_by_role('link',name='الرئيسية').click();home=p.locator('.mk-home-board');expect(home).to_be_visible();homeNav=home.locator('.mk-bottom.mk-mobile-dock');expect(homeNav.get_by_role('link',name='الرئيسية')).to_have_attribute('aria-current','page');expect(homeNav).to_be_visible();assert homeNav.locator(':scope > *').count()==4
+    p.evaluate('document.fonts.ready');p.screenshot(path=out/f'dock-home-{theme}.png',animations='disabled');p.evaluate("location.hash='#/settings'");expect(p.locator('#store-card')).to_be_visible()
     p.locator('#st-name').fill('متجر محلي من الإعدادات');p.locator('#store-save').click();expect(p.get_by_text('حُفظت بيانات المحل')).to_be_visible()
     p.locator('#m-email').fill(NEW);p.locator('#m-role').select_option('manager');p.locator('#add-member').click();expect(p.get_by_text(NEW,exact=True)).to_be_visible()
     p.locator(f'[data-user="{OLD}"]').click();p.keyboard.press('Escape');assert not [x for x in calls if x[0]=='deactivate_member'];p.locator(f'[data-user="{OLD}"]').click();p.locator('#confirm-yes').click();expect(p.locator(f'[data-user="{OLD}"]')).to_have_count(0)

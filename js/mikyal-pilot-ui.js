@@ -4,7 +4,7 @@ import { iconEl as icon } from './icons.js';
 export function mikyalMark(){return icon('layers');}
 export const isEn=()=>{try{return localStorage.getItem('mikyal.home.language')==='en'}catch{return false}};
 export const salesRoute=(target='list')=>target==='new'?'#/sales':'#/sales/'+target;
-export function pilotNav(current,language,openMore){const en=language==='en';return h('nav',{class:'mk-pill-nav','aria-label':en?'Main navigation':'التنقل الرئيسي'},
+export function pilotNav(current,language,openMore){const en=language==='en';return h('nav',{class:'mk-pill-nav mk-mobile-dock','aria-label':en?'Main navigation':'التنقل الرئيسي'},
  h('a',{href:'#/dashboard','aria-current':current==='home'?'page':null},icon('home'),en?'Home':'الرئيسية'),
  h('a',{href:salesRoute(),'aria-current':current==='sales'?'page':null},icon('receipt'),en?'Invoices':'الفواتير'),
  h('a',{href:'#/inventory','aria-current':current==='inventory'?'page':null},icon('package'),en?'Inventory':'المخزون'),

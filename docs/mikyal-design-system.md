@@ -88,3 +88,9 @@ The correction leave sheet keeps edits in the form until the person explicitly l
 ### Legacy access, settings and imports (v27 parity proof, not an accepted board)
 
 No dedicated sign-in, setup, settings or import board exists in the accepted books' manifest or PDFs. The legacy routes remain in place. Sign-in/setup use the existing shell with the approved مكيال wordmark and layered icon. Settings keeps member actions, document settings, signature section and log links; member rows stack on mobile. Both import routes keep their separate file formats and workflows. Reviewing a file does not write. Changed source, mapping, rows or date must be checked again. A checked snapshot and a result confirmed by the server are different states.
+
+### Derived v27 revision: entry and bottom navigation (pending visual review)
+
+There is no accepted Apple board for login. The derived login uses the exact stacked mark, approved wordmark, Mikyal typography, and the approved hero, paper, control and focus tokens. The welcome panel is distinct from the input panel. It keeps sign-up, password recovery, show/hide, autofill and first-login connectivity unchanged. Setup and import functions are unchanged.
+
+The mobile bottom bar preserves the accepted four destinations: Home, Invoices, Inventory, More. All items keep labels and at least 44px targets. The selected icon gets a soft pill and stronger text rather than an underline or a competing primary action. Existing purchase, sales, catalog, finance and other routes remain in the permission-scoped More menu on the legacy shell. Desktop rail layout is unaffected. The new look is derived and separately reviewable, not retroactive approval of an example board.

@@ -44,7 +44,7 @@ const TEXT = {
 
 const LINKS = [
   ['home', 'dashboard', 'home'], ['sales', 'sales', 'shopping-cart', 'sales.create'], ['purchases', 'purchases', 'arrow-down-left', 'purchases.create'],
-  ['invoices', 'sales/list', 'receipt'], ['items', 'items', 'package'], ['inventory', 'inventory', 'clipboard-list'],
+  ['invoices', 'sales/list', 'receipt'], ['items', 'items', 'package'], ['inventory', 'inventory', 'package'],
   ['finance', 'finance', 'wallet', 'finance.manage'], ['reports', 'reports', 'chart-bar', 'reports.view'],
   ['sync', 'sync', 'refresh-cw'], ['settings', 'settings', 'settings'],
 ];
@@ -140,7 +140,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
       if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) moreDialog.close();
     } });
     moreDialog.addEventListener('close', () => { if (root.isConnected && moreButton.isConnected) (root.querySelector('.mk-rail-nav button')?.getClientRects().length ? root.querySelector('.mk-rail-nav button') : moreButton).focus(); });
-    const bottom = h('nav', { class: 'mk-bottom', 'aria-label': t('nav') }, mobileKeys.map(key => goto(navLink(key))), moreButton);
+    const bottom = h('nav', { class: 'mk-bottom mk-mobile-dock', 'aria-label': t('nav') }, mobileKeys.map(key => goto(navLink(key))), moreButton);
     const languageButton = h('button', { type: 'button', class: 'mk-language mk-icon-btn', lang: locale === 'ar' ? 'en' : 'ar', onclick: () => {
       locale = locale === 'ar' ? 'en' : 'ar'; storePref('mikyal.home.language', locale); render('.mk-more');
     } }, t('en'));
