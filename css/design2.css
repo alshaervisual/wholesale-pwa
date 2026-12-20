@@ -86,8 +86,7 @@ tbody tr:hover{background:var(--brand-teal-soft)}
 /* نوافذ: ورقة سفلية على الجوال */
 .modal-bg{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);background:rgba(16,24,20,.45)}
 .modal{border-radius:22px;padding:var(--card-pad);background:var(--card);box-shadow:0 24px 60px -20px rgba(0,0,0,.4)}
-@media (max-width:600px){.modal-bg{align-items:flex-end;padding:0}.modal{border-radius:24px 24px 0 0;max-height:92dvh;padding:20px var(--gutter) calc(20px + env(safe-area-inset-bottom));animation:sheet-up .22s var(--ease)}.modal::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--hairline);margin:-8px auto 12px}}
-@keyframes sheet-up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (max-width:600px){.modal-bg{align-items:flex-end;padding:0}.modal{border-radius:var(--r-sheet) var(--r-sheet) 0 0;max-height:92dvh;padding:20px var(--gutter) calc(20px + env(safe-area-inset-bottom));animation:mk-sheet-in var(--motion-duration-overlay) var(--motion-ease-enter)}.modal::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--hairline);margin:-8px auto 12px}}
 
 /* إشعارات */
 .toast{border-radius:14px;box-shadow:0 10px 30px -12px rgba(0,0,0,.35);border-width:1px}

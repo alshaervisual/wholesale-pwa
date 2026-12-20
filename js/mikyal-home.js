@@ -1,6 +1,6 @@
 import {sectionEntries,sharedMore} from './mikyal-more.js';
 import {mikyalMark} from './mikyal-pilot-ui.js';
-import { h } from './util.js';
+import { h, loadingSkeleton } from './util.js';
 import { iconEl as icon } from './icons.js';
 import { rpc, select as dbSelect, getSession } from './api.js';
 import { outboxByStatus } from './idb.js';
@@ -82,7 +82,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
   container.replaceChildren(root);
   let report = { kind: 'idle' }, queue = { kind: 'loading' }, period = monthRange(), selected=null, supplements={};
   let reportTask, extraTask, extraKey='', queueEpoch = 0;
-  let heading, summaryBody, summaryPeriod, summaryControls, queueBody, connection, layoutRoles, moreDialog, otherDialog, rangeDialog, balancesBody, stockBody, latestBody, readMark, rangeTitle;
+  let heading, main, summary, syncPanel, summaryBody, summaryPeriod, summaryControls, queueBody, connection, layoutRoles, moreDialog, otherDialog, rangeDialog, balancesBody, stockBody, latestBody, readMark, rangeTitle;
   const t = key => TEXT[locale][key];
   const fmt = (amount, integer = false) => new Intl.NumberFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en', {
     minimumFractionDigits: integer ? 0 : 2, maximumFractionDigits: integer ? 0 : 6,
@@ -114,7 +114,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     queueBody = n('queue-body'); queueBody.setAttribute('aria-live', 'polite');
     connection = n('connection'); connection.setAttribute('role', 'status');
     const counters = h('div',{class:'mk-board-visually-hidden'},bodyHeading('mk-summary-title',t('summary')));
-    const summary = h('section', { class: 'mk-summary', 'aria-labelledby': 'mk-summary-title' }, counters, summaryBody);
+    summary = h('section', { class: 'mk-summary', 'aria-labelledby': 'mk-summary-title' }, counters, summaryBody);
     const quickKeys = entries.some(([key]) => key === 'purchases') ? ['invoices', 'inventory', 'purchases'] : ['invoices', 'inventory', 'items'];
     const quick = h('section', { class: 'mk-panel mk-quick', 'aria-labelledby': 'mk-quick-title' },
       bodyHeading('mk-quick-title', t('shortcuts'), t('shortcutsIntro')),
@@ -123,7 +123,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
         return h('li', {}, linkTo(route, { class: 'mk-quick-link' }, n('tile', icon(glyph)), n('quick-text', h('b', {}, t(key)), h('span', {}, t(`${key}Desc`))), arrow()));
       })));
     quick.classList.add('mk-board-quick');
-    const syncPanel = h('section', { class: 'mk-queue mk-board-queue', 'aria-label': t('queue') },queueBody);
+    syncPanel = h('section', { class: 'mk-queue mk-board-queue', 'aria-label': t('queue') },queueBody);
     balancesBody=n('board-balances');stockBody=n('board-stock');latestBody=n('board-latest');readMark=h('p',{class:'mk-board-readmark'});
     const brand = n('brand', n('brand-icon', mikyalMark()), n('brand-text', h('strong', {}, t('brand')), h('span', {}, t('workspace'))));
     const mobileKeys = ['home', 'invoices', 'inventory'];
@@ -152,8 +152,8 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const otherClose=h('button',{type:'button',class:'mk-secondary',onclick:()=>otherDialog.close()},t('close'));
     otherDialog.append(h('header',{class:'mk-board-sheet-head'},h('h2',{id:'mk-board-other-title'},t('other')),otherClose),h('p',{},t('actionsInfo')),h('div',{class:'mk-board-action-list'},
       canPurchase?linkTo('purchases',{class:'mk-secondary'},icon('file-text'),t('purchaseLabel')):null,
-      canFinance&&canSale?linkTo('finance/customer-receipt',{class:'mk-secondary'},icon('wallet'),t('receipt')):null,
-      canFinance&&canPurchase?linkTo('finance/supplier-pay',{class:'mk-secondary'},icon('wallet'),t('payout')):null,
+      canFinance&&canSale?linkTo('finance/customer-receipt',{class:'mk-secondary'},icon('arrow-down-left'),t('receipt')):null,
+      canFinance&&canPurchase?linkTo('finance/supplier-pay',{class:'mk-secondary'},icon('arrow-up-right'),t('payout')):null,
       canFinance&&!canPurchase&&!canSale?linkTo('finance',{class:'mk-secondary'},icon('wallet'),t('finance')):null,
       !canPurchase&&!canFinance?linkTo('sales/list',{class:'mk-secondary'},icon('receipt'),t('invoiceAction')):null));
     otherDialog.addEventListener('close',()=>openOther.focus({preventScroll:true}));
@@ -171,9 +171,9 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
       h('form',{class:'mk-board-period-form',onsubmit:e=>{e.preventDefault();const r=statementRange(start.value,finish.value);if(!r||r.to>monthRange().to){rangeError.textContent=t('invalidDate');return;}changeRange(r);}},h('p',{},t('periodIntro')),h('div',{class:'mk-board-period-fields'},h('label',{for:start.id},t('from'),start),h('label',{for:finish.id},t('to'),finish)),rangeError,h('button',{class:'mk-primary',type:'submit'},t('apply'))));
     rangeDialog.addEventListener('close',()=>openRange.focus({preventScroll:true}));
     const dock=h('div',{class:'mk-board-dock'},h('div',{class:'mk-board-dock-actions'},primary,openOther),bottom);
-    const main = h('main', { class: 'mk-content', id: 'mk-main', 'aria-labelledby': 'mk-view-title' },
+    main = h('main', { class: 'mk-content', id: 'mk-main', 'aria-labelledby': 'mk-view-title' },
       h('header',{class:'mk-board-title'},n('board-title-copy',h('p',{class:'mk-board-store'},name,sample?' · '+t('sample'):null),heading,summaryPeriod),openRange),
-      summary,syncPanel,balancesBody,stockBody,latestBody,readMark);
+      summary,balancesBody,latestBody,stockBody,syncPanel,readMark);
     const skip = linkTo('', { class: 'mk-skip', href: '#mk-main', onclick: event => { event.preventDefault(); heading.focus(); heading.scrollIntoView({ block: 'start' }); } }, t('skip'));
     root.classList.add('mk-home-board');root.replaceChildren(skip, rail, header, main, dock, moreDialog,otherDialog,rangeDialog);
     updateConnection(); paintReport(); paintQueue();paintSupplements();
@@ -207,7 +207,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     else if (refresh) {if (refresh === document.activeElement) heading.focus({ preventScroll: true });refresh.remove();}
     if (kind === 'ok') {
       const total=Number(values.net_profit),has=Object.hasOwn(values,'net_profit');
-      const hero=has?h('dl',{class:'mk-hero'},h('dt',{},t('net_profit')),h('dd',{},renderMoney(total,currency,true)),h('dd',{class:'mk-board-hero-trend '+(total<0?'negative':'')},icon(total<0?'triangle-alert':total===0?'info':'circle-check'),t(total>0?'positive':total===0?'balanced':'negative'))):null;
+      const hero=has?h('dl',{class:'mk-hero'},h('dt',{},t('net_profit')),h('dd',{},renderMoney(total,currency,true)),total===0?null:h('dd',{class:'mk-board-hero-trend '+(total<0?'negative':'')},icon(total<0?'triangle-alert':'circle-check'),t(total>0?'positive':'negative'))):null;
       const expense=Object.hasOwn(values,'operating_expenses'),tiles=[['net_sales',t('net_sales')],...(enhanced?[['purchases',t('purchaseKpi')],['operating_expenses',t('opx')]]:expense?[['operating_expenses',t('opx')]]:[]),['gross_profit',t('gross_profit')]];
       const cells=tiles.map(([key,label])=>n('metric',h('dt',{class:'mk-metric-caption'},label),h('dd',{},key==='purchases'?infoNumber(supplements.purchases,'total'):Object.hasOwn(values,key)?renderMoney(values[key]):unavailable())));
       summaryBody.replaceChildren(...[hero,h('dl',{class:'mk-metrics'},cells)].filter(Boolean));
@@ -217,17 +217,22 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const fallback = { idle:['loading','refresh-cw'], loading:['loading','refresh-cw'], offline:['offlineSummary','info'], restricted:['restricted','lock'], unknown:['verify','info'], error:['error','triangle-alert'] }[kind];
     summaryBody.replaceChildren(n('state-panel', bodyStatus(t(fallback[0]), fallback[1]),
       kind==='error'?h('button',{type:'button',class:'mk-secondary',onclick:()=>{heading.focus({preventScroll:true});refreshHome(true);}},t('retry')):null,
-      kind==='unknown'?linkTo('sync/local',{class:'mk-text-link'},t('openQueue'),arrow()):null));
+      kind==='unknown'?linkTo('sync/local',{class:'mk-text-link'},t('openQueue'),arrow()):null,kind==='idle'||kind==='loading'?loadingSkeleton('summary'):null));
   }
   function paintQueue() {
     const {kind,values}=queue;
     queueBody.dataset.state=kind;
-    if(kind!=='ok'){queueBody.replaceChildren(bodyStatus(t(kind==='error'?'queueError':'queueLoad'),kind==='error'?'triangle-alert':'refresh-cw'));return;}
+    const raise=kind==='error'||kind==='ok'&&(values.failed>0||values.unattributed);
+    const anchor=raise?summary:readMark;
+    const hadFocus=syncPanel.contains(document.activeElement);
+    if(syncPanel.nextElementSibling!==anchor)main.insertBefore(syncPanel,anchor);
+    if(kind!=='ok'){queueBody.replaceChildren(bodyStatus(t(kind==='error'?'queueError':'queueLoad'),kind==='error'?'triangle-alert':'refresh-cw'));if(hadFocus)heading.focus({preventScroll:true});return;}
     const row=(k,v)=>n('queue-row',h('dt',{},t(k)),h('dd',{},fmt(v,true)));
     const warn=values.failed>0||values.unattributed,headline=values.failed>0?(locale==='ar'?'عمليات تحتاج مراجعة: ':'Operations needing review: ')+fmt(values.failed,true):values.pending>0?t('waiting'):values.unattributed?t('olderQueue'):t('noQueue');
     const detail=values.failed||values.pending?[t('local'),' · ',t('waiting'),': ',h('bdi',{dir:'ltr'},fmt(values.pending,true))]:null;
     queueBody.replaceChildren(...[linkTo('sync/local',{class:'mk-board-queue-banner '+(warn?'warn':values.pending?'pending':'quiet')},icon(warn?'triangle-alert':values.pending?'refresh-cw':'circle-check'),n('board-queue-label',h('strong',{},headline),detail?h('small',{},detail):null),arrow()),
       h('dl',{class:'mk-board-visually-hidden'},row('waiting',values.pending),row('failed',values.failed)),values.unattributed&&(values.failed||values.pending)?h('p',{class:'mk-board-local-note'},t('olderQueue')):null].filter(Boolean));
+    if(hadFocus)queueBody.querySelector('a')?.focus({preventScroll:true});
   }
   function paintSupplements(){
     const hasCosts=financialAccess()==='allowed',hasAccounts=roles().includes('reports.view'),reportOk=report.kind==='ok';

@@ -37,7 +37,7 @@ export function classicFinderRows({rows,T,money,state,labels,open}){
   return h('section',{class:'mcf-results'},h('h2',{id:'mcf-result-title'},T('الفواتير المطابقة','Matching invoices')),h('div',{class:'mcf-table'},h('table',{role:'table','aria-labelledby':'mcf-result-title'},
     h('thead',{role:'rowgroup'},h('tr',{role:'row'},[T('الرقم','Invoice no.'),...cols,T('فتح الفاتورة','Open invoice')].map(label=>h('th',{scope:'col',role:'columnheader'},label)))),
     h('tbody',{role:'rowgroup'},rows.map(r=>{
-      const [ar,en,tone]=labels[state(r)],values=[h('bdi',{dir:'ltr'},r.date),h('bdi',{dir:'auto'},r.party||T('نقدي','Cash')),h('bdi',{dir:'ltr',class:'mcf-amount'},money(r.total)),h('bdi',{dir:'ltr',class:'mcf-amount'},money(r.outstanding)),h('span',{class:'mcf-badge',dataset:{tone}},T(ar,en))];
+      const [ar,en,tone]=labels[state(r)],values=[h('bdi',{dir:'ltr'},r.date),h('bdi',{dir:'auto'},r.party||T('نقدي','Cash')),h('bdi',{dir:'ltr',class:'mcf-amount'},money(r.total)),h('bdi',{dir:'ltr',class:'mcf-amount'},money(r.outstanding)),h('span',{class:'mcf-badge','data-quiet-status':tone==='ok',dataset:{tone}},T(ar,en))];
       return h('tr',{role:'row'},h('th',{scope:'row',role:'rowheader'},h('span',{class:'mcf-number'},h('span',{class:'mcf-mark','aria-hidden':'true'},icon('receipt')),h('bdi',{dir:'ltr'},r.doc_no))),values.map((value,i)=>h('td',{role:'cell'},h('span',{class:'mcf-cell-label','aria-hidden':'true'},cols[i]),value)),h('td',{role:'cell',class:'mcf-open-cell'},finderAction(T('فتح','Open'),{click:()=>open(r),kind:'mcf-outline',open:r.id})));})))));
 }
 export function finderNotice(msg,phase,detail){

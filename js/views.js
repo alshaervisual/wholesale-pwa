@@ -4,7 +4,7 @@ import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count
 import {datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicReportExportMenu,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
-import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
+import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm, loadingSkeleton} from './util.js';
 import {invoiceProductBlock,invoiceProductNotice,invoiceProductStatusText} from './mikyal-product-status.js';
 import { cat, baseUnit, stockOf, partyName, can, loadCatalog, genBarcode, barcodesOfUnit, matchProductScan } from './data.js';
 import { top, field, sel, tabs, modal, confirmBox, productPicker, dataTable, kpi, recentIds, bumpRecent, barcodeSheet } from './ui.js';
@@ -1654,7 +1654,7 @@ async function finance(ctx) {
     return financePage(workPanel(N('الوصول مقيّد','Access restricted'),null,'lock',h('p',{role:'alert'},N('ما عندك صلاحية لعرض عمليات الحسابات.','You do not have access to finance transactions.')),h('a',{class:'btn sec',href:'#/dashboard'},N('رجوع للرئيسية','Back to Home'))));
   }
   const sections=[['receive','قبض من زبون','Customer receipt','arrow-down-left'],['pay','دفع لمورد','Supplier payment','arrow-up-right'],['expense','تسجيل مصروف','Record an expense','receipt'],['transfer','تحويل بين حسابين','Transfer between accounts','refresh-cw'],['unitemized','مبيعات غير مفصّلة','Unitemized sales','shopping-cart'],['settle','تسوية غير المفصّلة','Settle unitemized sales','circle-check'],['workers','العمال','Employees','users'],['owners','الملاك','Owners','users'],['discount','خصم مورد','Supplier discount','tag'],['opening','رصيد افتتاحي','Opening balance','wallet'],...(allowed('documents.reverse')?[['reverse','عكس مستند','Reverse a document','undo-2']]:[])];
-  const manualLink=(sales)=>allowed(sales?'sales.create':'purchases.create')?h('a',{class:'btn',href:sales?'#/finance/customer-receipt':'#/finance/supplier-pay'},iconEl('wallet'),sales?N('قبض من عميل للتوزيع اليدوي','Customer receipt with manual allocation'):N('دفعة بتوزيع يدوي','Supplier payment with manual allocation')):null;
+  const manualLink=(sales)=>allowed(sales?'sales.create':'purchases.create')?h('a',{class:'btn sec mk-finance-manual',href:sales?'#/finance/customer-receipt':'#/finance/supplier-pay'},iconEl('wallet'),sales?N('قبض من عميل للتوزيع اليدوي','Customer receipt with manual allocation'):N('دفعة بتوزيع يدوي','Supplier payment with manual allocation')):null;
   const content=h('div',{class:'mk-ops-stack'});let current=location.hash==='#/finance/pay'?'pay':'receive',serial=0;
   const open=h('button',{type:'button',class:'btn sec mk-ops-choose',id:'fin-choose',onclick:()=>{
     const menu=h('div',{class:'mk-ops-menu'},...sections.map(([key,ar,eng,glyph])=>h('button',{type:'button',class:'btn sec','aria-pressed':current===key,dataset:{tab:key},onclick:()=>{sheet.close();show(key);}},iconEl(glyph),live(ar,eng))));
@@ -1662,7 +1662,7 @@ async function finance(ctx) {
   }},iconEl('layout-grid'),N('تغيير الحركة','Change transaction'),iconEl('chevron-down'));
   const show=async key=>{
     const job=++serial;current=key;const [,ar,eng,glyph]=sections.find(x=>x[0]===key);
-    const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},N('جارٍ التحميل…','Loading…')));
+    const inner=h('div',{class:'mk-ops-form-content','aria-busy':'true'},h('p',{role:'status',class:'muted'},N('جارٍ التحميل…','Loading…')),loadingSkeleton());
     content.replaceChildren(workPanel(N(ar,eng),null,glyph,inner));
     const same=()=>job===serial&&inner.isConnected&&scoped();
     const form=formScope(same);
@@ -1689,7 +1689,7 @@ function paymentForm(ledger,{copy,biz,same,save:submit,access}) {
     prev.set((parts.length?T('سيُوزَّع على: ','Will be allocated to: ')+amounts:T('لا فواتير مفتوحة','No open invoices.'))+(left>0.000001?T(`. غير موزع: ${money(left)} (رصيد للطرف)`,`. Unallocated: ${money(left)} (account credit).`):''));};
   function invoices(){
     if(phase==='idle')box.replaceChildren();
-    else if(phase==='loading')box.replaceChildren(h('p',{class:'muted',role:'status'},T('جارٍ التحقق من الفواتير…','Checking open invoices…')));
+    else if(phase==='loading')box.replaceChildren(h('p',{class:'muted',role:'status'},T('جارٍ التحقق من الفواتير…','Checking open invoices…')),loadingSkeleton());
     else if(phase==='unavailable')box.replaceChildren(h('p',{class:'muted',role:'status'},T('ما قدرنا نتحقق من الفواتير. أعد التحميل أو أوقف التوزيع لتسجيلها بلا توزيع.','Could not verify open invoices. Reload or turn off automatic allocation to record an unallocated payment.')),h('button',{type:'button',class:'btn sec',onclick:load},T('أعد التحميل','Reload invoices')));
     else box.replaceChildren(h('h4',{},T('الفواتير المفتوحة','Open invoices')),dataTable([[T('الرقم','Number'),r=>h('bdi',{},r.doc_no)],[T('التاريخ','Date'),r=>h('bdi',{},r.date)],[T('المتبقي','Balance due'),r=>money(r.outstanding),'num']],open,{empty:T('لا توجد فواتير مفتوحة. سيُسجَّل المبلغ رصيداً غير موزع.','No open invoices. The amount will remain unallocated.'),stack:true}));
     showPrev();
@@ -2079,7 +2079,7 @@ function classicStatementTab({copy,initialParty,initialPeriod,company,active,onV
     const state=allowed()?phase:'denied';runBtn.disabled=!allowed()||state==='loading';
     syncExports();
     if(state==='ready'&&result){out.replaceChildren(...[screenBalances(),result.note?h('p',{class:'rdp-statement-note',dir:'auto'},statementNote(result.note,currentLanguage())):null,screenTable(),result.metadataPending?h('p',{class:'muted',role:'status'},T('جارٍ التحقق من المستندات المرتبطة…','Verifying linked documents…')):null].filter(Boolean));return;}
-    out.replaceChildren(datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state));
+    out.replaceChildren(datedNotice(T(...stateCopy[state]),['invalidParty','invalidRange'].includes(state)?'failed':state),...(state==='loading'?[loadingSkeleton('summary')]:[]));
   }
   function reset(next='idle'){stopImage();closeShare();closeExport();request?.abort();request=null;result=null;phase=next;if(next!=='loading'||party.value!==initialParty?.id)onView?.(null,null);paint();}
   async function run(){
@@ -2133,7 +2133,7 @@ function reportTab(k,initialPeriod,{copy,biz,active}){
   function paint(){
     rows=[];
     if(!active()){out.replaceChildren(datedNotice(T(...notices.denied),'denied'));return;}
-    if(!result){out.replaceChildren(notices[phase]?datedNotice(T(...notices[phase]),phase):document.createTextNode(''));return;}
+    if(!result){out.replaceChildren(notices[phase]?datedNotice(T(...notices[phase]),phase):document.createTextNode(''),...(phase==='loading'?[loadingSkeleton('summary')]:[]));return;}
     const SUM=summaryLabels.map(([key,label])=>[key,T(...label)]);
     const empty=T('لا توجد بيانات','No data.');
     const tbl=(cols,data,presentation)=>{
@@ -2287,7 +2287,7 @@ async function syncClassicView() {
   const liveRow=async o=>{if(!active())return null;const rows=await SY.list();return active()?rows.find(x=>x.op_id===o.op_id&&['conflict','rejected'].includes(x.status)):null;};
   const act=fn=>async()=>{if(busy||!active())return;busy=true;try{await fn();}catch{toast(T('تعذّر تأكيد التغيير. راجع السجل قبل إعادة المحاولة.','Could not confirm the change. Check the log before trying again.'),'error',language());}finally{busy=false;if(active())void load();}};
   const paint=()=>{
-    if(!snap){box.replaceChildren(h('p',{role:'status'},T('جارٍ قراءة سجل الجهاز…','Reading this device’s log…')));return;}
+    if(!snap){box.replaceChildren(h('p',{role:'status'},T('جارٍ قراءة سجل الجهاز…','Reading this device’s log…')),loadingSkeleton());return;}
     if(snap.error){box.replaceChildren(h('p',{role:'alert'},T('ما قدرنا نقرأ سجل هالجهاز.','Could not read this device’s log.')));return;}
     const {ops,c,last}=snap;
     box.replaceChildren(h('dl',{class:'mk-work-metrics'},[[T('معلّقة','Waiting to send'),c.pending],[T('فاشلة','Need review'),c.failed],[T('تمت','Recorded'),c.processed]].map(([name,num])=>h('div',{},h('dt',{},name),h('dd',{},String(num))))),
@@ -2438,7 +2438,7 @@ async function invoicesClassic({biz,allowed,initialKind,ctx,business}) {
     if(!active()){sum.replaceChildren();box.replaceChildren(finderNotice(T('عرض هالفواتير يحتاج صلاحية.','Your account cannot view these invoices.'),'denied'));return;}
     if(state!=='ready'){
       sum.replaceChildren();const msg=state==='loading'?T('جارٍ التحميل…','Loading invoices…'):state==='offline'?T('الكاشف يحتاج اتصالاً','Connect to the internet to find invoices.'):T('ما قدرنا نقرأ الفواتير.','Could not read the invoices.');
-      box.replaceChildren(finderNotice(msg,state,report?h('small',{class:'mk-log-original'},T('تفاصيل الخادم: ','Server details: '),logDirection(report)):null));return;
+      box.replaceChildren(finderNotice(msg,state,report?h('small',{class:'mk-log-original'},T('تفاصيل الخادم: ','Server details: '),logDirection(report)):null),...(state==='loading'?[loadingSkeleton()]:[]));return;
     }
     const text=norm(q.value),f=paymentState;
     const list=rows.filter(r=>(!text||norm(r.doc_no).includes(text)||norm(r.party||'').includes(text))&&(f==='all'||(f==='open'?st(r)!=='paid':st(r)===f)));

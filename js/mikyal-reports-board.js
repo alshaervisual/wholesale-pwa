@@ -1,7 +1,7 @@
 import {currentLanguage,mkText} from './mikyal-more.js';
 import {reportEnglish} from './mikyal-report-en.js';
 import {purchaseRangeLabel} from './mikyal-purchase-register.js';
-import {h,today,monthStart} from './util.js';
+import {h,today,monthStart, loadingSkeleton } from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {postedPurchaseTotal} from './mikyal-report-sources.js';
@@ -107,7 +107,7 @@ export function mountReportsBoard({ctx,business,active,permitted,read,select,app
     const r=new AbortController();request=r;
     const error=msg=>box.replaceChildren(empty(msg,action(L('أعد التحميل'),load)));
     if(!navigator.onLine){error(L('التقرير المؤكد يحتاج إنترنت.'));return;}
-    box.replaceChildren(empty(L('جارٍ جلب التقرير…')));box.setAttribute('aria-busy','true');const opt={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(16000)])};
+    box.replaceChildren(empty(L('جارٍ جلب التقرير…')),loadingSkeleton('summary'));box.setAttribute('aria-busy','true');const opt={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(16000)])};
     const range={...a},second={...b},q={...base,p_from:range.from,p_to:range.to};let out=[],pendingBook=null;
     try{
       if(view==='pnl'){

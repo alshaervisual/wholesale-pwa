@@ -18,6 +18,7 @@ export function h(tag, attrs, ...kids) {
   }
   return el;
 }
+export const loadingSkeleton = (kind='list') => h('div',{class:'mk-content-skeleton',dataset:{kind},'aria-hidden':'true'},h('i'),h('i'),h('i'),h('i'));
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const monthStart = () => today().slice(0, 8) + '01';

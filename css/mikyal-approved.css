@@ -18,3 +18,17 @@
 .auth .mk-auth-mark{background:var(--brand);color:var(--on-brand);box-shadow:none}.auth .mk-auth-mark::after{content:none}.mk-auth-wordmark{font-weight:760;line-height:1.2;color:var(--ink)}
 
 :root[data-theme=dark] button.btn.reverse:not(.sec):not(:disabled){color:var(--warning-fg);background:var(--bg-surface)}
+
+/* Shared audit roles. Keep shape, content and emphasis separate. */
+:root{--mk-icon-inline:16px;--mk-icon-control:20px;--mk-icon-stroke:1.5;--mk-radius-small:var(--r-xs)}
+[data-quiet-status]{padding-inline:0}
+
+/* UI glyph roles apply across core, lazy-route and dialog surfaces. Brand marks and print artwork are independent. */
+:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) svg.ic[data-icon]:not([data-brand-mark],nav.mk-mobile-dock svg){inline-size:var(--mk-icon-inline);block-size:var(--mk-icon-inline);stroke-width:var(--mk-icon-stroke)}
+:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(.mk-icon-btn,.iconbtn,.mcf-icon,.mp-theme,.mk-entry-theme,.mk-entry-eye,.pricing-icon,.ms-icon,.mk-reg-icon)>svg.ic[data-icon]:not([data-brand-mark],nav.mk-mobile-dock svg),
+:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) nav>a>svg.ic[data-icon]:not([data-brand-mark],nav.mk-mobile-dock svg),
+:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) nav>button>svg.ic[data-icon]:not([data-brand-mark],nav.mk-mobile-dock svg){inline-size:var(--mk-icon-control);block-size:var(--mk-icon-control)}
+
+/* Layout-only groups share a rhythm; field, card and sheet borders stay functional. */
+:is(.mcf-query,.rdp-config,.pricing-form,.pricing-lookup-controls,.mp-period-fields){row-gap:var(--s3)}
+:is(.mk-work-fields,.rdp-dates,.pricing-field-grid,.mcf-filters){column-gap:var(--s2)}

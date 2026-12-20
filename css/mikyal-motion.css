@@ -1,5 +1,5 @@
-/* Mikyal motion tokens, wired into the Mikyal home route only. */
-.mk-home {
+/* Shared Mikyal motion tokens; text and focus do not depend on motion. */
+:root {
   --motion-duration-instant: 0ms;
   --motion-duration-press: 80ms;
   --motion-duration-quick: 120ms;
@@ -12,9 +12,10 @@
   --motion-ease-linear: linear;
   --motion-route-inline-end: 16px;
 }
-.mk-home[dir="rtl"] { --motion-route-inline-end: -16px; }
+:root[dir="rtl"], .mk-home[dir="rtl"] { --motion-route-inline-end: -16px; }
+.mk-home[dir="ltr"] { --motion-route-inline-end: 16px; }
 @media (prefers-reduced-motion: reduce) {
-  .mk-home {
+  :root {
     --motion-duration-press: 0ms;
     --motion-duration-quick: 0ms;
     --motion-duration-standard: 0ms;
@@ -22,4 +23,27 @@
     --motion-duration-large: 0ms;
     --motion-route-inline-end: 0px;
   }
+  .mk-home[dir] { --motion-route-inline-end: 0px; }
 }
+
+@keyframes mk-sheet-in{from{transform:translateY(12px);opacity:.72}to{transform:none;opacity:1}}
+
+:is(.mk-dock-menu,.mp-picker-sheet)[open]{animation:mk-sheet-in var(--motion-duration-overlay) var(--motion-ease-enter)}
+
+/* Move only controls that respond to a gesture. Read-only cards remain still. */
+:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):not(:disabled,[aria-disabled=true]){transition:scale 150ms ease-out}
+:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):not(:disabled,[aria-disabled=true]):active{scale:.97}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  :is(.mk-more-grid>a,.mk-quick-link){transition:translate 150ms ease-out,box-shadow 150ms ease-out}
+  :is(.mk-more-grid>a,.mk-quick-link):not([aria-disabled=true]):hover{translate:0 -8px;box-shadow:var(--shadow-md);position:relative;z-index:1}
+}
+@media(prefers-reduced-motion:reduce){
+  :is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):active{scale:none;transition:none!important}
+}
+/* Use static bars and cells, not fake values or a shimmer. */
+.mk-content-skeleton{display:grid;gap:var(--s2);inline-size:100%;max-inline-size:38rem;margin-block:var(--s2);pointer-events:none}
+.mk-content-skeleton>i{display:block;inline-size:100%;min-block-size:44px;border:1px solid var(--rule);border-radius:var(--r-control);background:var(--tint)}
+.mk-content-skeleton>i:first-child{min-block-size:14px;inline-size:min(42%,12rem);border-radius:var(--mk-radius-small)}
+.mk-content-skeleton[data-kind=summary]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mk-content-skeleton[data-kind=summary]>i:first-child{grid-column:1/-1}
+.mk-content-skeleton[data-kind=summary]>i:nth-child(2){grid-column:1/-1;min-block-size:88px}

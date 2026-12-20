@@ -33,9 +33,10 @@ function animate(){
   })]).then(([lottie,animationData])=>{
     if(started!==version||node.hidden||lessMotion.matches||!navigator.onLine)return;
     const mark=node.querySelector('.mk-launch-lottie');
-    animation=lottie.loadAnimation({container:mark,renderer:'svg',animationData,autoplay:false,loop:true,rendererSettings:{progressiveLoad:false}});
+    animation=lottie.loadAnimation({container:mark,renderer:'svg',animationData,autoplay:false,loop:false,rendererSettings:{progressiveLoad:false}});
     const shown=()=>{if(started===version&&!node.hidden){node.dataset.animated='true';animation?.play();}};
     animation.addEventListener('DOMLoaded',shown);animation.addEventListener('data_failed',staticMark);
+    animation.addEventListener('complete',()=>{if(started===version)queueMicrotask(()=>{if(started===version)staticMark();});});
   }).catch(()=>{});
 }
 let animateTimer, slowTimer, finishRequested=false;

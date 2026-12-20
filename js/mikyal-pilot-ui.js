@@ -2,7 +2,7 @@ import { h } from './util.js';
 import { iconEl as icon } from './icons.js';
 import {currentLanguage,sectionEntries,sharedMore} from './mikyal-more.js';
 // Exactly the approved stacked-layer geometry, including its layer order.
-export function mikyalMark(){return icon('layers');}
+export function mikyalMark(){const mark=icon('layers');mark.setAttribute('data-brand-mark','');return mark;}
 export const isEn=()=>currentLanguage()==='en';
 export const salesRoute=(target='list')=>target==='new'?'#/sales':'#/sales/'+target;
 export function pilotNav(current,language,openMore){

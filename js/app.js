@@ -1,4 +1,4 @@
-import { h, $, toast, errText } from './util.js';
+import { h, $, toast, errText, loadingSkeleton } from './util.js';
 import * as D from './idb.js';
 import * as API from './api.js';
 import * as SY from './sync.js';
@@ -422,7 +422,7 @@ async function renderRoute(epoch) {
   if (!$('#main')) renderShell();
   markNavCurrent();
   const main = $('#main'); const routeName = current;
-  main.replaceChildren(h('div',{class:'mk-route-placeholder','aria-hidden':'true'},h('i'),h('i'),h('i'),h('i')));
+  main.replaceChildren(h('div',{class:'mk-route-placeholder','aria-hidden':'true'},loadingSkeleton(routeName==='reports'?'summary':'list')));
   try {
     const [{ views }] = await Promise.all([import('./views.js'), readyForCatalog.then(loadCatalog)]);
     if (epoch !== navigation) return;

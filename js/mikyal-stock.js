@@ -1,6 +1,6 @@
 import { currentLanguage, mkText } from './mikyal-more.js';
 import { productScan } from './mikyal-product-scan.js';
-import {h,norm,warehouseLabel} from './util.js';
+import {h,norm,warehouseLabel, loadingSkeleton } from './util.js';
 import {latin} from './fields.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
@@ -96,7 +96,7 @@ export function mountMikyalStock({ctx,business,active,canCost,canAdjust,read,app
   const shell=h('div',{class:'mk-purchase mk-stock-board',dir,lang},brand,h('div',{class:'mp-body'},title,metrics,product?results:h('section',{},controls(),actions,results),notice),h('div',{class:'mp-dock'},nav),more,filters,tools);
   function keepPath(){if(here())history.replaceState(history.state,'',stockPath(state));}
   const titleView=(name,copy,file)=>title.replaceChildren(...[product?h('a',{href:stockPath(state),class:'mp-text-btn mp-sp-back'},icon('left'),T('رجوع ',"Back "),h('span',{},T(' · المخزون'," · Inventory"))):null,h('h1',{},name),h('p',{class:'muted'},copy),file?h('a',{class:'mp-outline mp-stock-product-link',href:'#/items/file/'+encodeURIComponent(file)},T('ملف الصنف الكامل',"Full product profile")):null].filter(Boolean));
-  function empty(text,retry=false){results.replaceChildren(h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?button(T('أعد التحميل',"Retry"),load):null,kind!=='ready'?h('a',{href:'#/inventory/classic'},T('افتح جدول المخزون القديم',"Open the classic stock table")):null));}
+  function empty(text,retry=false){results.replaceChildren(h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?button(T('أعد التحميل',"Retry"),load):null,kind!=='ready'?h('a',{href:'#/inventory/classic'},T('افتح جدول المخزون القديم',"Open the classic stock table")):null),...(kind==='loading'?[loadingSkeleton()]:[]));}
   function costText(value){return costKind==='loading'?T('جارٍ التحقق…',"Checking…"):costKind==='error'?T('غير متاحة الآن',"Unavailable right now"):value==null?T('غير مسجّلة',"Not recorded"):money(value);}
   function draw(){
     openFilter.disabled=kind!=='ready';query.disabled=kind!=='ready';metrics.hidden=kind!=='ready';
@@ -123,7 +123,7 @@ export function mountMikyalStock({ctx,business,active,canCost,canAdjust,read,app
     metrics.replaceChildren(...[canCost()?metric(T('قيمة المخزون بالتكلفة',"Inventory value at cost"),costText(total)):null,metric(T('عند حد الطلب أو أقل',"At or below reorder level"),[numeric(all.filter(x=>x.low).length),T(' صنف',all.filter(x=>x.low).length===1?' product':' products')])].filter(Boolean));
     const shown=stockItems(catalog,state.wh,{query:state.q,category:state.category,low:state.low});
     if(!shown.length){empty(all.length?T('ما في أصناف مطابقة للبحث أو التصفية.',"No products match these search or filter settings."):T('ما في أصناف فعّالة ضمن القائمة.',"No active products in this list."));return;}
-    results.replaceChildren(...shown.map(p=>h('a',{href:stockPath(state,p.id),class:'mp-archive-row mp-stock-row',dataset:{productId:p.id}},h('span',{class:'mp-bill-mark'},icon('package')),h('span',{class:'mp-bill-who'},h('strong',{},h('bdi',{},p.name)),h('small',{},p.sku?[T('كود ',"Code: "),h('bdi',{dir:'ltr'},p.sku)]:null,p.sku&&p.base?' · ':null,p.base?.unit_name)),h('span',{class:'mp-archive-amount'},h('strong',{},numeric(p.qty)),h('small',{class:'mp-bill-state '+(p.low?'mp-stock-low':'mp-stock-ok')},icon(p.low?'triangle-alert':'check'),p.low?T('عند حد الطلب',"At reorder level"):T('متاح',"In stock"))))));
+    results.replaceChildren(...shown.map(p=>h('a',{href:stockPath(state,p.id),class:'mp-archive-row mp-stock-row',dataset:{productId:p.id}},h('span',{class:'mp-bill-mark'},icon('package')),h('span',{class:'mp-bill-who'},h('strong',{},h('bdi',{},p.name)),h('small',{},p.sku?[T('كود ',"Code: "),h('bdi',{dir:'ltr'},p.sku)]:null,p.sku&&p.base?' · ':null,p.base?.unit_name)),h('span',{class:'mp-archive-amount'},h('strong',{},numeric(p.qty)),h('small',{class:'mp-bill-state '+(p.low?'mp-stock-low':'mp-stock-ok'),'data-quiet-status':!p.low},icon(p.low?'triangle-alert':'check'),p.low?T('عند حد الطلب',"At reorder level"):T('متاح',"In stock"))))));
   }
   async function loadCosts(){
     costRequest?.abort();costs=new Map();if(!catalog||!canCost()){costKind='idle';draw();return;}

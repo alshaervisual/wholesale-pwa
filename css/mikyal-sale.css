@@ -119,7 +119,7 @@
 .ms-result-note{display:grid;gap:3px;padding-inline:8px}
 .ms-result-note:empty{display:none}
 .ms-result-actions .mk-secondary{font-size:13px}
-.ms-dialog{position:fixed;inset:auto 0 0;margin:0;inline-size:100%;max-inline-size:none;max-block-size:88dvh;overflow:auto;background:var(--mk-canvas);color:var(--mk-ink);border:1px solid var(--mk-control);border-radius:var(--mk-radius-panel) var(--mk-radius-panel) 0 0;padding:14px;padding-block-end:max(14px,env(safe-area-inset-bottom));animation:ms-sheet var(--motion-duration-overlay) var(--motion-ease-enter);font:inherit;}
+.ms-dialog{position:fixed;inset:auto 0 0;margin:0;inline-size:100%;max-inline-size:none;max-block-size:88dvh;overflow:auto;background:var(--mk-canvas);color:var(--mk-ink);border:1px solid var(--mk-control);border-radius:var(--r-sheet) var(--r-sheet) 0 0;padding:14px;padding-block-end:max(14px,env(safe-area-inset-bottom));animation:mk-sheet-in var(--motion-duration-overlay) var(--motion-ease-enter);font:inherit;}
 .ms-dialog::backdrop{background:#091413a5}
 .ms-review-items h3{font:inherit;font-weight:700;margin:0 0 6px}
 .ms-review-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -138,7 +138,6 @@
 .ms-batch-row small{display:block;color:var(--mk-muted)}
 .ms-block{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ms-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0!important}
-@keyframes ms-sheet{from{transform:translateY(14px);opacity:.65}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.ms-dialog{animation:none}.mk-sale :is(input,select,textarea,button){transition:none!important}}
 @media(min-width:530px){.ms-header-divider,.ms-brand-name{display:block}.ms-header .mk-chip svg.ic{display:block}.ms-hero{grid-template-columns:auto minmax(0,1fr) auto}.mk-sale .ms-invoices{grid-column:3}.ms-line-fields{grid-template-columns:1.15fr .72fr 1fr .82fr}}
 @media(min-width:820px){

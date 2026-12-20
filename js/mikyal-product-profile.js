@@ -1,7 +1,7 @@
 import {currentLanguage,mkText} from './mikyal-more.js';
 import {purchaseRangeLabel} from './mikyal-purchase-register.js';
 import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} from './mikyal-report-filters.js';
-import {h,monthStart,today} from './util.js';
+import {h,monthStart,today, loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {verifiedStockCatalog,stockItems,verifiedStockCosts,exactStockProduct} from './mikyal-stock.js';
@@ -78,7 +78,7 @@ export function mountProductProfile({ctx,business,active,canCost,canOpen,read,se
     title.replaceChildren(h('a',{class:'mp-text-btn mp-sp-back',href:up},icon('left'),L('رجوع ',"Back "),h('span',{},' · '+(summary?L('المخزون',"Inventory"):view==='refs'?label(views.suppliers):L('ملف الصنف',"Product profile")))),h('h1',{},summary?name:label(views[view])),h('p',{class:'muted'},summary?L('ملف الصنف',"Product profile"):name,item?.sku?[' · ',mark(item.sku)]:[],item?.is_active===false?[' · ',label(historicalStatus[item.status],L('صنف غير فعّال',"Inactive product"))]:null));
     tabs.hidden=view==='refs'||!item;tabs.replaceChildren(...Object.keys(views).slice(0,4).map(k=>h('a',{href:href(k),'aria-current':view===k?'page':null},k==='overview'?label(views.overview):k==='moves'?L('الحركة',"Movements"):k==='units'?L('الوحدات',"Units"):L('التوريد',"Suppliers"))));
     rail.hidden=!item;rail.replaceChildren(h('h2',{},L('الصنف المختار',"Selected product")),...Object.keys(views).slice(0,4).map(k=>h('a',{href:href(k),'aria-current':view===k?'page':null},k==='overview'?name:k==='moves'?L('الحركة',"Movements"):k==='units'?L('الوحدات',"Units"):L('الموردون',"Suppliers"))));
-    if(kind!=='ready'){body.replaceChildren(simple(kind==='loading'?L('جارٍ قراءة ملف الصنف…',"Loading product profile…"):kind==='offline'?L('الملف المؤكد يحتاج إنترنت.',"A verified product profile needs an internet connection."):kind==='missing'?L('ما لقينا هالصنف في كتالوج المنشأة.',"This product was not found in the business catalog."):L('ما قدرنا نتحقق من ملف الصنف.',"Could not verify the product profile."),kind==='error'||kind==='offline'),act(L('ملف الصنف القديم',"Classic product profile"),classic));return;}
+    if(kind!=='ready'){body.replaceChildren(simple(kind==='loading'?L('جارٍ قراءة ملف الصنف…',"Loading product profile…"):kind==='offline'?L('الملف المؤكد يحتاج إنترنت.',"A verified product profile needs an internet connection."):kind==='missing'?L('ما لقينا هالصنف في كتالوج المنشأة.',"This product was not found in the business catalog."):L('ما قدرنا نتحقق من ملف الصنف.',"Could not verify the product profile."),kind==='error'||kind==='offline'),act(L('ملف الصنف القديم',"Classic product profile"),classic),...(kind==='loading'?[loadingSkeleton('summary')]:[]));return;}
     const can=canCost();const base=item.base;const infoUnit=base?.unit_name||L('وحدة الأساس',"Base unit");
     if(summary){
       const stocks=cat.warehouses.map(w=>{const a=exactStockProduct(cat,id,w.id),alt=item.units.find(u=>!u.is_base&&Number(u.conversion_to_base)>1&&a.qty!==0&&Number.isInteger(a.qty/Number(u.conversion_to_base)));return row(w.name,alt?[mark(quantity.format(a.qty/Number(alt.conversion_to_base))),' '+alt.unit_name+L('، أو ',", or "),...qty(a.qty)]:qty(a.qty));});

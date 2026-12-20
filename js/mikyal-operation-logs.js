@@ -1,5 +1,5 @@
 import {currentLanguage,mkText} from './mikyal-more.js';
-import {h} from './util.js';
+import {h, loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {reportFrame} from './mikyal-reports-board.js';
 import {validPartyAccountId as goodId} from './mikyal-party-accounts.js';
@@ -85,7 +85,7 @@ const presentTime=str=>typeof str==='string'&&Number.isFinite(Date.parse(str));
 const time=(str,d,lang)=>new Intl.DateTimeFormat(lang==='en'?'en-GB':'ar-PS',{...(d?{dateStyle:'medium'}:{}),timeStyle:'short',numberingSystem:'latn'}).format(new Date(str));
 const list=(...rows)=>h('div',{class:'mp-archive-list'},rows);
 const empty=(text,btn)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),btn);
-const card=(title,sub,ic,status,href,act)=>h(href?'a':act?'button':'div',{type:act?'button':null,onclick:act,href,class:'mp-archive-row mp-inv-report-row mp-log-row'},h('span',{class:'mp-bill-mark'},icon(ic)),h('span',{class:'mp-bill-who'},h('strong',{},title),sub?h('small',{},sub):null),status?h('span',{class:'mp-bill-state '+status[1]},icon(status[1]==='warn'?'triangle-alert':status[1]==='ok'?'check':'info'),status[0]):href||act?icon('chevron-left'):null);
+const card=(title,sub,ic,status,href,act)=>h(href?'a':act?'button':'div',{type:act?'button':null,onclick:act,href,class:'mp-archive-row mp-inv-report-row mp-log-row'},h('span',{class:'mp-bill-mark'},icon(ic)),h('span',{class:'mp-bill-who'},h('strong',{},title),sub?h('small',{},sub):null),status?h('span',{class:'mp-bill-state '+status[1],'data-quiet-status':status[1]==='ok'},status[1]==='ok'?null:icon(status[1]==='warn'?'triangle-alert':'info'),status[0]):href||act?icon('chevron-left'):null);
 export function localLogRows(rows,scope){
   if(!Array.isArray(rows))throw Error('LOCAL_LOG_UNVERIFIED');
   const selected=rows.filter(r=>r.business_id===scope.business&&r.actor_id===scope.actor&&r.device_id===scope.device);if(!selected.every(x=>presentTime(x.created_at)&&stringOk(x.type)&&goodId(x.op_id)&&Object.hasOwn(localStatus,x.status)))throw Error('LOCAL_ROW_UNVERIFIED');
@@ -111,7 +111,7 @@ export function mountOperationLogs({onLanguage,ctx,business,actor,device,mode,ki
   async function load(){
     if(!here())return;if(mode==='history'){dashboard();return;}if(mode==='revisions'&&!id){picker();return;}
     if(mode==='server'&&!mayServer()||mode==='audit'&&!mayAudit()||mode==='revisions'&&!mayInvoice(kind)){area.replaceChildren(note(T("حسابك ما معه صلاحية قراءة هالسجل.","Your account cannot read this log."),'warn'));return;}
-    request?.abort();const r=new AbortController();request=r;area.replaceChildren(empty(T("جارٍ قراءة السجل…","Loading the log…")));const o={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(13000)])};
+    request?.abort();const r=new AbortController();request=r;area.replaceChildren(empty(T("جارٍ قراءة السجل…","Loading the log…")),loadingSkeleton());const o={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(13000)])};
     if(mode!=='local'&&!navigator.onLine){area.replaceChildren(empty(T("السجل المؤكد يحتاج إنترنت.","Connect to the internet to read the confirmed log."),action(T("أعد التحميل","Try again"),load)));return;}
     try{
       if(mode==='local'){

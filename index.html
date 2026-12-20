@@ -26,14 +26,12 @@ html,body{margin:0;background:var(--mk-load-ground)}
 .mk-launch-word{font-size:clamp(2rem,8vw,2.5rem);font-weight:700;line-height:1.1}.mk-launch-status{font:inherit;font-size:.95rem;color:var(--mk-load-dim);margin:0;min-block-size:1.6em}
 html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
 #mk-route-status{z-index:9;position:fixed;inset-inline:12px;inset-block-start:calc(74px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);min-height:44px;margin-inline:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--mk-load-rule);border-radius:12px;padding:10px 14px;background:var(--mk-load-paper);color:var(--mk-load-ink);font-size:.9rem;font-weight:720;pointer-events:none;box-shadow:0 2px 10px #101e1916}
-#app:empty~#mk-route-status,#app:has(.mk-route-placeholder)~#mk-route-status{inset-block-start:42%;translate:0 -50%}
-.mk-route-placeholder{min-block-size:12rem;padding:12px 0;display:grid;align-content:start;gap:12px}
-.mk-route-placeholder i{display:block;height:54px;border-radius:14px;background:var(--mk-load-paper);border:1px solid var(--mk-load-rule)}
-.mk-route-placeholder i:first-child{height:27px;width:min(62%,18rem)}
-.mk-route-mark{box-sizing:border-box;width:15px;height:15px;border:2px solid var(--mk-load-rule);border-block-start-color:var(--mk-load-brand);border-inline-end-color:var(--mk-load-brand);border-radius:50%;animation:mk-route-spin .8s linear infinite;flex:none}
-@keyframes mk-route-spin{to{transform:rotate(1turn)}}
-
-@media(prefers-reduced-motion:reduce){#mk-route-status,.mk-route-mark{animation:none}}
+#app:empty~#mk-route-status,#app:has(.mk-route-placeholder)~#mk-route-status{inset-block-start:calc(74px + env(safe-area-inset-top))}
+.mk-route-placeholder{min-block-size:12rem;padding:54px 0 0;display:grid;align-content:start}
+.mk-launch-skeleton{display:grid;gap:8px;inline-size:min(100%,17rem);padding-block-start:4px}
+.mk-launch-skeleton i,.mk-route-mark{display:block;background:var(--mk-load-paper);border:1px solid var(--mk-load-rule);border-radius:var(--r-control,10px)}
+.mk-launch-skeleton i{block-size:35px}.mk-launch-skeleton i:first-child{inline-size:56%;block-size:12px;border-radius:4px}
+.mk-route-mark{inline-size:18px;block-size:12px;border-radius:4px;flex:none}
 </style>
 <script>
 (() => {
@@ -73,6 +71,7 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
     <p class="mk-intro-typed" aria-hidden="true"></p>
   </div>
   <p class="mk-launch-status" role="status"><span class="mk-launch-ar">جارٍ التحميل…</span><span class="mk-launch-en">Loading…</span></p>
+  <div class="mk-launch-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
 </div></div>
 <div id="mk-route-status" role="status" hidden><span class="mk-route-mark" aria-hidden="true"></span><span></span></div>
 <noscript><style>#mk-launch{display:none}</style><p role="alert">فعّل JavaScript عشان يفتح مكيال. Enable JavaScript to open Mikyal.</p></noscript>

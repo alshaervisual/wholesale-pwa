@@ -56,11 +56,16 @@ try:
    p.goto(origin+'/index.html',wait_until='commit');launch=p.locator('#mk-launch');expect(launch).to_be_visible(timeout=4500)
    p.wait_for_function("performance.getEntriesByName('first-contentful-paint').length===1",timeout=4500)
    assert origin+'/css/app.css' in held and origin+'/js/app.js' in held,held
-   expect(p.locator('.mk-launch-static')).to_be_visible();expect(p.locator('.mk-intro-full')).to_be_visible();assert p.locator('#mk-intro-verse').get_attribute('data-playing') is None;capture(p,f'00-first-paint-{lang}-{theme}.png')
+   expect(p.locator('.mk-launch-static')).to_be_visible();expect(p.locator('.mk-launch-skeleton i')).to_have_count(3);expect(p.locator('.mk-intro-full')).to_be_visible();assert p.locator('#mk-intro-verse').get_attribute('data-playing') is None;capture(p,f'00-first-paint-{lang}-{theme}.png')
    held.pop(origin+'/css/app.css').continue_();held.pop(origin+'/js/app.js').continue_();expect(p.locator('.mk-entry')).to_be_visible();expect(launch).to_be_hidden()
    p.locator('#email').fill('test@example.invalid');p.locator('#pw').fill('fixture-only-password');p.locator('#loginbtn').click()
    wait=p.locator('#mk-entry-progress');expect(wait).to_be_visible();expect(wait).to_contain_text('Checking your sign-in' if lang=='en' else 'التحقق من تسجيل الدخول');expect(p.locator('.mk-entry-form')).to_have_attribute('aria-busy','true');expect(p.locator('#loginbtn')).to_be_disabled()
-   capture(p,f'05-signing-in-{lang}-{theme}.png');held.pop(origin+'/stub/auth/v1/token').fulfill(status=400,content_type='application/json',body=json.dumps({'error_code':'invalid_credentials','msg':'synthetic sign-in failure'}));expect(wait).to_be_hidden();expect(p.locator('#loginbtn')).to_be_enabled();assert not err and not outside,(err,outside);c.close()
+   capture(p,f'05-signing-in-{lang}-{theme}.png')
+   for _ in range(30):
+    if origin+'/stub/auth/v1/token' in held:break
+    p.wait_for_timeout(30)
+   assert origin+'/stub/auth/v1/token' in held, 'sign-in request never reached the local fixture'
+   held.pop(origin+'/stub/auth/v1/token').fulfill(status=400,content_type='application/json',body=json.dumps({'error_code':'invalid_credentials','msg':'synthetic sign-in failure'}));expect(wait).to_be_hidden();expect(p.locator('#loginbtn')).to_be_enabled();assert not err and not outside,(err,outside);c.close()
   for theme,lang in [('light','ar'),('dark','ar'),('light','en'),('dark','en')]:
    flags.clear();flags.update({'my_businesses':1.9,'/js/mikyal-register.js':1.1,'/js/views.js':.9})
    c,p,err,outside=make(b,theme,lang);p.goto(origin+'/index.html',wait_until='commit');launch=p.locator('#mk-launch');expect(launch).to_be_visible();expect(launch).to_contain_text('جارٍ التحميل' if lang=='ar' else 'Loading');expect(launch).to_have_attribute('data-animated','true');assert p.locator('html').get_attribute('dir')==('rtl' if lang=='ar' else 'ltr')
@@ -73,7 +78,7 @@ try:
    capture(p,f'02-home-to-invoices-{lang}-{theme}.png')
    expect(p.locator('.mk-register')).to_be_visible();expect(status).to_be_hidden();assert p.locator('#app').get_attribute('aria-busy') is None
    p.locator('.mk-mobile-dock a[href="#/inventory"]:visible').click();expect(status).to_be_visible()
-   expect(p.locator('.mk-route-placeholder i')).to_have_count(4);capture(p,f'03-invoices-to-inventory-{lang}-{theme}.png')
+   expect(p.locator('.mk-route-placeholder .mk-content-skeleton[aria-hidden=true]>i')).to_have_count(4);capture(p,f'03-invoices-to-inventory-{lang}-{theme}.png')
    expect(p.locator('.mk-stock-board')).to_be_visible();expect(status).to_be_hidden();assert not err and not outside,(err,outside);c.close()
   for mode in ('reduced','player-unavailable'):
    flags.clear();flags.update({'my_businesses':1.25,'failPlayer':mode=='player-unavailable'});c,p,err,outside=make(b,'dark','ar',reduced=mode=='reduced')

@@ -1,4 +1,4 @@
-import {h,today,monthStart} from './util.js';
+import {h,today,monthStart, loadingSkeleton } from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
@@ -142,7 +142,7 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
     body.replaceChildren(h('dl',{class:'mp-metrics'},metric(T('الرصيد الافتتاحي','Opening balance'),report.opening),metric(T('الرصيد الختامي','Closing balance'),report.closing)),h('section',{},h('div',{class:'mp-section-name'},h('h2',{},T('حركات الفترة','Movements in this period'))),rows,issue,subset),h('p',{class:'mp-info'},icon('info'),T('اتجاه الرصيد الختامي: ','Closing balance: ')+balanceDirection(report.closing,lang)+T('. افتح صف الفاتورة لعرض المستند حيث تسمح الصلاحية.','. Open an invoice row when your access allows it.')),h('div',{class:'mp-statement-pay'},canUse?h('a',{class:'btn mp-primary',href:target},icon('wallet'),pay):null),h('details',{class:'mp-extra-options mp-statement-export'},h('summary',{},T('تفاصيل القيود والتصدير','Ledger details and export')),h('a',{class:'mp-outline',href:statementPath(id,supplier,range,true)},T('كشف الحساب التفصيلي والطباعة والتصدير','Detailed statement, print and export'))));
   }
   const statusCopy={loading:['جارٍ تحميل كشف الحساب…','Loading statement…'],offline:['كشف الحساب المؤكّد يحتاج إنترنت.','Connect to the internet to verify the statement.'],invalid:['رابط الجهة غير صحيح.','This account link is invalid.'],failed:['ما قدرنا نتحقق من كشف الحساب للفترة المختارة.','Could not verify the statement for these dates.']};
-  function status(state){phase=state;body.replaceChildren(h('p',{class:'mp-detail-status',role:'status'},T(...statusCopy[state])),state==='loading'?null:button(T('أعد التحميل','Reload'),load));}
+  function status(state){phase=state;body.replaceChildren(h('p',{class:'mp-detail-status',role:'status'},T(...statusCopy[state])),state==='loading'?loadingSkeleton():button(T('أعد التحميل','Reload'),load));}
   function paint(renew=false){
     shell.lang=lang;shell.dir=lang==='en'?'ltr':'rtl';brand.querySelector('strong').textContent=T('مكيال','Mikyal');mode.setAttribute('aria-label',T('تبديل الوضع الداكن','Switch theme'));
     periodBtn.lastChild.textContent=T('تصفية وفرز','Filter and sort');expBtn.lastChild.textContent=T('معاينة وتصدير','Preview and export');shell.querySelector('.mp-report-toolbar-actions').setAttribute('aria-label',T('إجراءات التقرير','Report actions'));

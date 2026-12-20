@@ -1,5 +1,5 @@
 import {currentLanguage,mkText} from './mikyal-more.js';
-import { h, norm, today, monthStart } from './util.js';
+import { h, norm, today, monthStart, loadingSkeleton } from './util.js';
 import { iconEl as icon } from './icons.js';
 
 const LIMIT = 15;
@@ -59,13 +59,13 @@ export function createPurchaseRegister({biz,active,read,readRevision,showMoney,o
     list.setAttribute('aria-busy',String(status==='loading'));
     const period=purchaseRangeLabel(range.from,range.to,lang);
     meta.textContent=status==='ready'?period+T(' · ضمن النتائج المحمّلة',' · searches loaded results')+(data.length===LIMIT?T(" (آخر 15 فاتورة)"," (last 15 invoices)"):''):period;
-    if(status==='loading'){list.replaceChildren(h('p',{class:'mp-register-blank',role:'status'},T("جارٍ تحميل فواتير الشراء…","Loading purchase invoices\u2026")));return;}
+    if(status==='loading'){list.replaceChildren(h('p',{class:'mp-register-blank',role:'status'},T("جارٍ تحميل فواتير الشراء…","Loading purchase invoices\u2026")),loadingSkeleton());return;}
     if(status==='offline'||status==='error'){
       list.replaceChildren(h('div',{class:'mp-register-blank'},h('p',{role:'status'},status==='offline'?T("السجل المؤكّد يحتاج إنترنت. الفواتير غير المرسلة موجودة في سجل هذا الجهاز.","Connect to the internet to read posted purchases. Unsent invoices are in Device Activity."):T('ما قدرنا نحمّل السجل. جرّب مرة ثانية.','Could not load the register. Try again.')),h('button',{class:'mp-outline',type:'button',onclick:load},T("أعد التحميل","Try again"))));return;
     }
     const itemRow=r=>{
       const out=r.outstanding;
-      const statusPill=out===null?h('small',{class:'mp-bill-state neutral'},T("المتبقي غير ظاهر","Balance unavailable")):out===0?h('small',{class:'mp-bill-state ok'},icon('check'),T("لا متبقي","No balance remaining")):h('small',{class:'mp-bill-state '+(out>0?'warn':'neutral')},icon(out>0?'triangle-alert':'info'),T('متبقي ','Balance '),showMoney(out,false));
+      const statusPill=out===null?h('small',{class:'mp-bill-state neutral'},T("المتبقي غير ظاهر","Balance unavailable")):out===0?h('small',{class:'mp-bill-state ok','data-quiet-status':true},T("لا متبقي","No balance remaining")):h('small',{class:'mp-bill-state '+(out>0?'warn':'neutral')},icon(out>0?'triangle-alert':'info'),T('متبقي ','Balance '),showMoney(out,false));
       return h('button',{class:'mp-archive-row',type:'button','aria-label':T("عرض/طباعة ","View invoice ")+r.doc_no+(r.party?' '+r.party:''),dataset:{purchaseId:r.id},onclick:()=>{if(active())openInvoice(r.id,load);}},
         h('span',{class:'mp-bill-mark'},icon('receipt')),h('span',{class:'mp-bill-who'},h('strong',{},r.party||T("المورّد غير ظاهر","Supplier unavailable")),h('small',{},h('bdi',{dir:'ltr'},r.doc_no),' · ',(lang==='en'?englishDate:dayText).format(parseDate(r.date))),r.revision==='old'?h('small',{class:'mp-old-badge'},icon('clipboard-list'),T("نسخة قديمة","Older version")):r.revision==='unknown'?h('small',{class:'mp-old-badge mp-revision-unknown'},icon('info'),T('حالة النسخة غير مؤكَّدة','Version status unverified')):null),
         h('span',{class:'mp-archive-amount'},h('strong',{},r.total===null?T("المجموع غير ظاهر","Total unavailable"):showMoney(r.total)),statusPill));

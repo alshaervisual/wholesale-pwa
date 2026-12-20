@@ -1,4 +1,4 @@
-import {h, today, errText, uuid} from './util.js';
+import {h, today, errText, uuid, loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {latin, numInput} from './fields.js';
 import {sel, field} from './ui.js';
@@ -151,7 +151,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     list.replaceChildren();extraItems.replaceChildren();selExtra.hidden=modeChoice.value!=='manual'||status!=='ready'||(receipt?invoices.length<2:invoices.length<2&&values.size===0);
     if(status!=='ready'){
       const text=status==='loading'?mkText('جارٍ التحقق من فواتير '+noun+'…','Checking open invoices…'):status==='offline'?(receipt?T('ما بنقدر نتحقق من الفواتير بدون إنترنت. اختر بلا توزيع إذا بدك تكمل.'):T('ما بنقدر نتحقق من الفواتير بدون إنترنت. الدفعة بلا فاتورة ممكنة إذا اخترتها صراحة.')):status==='error'?(receipt?T('ما قدرنا نحمّل الفواتير. أعد المحاولة، أو اختر بلا توزيع.'):T('ما قدرنا نحمّل الفواتير. أعد المحاولة، أو اختر دفعة بلا فاتورة.')):mkText('اختَر '+noun+' لعرض الفواتير المفتوحة.',receipt?'Choose a customer to see open invoices.':'Choose a supplier to see open invoices.');
-      list.append(h('p',{class:'mp-register-blank',role:'status'},exactPreview&&status!=='loading'?T('ما قدرنا نتحقق من نفس الفاتورة المفتوحة. ما رح نختار فاتورة ثانية.'):text));
+      list.append(h('p',{class:'mp-register-blank',role:'status'},exactPreview&&status!=='loading'?T('ما قدرنا نتحقق من نفس الفاتورة المفتوحة. ما رح نختار فاتورة ثانية.'):text));if(status==='loading')list.append(loadingSkeleton());
       if(status==='offline'||status==='error')list.append(outline(T('أعد التحميل'),load));
     }
     if(modeChoice.value==='none'){list.append(h('p',{class:'mp-register-blank'},T('كل المبلغ رح يبقى بلا فاتورة.')));repaintTotals();return;}

@@ -1,4 +1,4 @@
-import {h,norm,today} from './util.js';
+import {h,norm,today, loadingSkeleton } from './util.js';
 import {iconEl as icon} from './icons.js';
 import {rpc,select,getSession} from './api.js';
 import {mikyalMark,pilotNav,pilotMore,salesRoute,isEn} from './mikyal-pilot-ui.js';
@@ -123,7 +123,7 @@ export function mountRegister(container,ctx,{detail=null,applyTheme,focus=false,
   if(!mayRead()){status.textContent=t('ما عندك صلاحية تشوف الفاتورة أو السجل.','You do not have permission to view this invoice or list.');return;}
   if(!navigator.onLine){status.textContent=t('اتصل بالإنترنت لعرض الفواتير المسجّلة. الشغل المحلي موجود في سجل هذا الجهاز.','Connect to view posted invoices. Local work is in This device.');if(!detail)listFooter.hidden=false;return;}
   if(detail&&!saleId(detail)){status.textContent=t('رابط الفاتورة غير صحيح. ارجع للسجل.','This invoice link is invalid. Return to the list.');return;}
-  status.textContent=t('جارٍ التحميل…','Loading…');
+  status.textContent=t('جارٍ التحميل…','Loading…');status.append(loadingSkeleton(detail?'summary':'list'));
   try{
    if(detail){
     const inv=saleDetail(await request('get_invoice',{p_kind:'sale',p_id:detail},req),detail);

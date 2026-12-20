@@ -1,5 +1,5 @@
 import {currentLanguage,mkText} from './mikyal-more.js';
-import {h,norm} from './util.js';
+import {h,norm, loadingSkeleton } from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {validPartyAccountId, verifiedPartyAccounts} from './mikyal-report-validation.js';
@@ -36,7 +36,7 @@ export function mountPartyAccounts({ctx,biz,company,supplier,active,read,applyTh
   function draw(){
     list.setAttribute('aria-busy',String(kind==='loading'));
     summary.textContent=kind==='ready'?(direction==='all'?T("حسابات فيها مبلغ إلنا أو علينا","Accounts that owe us or that we owe"):direction==='receivable'?T("حسابات فيها مبلغ إلنا","Accounts that owe us"):T("حسابات فيها مبلغ علينا","Accounts we owe")):'';
-    if(kind==='loading'){stateMessage(T("جارٍ تحميل أرصدة الحسابات…","Loading account balances\u2026"));return;}
+    if(kind==='loading'){stateMessage(T("جارٍ تحميل أرصدة الحسابات…","Loading account balances\u2026"));list.append(loadingSkeleton());return;}
     if(kind==='offline'||kind==='error'){stateMessage(kind==='offline'?T("الأرصدة المؤكدة تحتاج إنترنت.","Connect to the internet to verify balances."):T("ما قدرنا نتحقق من أرصدة الحسابات.","Could not verify account balances."),true);return;}
     const found=accountMatches(rows,{supplier,query:search.value,direction});
     if(!found.length){stateMessage(search.value.trim()||direction!=='all'?T("ما في حسابات مطابقة ضمن الأرصدة المعروضة.","No matching accounts in these results."):T("ما في أرصدة غير صفرية بهالقائمة حسب التقرير.","The report found no nonzero balances for this list."));return;}
