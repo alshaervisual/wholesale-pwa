@@ -221,6 +221,7 @@ let navigation = 0, initialRoute = true, legacyListeners = null, home = null, sa
 addEventListener('hashchange', () => { if (routed) route(); });
 addEventListener('mikyal:refresh-register',()=>{if(routed&&current==='sales'&&location.hash.split('/')[2]&&location.hash.split('/')[2]!=='new')route();});
 addEventListener('mikyal:refresh-finder',()=>{if(routed&&current==='invoices'&&document.querySelector('.mk-invoice-finder'))route();});
+addEventListener('mikyal:refresh-correction',()=>{const frame=document.querySelector('.mk-invoice-correction-page'),draft=frame?.invoiceCorrection;if(!routed||current!=='invoices'||!draft||draft.changed())return;draft.dispose();frame.invoiceCorrection=null;route();});
 addEventListener('mikyal:refresh-logs',()=>{if(routed&&current==='sync'&&document.querySelector('.mk-operation-logs'))route();});
 addEventListener('mikyal:refresh-stock',()=>{if(routed&&current==='inventory'&&/^#\/inventory(?:[/?](?:list|quick)?|$)/.test(location.hash))route();});
 function renderShell() {

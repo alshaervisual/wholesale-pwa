@@ -269,8 +269,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       if(!scope?.present)m.close();
       location.hash=invoicePath('edit','purchase',inv.id,findPath('purchase'))+'&origin=purchase-detail';
     }else{m.close();editLegacySaleInvoice(inv,onChange);}
-  }},'تعديل الفاتورة'):null;
-  const printLang=scope?.classicLocale||currentLanguage();
+  }},kind==='purchase'?mkText('تعديل الفاتورة','Edit invoice',scope?.classicLocale||scope?.lang||currentLanguage()):'تعديل الفاتورة'):null;
+  const printLang=scope?.classicLocale||scope?.lang||currentLanguage();
   const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||'',lang:printLang,isCurrent:same})},mkText('طباعة / مشاركة / تصدير','Print / share / export',printLang));
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
   const lang=scope?.classicLocale==='en'?'en':'ar',T=(ar,en)=>mkText(ar,en,lang);
@@ -281,9 +281,9 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     h('dl',{class:'mk-retained-invoice-meta'},h('dt',{},T('التاريخ','Date')),h('dd',{},h('bdi',{dir:'ltr'},inv.date)),h('dt',{},kind==='sale'?T('الزبون','Customer'):T('المورد','Supplier')),h('dd',{},logDirection(inv.party||T('نقدي','Cash'))),hasSupplierRef?h('dt',{},T('مرجع المورد','Supplier reference')):null,hasSupplierRef?h('dd',{},logDirection(inv.supplier_invoice_no)):null),
     dataTable([[T('الصنف','Item'),r=>logDirection(r.name)],[T('الوحدة','Unit'),r=>logDirection(r.unit)],[T('الكمية','Quantity'),r=>fmt(r.qty,3),'num'],[T('السعر','Price'),r=>money(r.price),'num'],[T('خصم','Discount'),r=>money(r.discount),'num'],[T('الإجمالي','Total'),r=>money(r.total),'num']],inv.items,{stack:true}),
     metricRows([[T('الإجمالي','Total'),money(inv.total)],[T('المدفوع','Paid'),money(paidAmt)],[T('المتبقي','Balance remaining'),money(inv.outstanding)]]),
-    lang==='en'&&editControl?h('p',{class:'muted'},'Classic invoice editing is still in Arabic.'):null,
+    lang==='en'&&kind==='sale'&&editControl?h('p',{class:'muted'},'The Classic sales editor is still in Arabic.'):null,
     canPay&&!isOld&&kind==='purchase'&&can(appCtx.perms,'purchases.create')?h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),T('دفعة بتوزيع يدوي','Open manual payment allocation')):null,
-    scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
+    scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?(kind==='purchase'?h('div',{class:'row noprint'},editControl):legacy(h('div',{class:'row noprint'},editControl))):null,
     h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
   const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
   revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{
@@ -512,8 +512,8 @@ async function purchases(ctx) {
             try{const item=await history();if(!current()||!wait.isConnected)return;if(item)showPart(item);else wait.textContent=T("ما في تعديلات محفوظة لهالفاتورة.","No saved revisions for this invoice.");}
             catch{if(wait.isConnected)wait.textContent=T("ما قدرنا نتحقق من تاريخ النسخ. جرّب مرة ثانية.","Could not verify revision history. Try again.");}
           });
-          way.append(action(T("معاينة الطباعة","Print preview (Arabic)"),'file-text',()=>{closeMenu();printControl.click();}),...(returnControl?[action(T("المرتجع","Return (Arabic)"),'undo-2',()=>showPart(returnControl,true))]:[]),historyBtn);
-          if(editControl)way.append(action(T("تعديل مع سبب","Edit with a reason (Arabic)"),'pencil',()=>editControl.click()));
+          way.append(action(T("معاينة الطباعة","Print preview"),'file-text',()=>{closeMenu();printControl.click();}),...(returnControl?[action(T("المرتجع","Return (Arabic)"),'undo-2',()=>showPart(returnControl,true))]:[]),historyBtn);
+          if(editControl)way.append(action(T("تعديل مع سبب","Edit with a reason"),'pencil',()=>editControl.click()));
           if(payControl)way.append(action(T("دفعة لهذه الفاتورة فقط","Payment for this invoice only (Arabic)"),'wallet',()=>showPart(payControl,true)));
           panel=modal(h('div',{class:'mp-detail-action-content',dir:language==='en'?'ltr':'rtl',lang:language},h('header',{},h('h2',{id:'mp-detail-action-title'},T("إجراءات الفاتورة","Invoice actions")),action(T("إغلاق","Close"),'x',closeMenu)),way,expanded,h('p',{class:'muted'},T("تظهر الإجراءات بحسب الصلاحية وحالة النسخة.","Available actions depend on your permissions and the invoice version."))),{className:'mp-detail-backdrop',labelledBy:'mp-detail-action-title',onClose:()=>{if(actionModal===panel)actionModal=null;if(control.isConnected)control.focus({preventScroll:true});}});
           actionModal=panel;panel.el.querySelector('button')?.focus({preventScroll:true});
@@ -1641,13 +1641,13 @@ async function invoices(ctx){
   if(mode==='classic')return invoicesClassic({biz,allowed,initialKind:kind});
   if(!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText("كاشف الفواتير","Invoice finder")),h('p',{role:'alert'},mkText("ما قدرنا نتحقق من عملة الفواتير.","Could not verify the invoice currency.")));
   if(correction){
-    if(!validPartyAccountId(id))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'معرّف الفاتورة مش صحيح.'),h('a',{href:findPath(kind)},'رجوع للفواتير'));
+    if(!validPartyAccountId(id))return h('div',{},top(mkText('كاشف الفواتير','Invoice finder')),h('p',{role:'alert'},mkText('معرّف الفاتورة مش صحيح.','The invoice ID is invalid.')),h('a',{href:findPath(kind)},mkText('رجوع للفواتير','Back to invoices')));
     const mayEdit=k=>allowed(k)&&can(permissions(),'documents.edit')&&can(permissions(),k==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
     const canCost=()=>scope()&&can(permissions(),'reports.view_cost');
     const canFinance=()=>scope()&&can(permissions(),'finance.manage')&&can(permissions(),'documents.reverse');
     const canAllocation=()=>scope()&&['finance.manage','reports.view','reports.view_cost'].some(x=>can(permissions(),x));
     const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.actor_id===actor&&o.device_id===SY.state.device&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
-    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,applyTheme:()=>document.getElementById('themebtn')?.click()});
+    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-correction')),applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   return mountInvoiceFinder({onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-finder')),ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }

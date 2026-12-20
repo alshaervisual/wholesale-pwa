@@ -48,6 +48,7 @@ def run(b,theme,lang,width):
         doc=dialog.locator('#invoice-doc');paper=doc.locator('#inv-paper');expect(paper).to_have_attribute('dir',T('rtl','ltr'))
         exp=T('فاتورة مبيعات' if kind=='sale' else 'فاتورة مشتريات','Sales invoice' if kind=='sale' else 'Purchase invoice');expect(paper.locator('.inv-kind')).to_have_text(exp)
         expect(paper.get_by_role('img',name=T('ختم المحل: ','Store stamp: ')+'ساحة Test, ختم خاص, '+row['date'])).to_be_visible()
+        assert paper.locator('.inv-stamp canvas').evaluate('''c=>{const g=c.getContext('2d');const count=(x,y,n,h)=>g.getImageData(x,y,n,h).data.filter((v,i)=>i%4===3&&v>64).length;return count(90,40,180,103)>70&&count(90,153,180,47)>100&&count(92,211,176,43)>100&&count(125,267,110,51)===0}''')
         expected_currency='ILS';expect(paper).to_contain_text(row['party']);expect(paper).to_contain_text('أرز Royal');expect(paper).to_contain_text('ملاحظة المتجر');expect(paper).to_contain_text(expected_currency);expect(paper).not_to_contain_text('PRIVATE-COST')
         expect(doc.get_by_role('textbox',name=T('جوال للإرسال (واتساب / SMS)','Mobile number (WhatsApp / SMS)'))).to_be_visible()
         expect(doc.get_by_role('img',name=T('باركود الفاتورة ','Invoice barcode ')+row['doc_no'])).to_be_visible()

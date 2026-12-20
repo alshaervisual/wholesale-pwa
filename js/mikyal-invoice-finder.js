@@ -30,8 +30,8 @@ export function checkedFinderRows(rows,range,kind){
   for(const r of rows){if(!validId(r?.id)||ids.has(r.id)||!stringOk(r.doc_no)||!statementRange(r.date,r.date)||r.date<range.from||r.date>range.to||!(kind==='sale'&&r.party===null)&&!stringOk(r.party)||!numValid(r.total)||Number(r.total)<0||!numValid(r.outstanding)||!Number.isFinite(Number(r.outstanding)))throw Error('DOCUMENT_ROW_INVALID');ids.add(r.id);}
   return rows;
 }
-export function correctionsShell({ctx,business,applyTheme,modifier='',currentKind,language='ar',onLanguage}){
-  const more=pilotMore(language,ctx,{onLanguage}),nav=pilotNav('sales',language,e=>more.openMore(e.currentTarget));nav.querySelector('[aria-current]').href=findPath(currentKind);
+export function correctionsShell({ctx,business,applyTheme,modifier='',currentKind,language='ar',onLanguage,canChangeLanguage}){
+  const more=pilotMore(language,ctx,{onLanguage,canChangeLanguage}),nav=pilotNav('sales',language,e=>more.openMore(e.currentTarget));nav.querySelector('[aria-current]').href=findPath(currentKind);
   const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':mkText('تبديل الوضع الداكن','Switch theme',language)});
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},mkText('مكيال','Mikyal',language)),h('small',{},business.name))),theme);
   const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),dock=h('div',{class:'mp-dock'},nav),frame=h('div',{class:'mk-purchase mk-invoice-correction '+modifier,lang:language,dir:language==='en'?'ltr':'rtl'},brand,body,dock,more);

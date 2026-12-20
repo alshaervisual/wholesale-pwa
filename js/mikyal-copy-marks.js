@@ -69,7 +69,7 @@ export function stampCanvas(name,date,dir,color,label){
  if(!names){const short=fit(name,angle*46,9,6);names=[short[0]];radii=[46];f=short[1];}
  ctx.strokeStyle=color;
  for(const [r,w] of [[58,2.6],[54,1]]){ctx.lineWidth=w*s;ctx.beginPath();ctx.arc(center,center,r*s,0,Math.PI*2);ctx.stroke();}
- function arc(value,baseline,bottom,px,locale){
+ function nameArc(value,baseline,px,locale){
   const strip=document.createElement('canvas'),g=strip.getContext('2d');g.font=font(px*s);
   const width=Math.ceil(g.measureText(value).width+6*s),height=Math.ceil(px*3*s),textBaseline=px*1.5*s;
   strip.width=width;strip.height=height;g.font=font(px*s);g.textAlign='center';g.textBaseline='alphabetic';g.direction=locale;g.fillStyle=color;g.fillText(value,width/2,textBaseline);
@@ -77,16 +77,22 @@ export function stampCanvas(name,date,dir,color,label){
   const dest=ctx.getImageData(0,0,size,size),out=dest.data;
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
    const dx=x+.5-center,dy=y+.5-center,r=Math.hypot(dx,dy);
-   const sy=Math.floor(textBaseline+(bottom?r-baseline*s:baseline*s-r));if(sy<0||sy>=height)continue;
-   const sx=Math.floor(width/2+Math.atan2(dx,bottom?dy:-dy)*baseline*s);if(sx<0||sx>=width)continue;
+   const sy=Math.floor(textBaseline+baseline*s-r);if(sy<0||sy>=height)continue;
+   const sx=Math.floor(width/2+Math.atan2(dx,-dy)*baseline*s);if(sx<0||sx>=width)continue;
    const i=4*(sy*width+sx),j=4*(y*size+x),alpha=src[i+3];if(alpha<=out[j+3])continue;
    out[j]=src[i];out[j+1]=src[i+1];out[j+2]=src[i+2];out[j+3]=alpha;
   }
   ctx.putImageData(dest,0,0);
  }
- names.forEach((n,i)=>arc(n,radii[i],false,f,dir));
- const [status,statusPx]=fit(label,2.5*49,12,7), [day,dayPx]=fit(date,2.25*33,10,8);
- if(status)arc(status,49,true,statusPx,dir);
- if(day)arc(day,33,true,dayPx,'ltr');
+ names.forEach((n,i)=>nameArc(n,radii[i],f,dir));
+ // The store name alone follows the ring. Read the approval and date normally.
+ const [status,statusPx]=fit(label,86,16,8), [day,dayPx]=fit(date,88,12,8);
+ const centerLine=(value,px,offset,locale)=>{
+  if(!value)return;
+  ctx.direction=locale;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font=font(px*s);ctx.fillStyle=color;ctx.fillText(value,center,center+offset*s);
+ };
+ centerLine(status,statusPx,0,dir);
+ centerLine(day,dayPx,17,'ltr');
  return output;
 }
