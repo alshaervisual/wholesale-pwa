@@ -189,6 +189,7 @@ let register = null;
 let navigation = 0, initialRoute = true, legacyListeners = null, home = null, sale = null, routed = false;
 addEventListener('hashchange', () => { if (routed) route(); });
 addEventListener('mikyal:refresh-register',()=>{if(routed&&current==='sales'&&location.hash.split('/')[2]&&location.hash.split('/')[2]!=='new')route();});
+addEventListener('mikyal:refresh-logs',()=>{if(routed&&current==='sync'&&document.querySelector('.mk-operation-logs'))route();});
 addEventListener('mikyal:refresh-stock',()=>{if(routed&&current==='inventory'&&/^#\/inventory(?:[/?](?:list|quick)?|$)/.test(location.hash))route();});
 function renderShell() {
   legacyListeners?.abort();

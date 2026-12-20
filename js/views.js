@@ -1413,7 +1413,7 @@ async function syncView(ctx) {
   const mayAudit=()=>active()&&(can(perms(),'reports.view_cost')||mayServer());
   const mayInvoice=kind=>active()&&['sale','purchase'].includes(kind)&&(can(perms(),kind==='sale'?'sales.create':'purchases.create')||can(perms(),'reports.view')||can(perms(),'reports.view_cost'));
   if(!business||!active())return h('div',{},top('المزامنة'),h('p',{role:'alert'},'ما قدرنا نتحقق من المنشأة والسجل.'));
-  return mountOperationLogs({ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,applyTheme:()=>document.getElementById('themebtn')?.click()});
+  return mountOperationLogs({onLanguage:(_lang,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-logs'));},ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }
 async function syncClassicView() {
   const box = h('div'); const draw = async () => { const ops = await SY.list(); const c = await SY.counts();

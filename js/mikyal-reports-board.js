@@ -38,11 +38,11 @@ const round=n=>Math.round(n*1e6)/1e6;
 const localeNum=n=>new Intl.NumberFormat('en',{maximumFractionDigits:6}).format(Number(n));
 const url=(id,range=null)=>'#/reports'+(id?'/'+id:'')+(range?'?from='+range.from+'&to='+range.to:'');
 const classic=(report,range)=>'#/reports/classic/'+report+(range?'?from='+range.from+'&to='+range.to:'');
-export function reportFrame({ctx,business,applyTheme,modifier=''}){
-  const more=pilotMore('ar',ctx),nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
-  const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':'تبديل الوضع الداكن'});
-  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
-  const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),frame=h('div',{class:'mk-purchase mk-reports-board '+modifier,dir:'rtl'},brand,body,h('div',{class:'mp-dock'},nav),more);
+export function reportFrame({ctx,business,applyTheme,modifier='',language='ar',onLanguage}){
+  const more=pilotMore(language,ctx,{onLanguage}),nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');
+  const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':language==='en'?'Switch theme':'تبديل الوضع الداكن'});
+  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},language==='en'?'Mikyal':'مكيال'),h('small',{},business.name))),theme);
+  const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),frame=h('div',{class:'mk-purchase mk-reports-board '+modifier,lang:language,dir:language==='en'?'ltr':'rtl'},brand,body,h('div',{class:'mp-dock'},nav),more);
   return {frame,body,header,more};
 }
 export function mountReportsBoard({ctx,business,active,permitted,read,select,applyTheme,view,params}){

@@ -93,3 +93,7 @@ body:has(.mk-purchase){background:var(--ground)}
 .mp-purchase-picker .picker-row>button[aria-label="مسح باركود بالكاميرا"] svg{flex:none}
 
 .mk-stock-board:dir(ltr) .mp-sp-back svg{transform:none}
+
+.mk-operation-logs:dir(ltr) .mp-sp-back svg{transform:none}
+
+.mk-operation-logs .mp-outline{gap:.4rem}
