@@ -1,0 +1,73 @@
+"""Local fixture for startup, transitions, reduced motion and failure states. Never connects to Supabase."""
+import functools, importlib.util, json, sys, threading, time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright, expect
+ROOT=Path(__file__).resolve().parent.parent
+spec=importlib.util.spec_from_file_location('pilot', ROOT/'tests/mikyal-pilot-browser.py')
+t=importlib.util.module_from_spec(spec);spec.loader.exec_module(t)
+OUT=Path(sys.argv[1]);OUT.mkdir(parents=True,exist_ok=True)
+flags={}; writes=[]; missing=[]
+class H(t.fx.Handler):
+ def emit(self,d,code=200):
+  data=json.dumps(d,ensure_ascii=False).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)));self.end_headers()
+  try:self.wfile.write(data)
+  except (BrokenPipeError,ConnectionResetError):pass
+ def do_GET(self):
+  path=urlparse(self.path).path
+  if path=='/config.json':return self.emit({'supabaseUrl':origin+'/stub','supabaseAnonKey':'fixture-only'})
+  if path.startswith('/stub/'):
+   name=path.rsplit('/',1)[-1]
+   if name in ['purchase_invoices','sales_invoices','products','stock','devices']:return self.emit([])
+   missing.append(name);return self.emit({'message':'unmapped GET'},404)
+  if flags.get('failPlayer') and path.endswith('lottie-light-5.13.0.min.js'):return self.send_error(404)
+  time.sleep(flags.get(path,0));return super().do_GET()
+ def do_POST(self):
+  name=urlparse(self.path).path.rsplit('/',1)[-1]; d=json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or '{}')
+  if name=='my_businesses':
+   time.sleep(flags.get(name,0))
+   if flags.get('failScope'):return self.emit({'message':'synthetic backend unavailable'},503)
+   return self.emit([{'id':t.BIZ,'name':'متجر الساحة التجريبي','currency':'ILS'}])
+  if name=='sync_pull':return self.emit(t.fx.pull('ar', t.fx.PERMS+['finance.manage','purchases.create','catalog.manage','inventory.adjust']))
+  if name=='report_summary':return self.emit(dict(t.REPORT,**{'from':d['p_from'],'to':d['p_to']}))
+  if name=='report_counts_damage':return self.emit({'counts':[],'damage':[]})
+  if name in ('report_debts','report_stock','list_documents','list_members','list_finance_docs'):return self.emit([])
+  if name=='get_sale_signature_setting_v1':return self.emit({'active_asset_id':None})
+  if name in ('sync_apply','register_device','create_business','mikyal-sale-signature'):
+   writes.append(name);return self.emit({'message':'mutation forbidden in loading fixture'},409)
+  missing.append(name);return self.emit({'message':'unmapped POST'},404)
+server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=str(ROOT)))
+origin=f'http://127.0.0.1:{server.server_port}';threading.Thread(target=server.serve_forever,daemon=True).start()
+def make(b,theme,lang,reduced=False,actor=True,workers='block'):
+ c=b.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,device_scale_factor=1,service_workers=workers,reduced_motion='reduce' if reduced else 'no-preference')
+ outside=[]; c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') else (outside.append(r.request.url),r.abort()))
+ p=c.new_page();err=[];p.on('pageerror',lambda e:err.append(str(e)));p.goto(origin+'/fixture-boot')
+ p.evaluate('''async ([t,l,id,biz])=>{localStorage.setItem('theme',t);localStorage.setItem('mikyal.home.language',l);if(id){const {kvSet}=await import('/js/idb.js');await kvSet('session',{access_token:'fixture-only',expires_at:Date.now()+3600000,user:{id:'fixture-actor'}});await kvSet('device_'+biz+':fixture-actor','fixture-device');}}''',[theme,lang,actor,t.BIZ]);return c,p,err,outside
+
+def capture(p,path):p.screenshot(path=OUT/path,animations='allow')
+try:
+ with sync_playwright() as w:
+  b=w.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+  for theme,lang in [('light','ar'),('dark','ar'),('light','en'),('dark','en')]:
+   flags.clear();flags.update({'my_businesses':1.9,'/js/mikyal-register.js':1.1,'/js/views.js':.9})
+   c,p,err,outside=make(b,theme,lang);p.goto(origin+'/index.html',wait_until='commit');launch=p.locator('#mk-launch');expect(launch).to_be_visible();expect(launch).to_contain_text('جارٍ التحميل' if lang=='ar' else 'Loading');expect(launch).to_have_attribute('data-animated','true');assert p.locator('html').get_attribute('dir')==('rtl' if lang=='ar' else 'ltr')
+   glyph=p.locator('.mk-launch-lottie svg');expect(glyph).to_be_visible();paths=p.locator('.mk-launch-lottie svg path');assert paths.count()>=3
+   state=lambda:p.locator('.mk-launch-lottie svg g[transform]').evaluate_all('(els)=>els.map(el=>el.getAttribute("transform")).join("|")');layers=set()
+   for i in range(5):layers.add(state());p.wait_for_timeout(50)
+   assert len(layers)>1, f'animation did not move: {theme}/{lang}'
+   capture(p,f'01-startup-{lang}-{theme}.png');expect(launch).to_be_hidden();expect(p.locator('.mk-home-board')).to_be_visible()
+   p.locator('.mk-mobile-dock a[href="#/sales/list"]:visible').click(); status=p.locator('#mk-route-status');expect(status).to_be_visible();expect(status).to_contain_text('فتح الفواتير' if lang=='ar' else 'Opening invoices');expect(p.locator('.mk-home-board')).to_be_visible();assert p.locator('#app').get_attribute('aria-busy')=='true'
+   if lang=='ar':capture(p,f'02-home-to-invoices-ar-{theme}.png')
+   expect(p.locator('.mk-register')).to_be_visible();expect(status).to_be_hidden();assert p.locator('#app').get_attribute('aria-busy') is None
+   p.locator('.mk-mobile-dock a[href="#/inventory"]:visible').click();expect(status).to_be_visible()
+   if lang=='ar':capture(p,f'03-invoices-to-inventory-ar-{theme}.png')
+   expect(p.locator('.mk-stock-board')).to_be_visible();expect(status).to_be_hidden();assert not err and not outside,(err,outside);c.close()
+  for mode in ('reduced','player-unavailable'):
+   flags.clear();flags.update({'my_businesses':1.25,'failPlayer':mode=='player-unavailable'});c,p,err,outside=make(b,'dark','ar',reduced=mode=='reduced')
+   p.goto(origin+'/index.html',wait_until='commit');expect(p.locator('#mk-launch')).to_be_visible();p.wait_for_timeout(400);assert p.locator('#mk-launch').get_attribute('data-animated') is None
+   expect(p.locator('.mk-launch-static')).to_be_visible();expect(p.locator('#mk-launch .mk-launch-status .mk-launch-ar:visible')).to_have_text('جارٍ التحميل…');capture(p,f'04-static-{mode}-dark.png');expect(p.locator('#mk-launch')).to_be_hidden();assert not err and not outside,(err,outside);c.close()
+  flags.clear();flags.update({'my_businesses':.5,'failScope':True});c,p,err,outside=make(b,'light','ar');p.goto(origin+'/index.html',wait_until='commit');expect(p.locator('#mk-launch')).to_be_visible();expect(p.locator('.mk-entry')).to_be_visible();expect(p.locator('#mk-launch')).to_be_hidden();expect(p.locator('#toasts')).to_contain_text('synthetic backend unavailable');assert not err and not outside;c.close()
+  assert not writes and not missing,(writes,missing)
+ print('Verified AR/EN startup in light/dark, three moving layers, Home→Invoices and Invoices→Inventory loading, hidden after mount, static reduced-motion/player-failure fallback, and backend-error exit. Loopback only; no writes.')
+finally:server.shutdown()

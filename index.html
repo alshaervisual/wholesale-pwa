@@ -4,6 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FAFAF7">
+<style>
+:root{--mk-load-ground:#f6f6f3;--mk-load-ink:#171b1a;--mk-load-dim:#515956;--mk-load-brand:#006452;--mk-load-on:#fff;--mk-load-paper:#fff;--mk-load-rule:#d9ddd9}
+:root[data-theme=dark]{color-scheme:dark;--mk-load-ground:#1c1f20;--mk-load-ink:#f1f4f2;--mk-load-dim:#b8c1bd;--mk-load-brand:#96e6c6;--mk-load-on:#12251f;--mk-load-paper:#232627;--mk-load-rule:#3e4543}
+#mk-launch[hidden],#mk-route-status[hidden]{display:none!important}
+#mk-launch{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:var(--mk-load-ground);color:var(--mk-load-ink);text-align:center;font-family:system-ui,sans-serif}
+.mk-launch-content{display:grid;justify-items:center;gap:14px;max-width:24rem}
+.mk-launch-mark{position:relative;display:grid;place-items:center;width:76px;height:76px;background:var(--mk-load-brand);color:var(--mk-load-on);border-radius:24px}
+.mk-launch-static{width:38px;height:38px}.mk-launch-lottie{position:absolute;inset:12px}.mk-launch-lottie:empty{display:none}#mk-launch:not([data-animated]) .mk-launch-lottie{visibility:hidden}#mk-launch[data-animated] .mk-launch-static{visibility:hidden}
+.mk-launch-word{font-size:clamp(2rem,8vw,2.5rem);font-weight:800;line-height:1.1}.mk-launch-status{font:inherit;font-size:.95rem;color:var(--mk-load-dim);margin:0;min-block-size:1.6em}
+html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
+#mk-route-status{z-index:9;position:fixed;inset-inline:12px;inset-block-start:calc(74px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);min-height:44px;margin-inline:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--mk-load-rule);border-radius:12px;padding:10px 14px;background:var(--mk-load-paper);color:var(--mk-load-ink);font-size:.9rem;font-weight:720;pointer-events:none;box-shadow:0 2px 10px #101e1916}
+#app:empty~#mk-route-status,#app:has(.mk-route-placeholder)~#mk-route-status{inset-block-start:42%;translate:0 -50%}
+.mk-route-placeholder{min-block-size:12rem}
+.mk-route-mark{box-sizing:border-box;width:15px;height:15px;border:2px solid var(--mk-load-rule);border-block-start-color:var(--mk-load-brand);border-inline-end-color:var(--mk-load-brand);border-radius:50%;animation:mk-route-spin .8s linear infinite;flex:none}
+@keyframes mk-route-spin{to{transform:rotate(1turn)}}
+
+@media(prefers-reduced-motion:reduce){#mk-route-status,.mk-route-mark{animation:none}}
+</style>
+<script>
+(() => {
+  const root = document.documentElement;
+  try { root.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch { root.dataset.theme = 'light'; }
+  try { if (localStorage.getItem('mikyal.home.language') === 'en') { root.lang = 'en'; root.dir = 'ltr'; } } catch {}
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -19,7 +44,27 @@
 </head>
 <body>
 <div id="app" aria-live="polite"></div>
+<div id="mk-launch"><div class="mk-launch-content">
+  <div class="mk-launch-mark" aria-hidden="true"><svg class="mk-launch-static" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18C12.57 2.06 12.29 2 12 2C11.71 2 11.43 2.06 11.17 2.18L2.6 6.08C2.42 6.16 2.27 6.29 2.17 6.45C2.06 6.61 2 6.8 2 6.99C2 7.19 2.06 7.38 2.17 7.54C2.27 7.7 2.42 7.83 2.6 7.91L11.18 11.82C11.44 11.94 11.72 12 12.01 12C12.3 12 12.58 11.94 12.84 11.82L21.42 7.92C21.6 7.84 21.75 7.71 21.85 7.55C21.96 7.39 22.02 7.19 22.02 7C22.02 6.81 21.96 6.62 21.85 6.46C21.75 6.3 21.6 6.17 21.42 6.09L12.83 2.18Z"/><path d="M2 12C2 12.19 2.05 12.38 2.16 12.54C2.26 12.7 2.41 12.83 2.58 12.91L11.18 16.82C11.44 16.94 11.72 17 12 17C12.29 17 12.57 16.94 12.83 16.82L21.41 12.92C21.59 12.84 21.74 12.71 21.84 12.55C21.95 12.38 22 12.19 22 12"/><path d="M2 17C2 17.19 2.05 17.38 2.16 17.54C2.26 17.7 2.41 17.83 2.58 17.91L11.18 21.82C11.44 21.94 11.72 22 12 22C12.29 22 12.57 21.94 12.83 21.82L21.41 17.92C21.59 17.84 21.74 17.71 21.84 17.55C21.95 17.38 22 17.19 22 17"/></svg><div class="mk-launch-lottie"></div></div>
+  <strong class="mk-launch-word"><span class="mk-launch-ar" lang="ar">مكيال</span><span class="mk-launch-en" lang="en">Mikyal</span></strong>
+  <p class="mk-launch-status" role="status"><span class="mk-launch-ar">جارٍ التحميل…</span><span class="mk-launch-en">Loading…</span></p>
+</div></div>
+<div id="mk-route-status" role="status" hidden><span class="mk-route-mark" aria-hidden="true"></span><span></span></div>
+<noscript><style>#mk-launch{display:none}</style><p role="alert">فعّل JavaScript عشان يفتح مكيال. Enable JavaScript to open Mikyal.</p></noscript>
 <div id="toasts" role="status" aria-live="polite"></div>
-<script type="module" src="js/app.js"></script>
+<script type="module" id="mk-app-script" src="js/app.js"></script>
+<script>
+  document.getElementById('mk-app-script').addEventListener('error', () => {
+    const status = document.querySelector('.mk-launch-status');
+    if (!status) return;
+    const en = document.documentElement.lang === 'en';
+    status.textContent = en ? 'Could not open Mikyal.' : 'ما قدرنا نفتح مكيال.';
+    status.setAttribute('role', 'alert');
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = en ? 'Try again' : 'حاول مرة ثانية';
+    retry.addEventListener('click', () => location.reload());
+    status.after(retry);
+  });
+</script>
 </body>
 </html>
