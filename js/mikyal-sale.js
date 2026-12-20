@@ -1,5 +1,5 @@
 import {mikyalMark,pilotNav,pilotMore,salesRoute} from './mikyal-pilot-ui.js';
-import { h, today, norm, errText } from './util.js';
+import { warehouseLabel,h,today, norm, errText } from './util.js';
 import { iconEl as icon } from './icons.js';
 import { rpc } from './api.js';
 import * as D from './idb.js';
@@ -388,7 +388,7 @@ export function mountSale(container, ctx, {
     const setDate=v=>{model.date=v;node.date.value=v;clearBatches();showDate();update();};
     node.date.addEventListener('input',showDate);showDate();
     const clearBatches=()=>{ if (model.lines.some(l=>l.batches?.length)) {for (const l of model.lines){l.batches=null;l.reason='';}drawLines();} };
-    node.wh=options([['',t.pickWarehouse],...selectNames(warehouses)],model.wh,{onchange:e=>{model.wh=e.target.value;clearBatches();update();}});
+    node.wh=options([['',t.pickWarehouse],...warehouses.map(w=>[w.id,warehouseLabel(w,warehouses)])],model.wh,{onchange:e=>{model.wh=e.target.value;clearBatches();update();}});
     node.customer=options([['',t.walkin],...selectNames(parties)],model.customer,{onchange:e=>{model.customer=e.target.value;drawLines();update();}});
     node.query=h('input',{type:'search',id:'ms-search',value:model.q,placeholder:t.search,autocomplete:'off',spellcheck:'false','aria-label':t.searchLabel,'aria-describedby':'ms-catalog-help',oninput:e=>{model.q=e.target.value;search();},onkeydown:e=>{
       if (e.key==='Escape') {if(node.picker?.open)return;node.matches.hidden=true;return;}

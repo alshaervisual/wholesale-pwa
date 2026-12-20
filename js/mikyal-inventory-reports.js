@@ -1,4 +1,4 @@
-import {h,monthStart,today} from './util.js';
+import {h,monthStart,today,warehouseLabel} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {verifiedStockCatalog,stockItems,verifiedStockCosts} from './mikyal-stock.js';
@@ -50,7 +50,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   let type='',snapshot=null,checkedAt=0,exporting=false;
   const chips=h('div',{class:'mp-report-chips'});
   const picker=reportFilters({dated:!reportStock,get:()=>({...period,warehouse,type}),defaults:()=>({...filterDefault(),warehouse:'all',type:''}),
-    dimensions:()=>reportStock?[['warehouse','المستودع',[['all','كل المستودعات'],...(catalog?.warehouses||[]).map(w=>[w.id,w.name])]]]:[['type','نوع الحركة',[['','الجرد والتالف'],['count','الجرد فقط'],['damage','التالف فقط']]]],
+    dimensions:()=>reportStock?[['warehouse','المستودع',[['all','كل المستودعات'],...(catalog?.warehouses||[]).map(w=>[w.id,warehouseLabel(w,catalog.warehouses)])]]]:[['type','نوع الحركة',[['','الجرد والتالف'],['count','الجرد فقط'],['damage','التالف فقط']]]],
     onApply:next=>{period={from:next.from,to:next.to};warehouse=next.warehouse;type=next.type;load();}});
   const sheet=picker.sheet,show=filterAction('تصفية وفرز',picker.open,'report-filters');
   const fresh=()=>snapshot&&frame.isConnected&&here()&&navigator.onLine&&Date.now()-checkedAt<120000;
@@ -64,7 +64,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   const empty=(text,retry=false)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},text),retry?btn('أعد التحميل',load):null);
   const productLink=(id,view)=>'#/items/file/'+encodeURIComponent(id)+'/'+view+(reportStock?'':'?from='+period.from+'&to='+period.to);
   function draw(){
-    show.disabled=reportStock&&!catalog;scopeLabel.textContent=reportStock?(warehouse==='all'?'كل المستودعات':catalog?.warehouses.find(w=>w.id===warehouse)?.name||''):validProductRangeLabel(period);
+    show.disabled=reportStock&&!catalog;scopeLabel.textContent=reportStock?(warehouse==='all'?'كل المستودعات':catalog?warehouseLabel(catalog.warehouses.find(w=>w.id===warehouse),catalog.warehouses):''):validProductRangeLabel(period);
     chips.replaceChildren(...(!reportStock&&type?[filterChip('نوع الحركة',type==='count'?'الجرد فقط':'التالف فقط')]:[]));
     if(state!=='ready'){body.replaceChildren(empty(state==='loading'?'جارٍ تحميل التقرير…':state==='offline'?'التقرير المؤكد يحتاج إنترنت.':'ما قدرنا نتحقق من التقرير.',state!=='loading'));return;}
     if(reportStock){

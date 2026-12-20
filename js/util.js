@@ -44,3 +44,10 @@ export function errText(e) {
 export function debounce(fn, ms = 200) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 // البحث العربي: توحيد الهمزات والتاء المربوطة
 export const norm = s => String(s ?? '').toLowerCase().replace(/[ً-ٟـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim();
+
+// Same-name warehouses stay distinct without changing normal single-name labels.
+export function warehouseLabel(row,rows){
+  if(!row)return '';
+  const duplicate=rows.some(other=>other.id!==row.id&&norm(other.name)===norm(row.name));
+  return duplicate&&typeof row.code==='string'&&row.code.trim()?`${row.name} (${row.code})`:row.name;
+}

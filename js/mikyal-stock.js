@@ -1,4 +1,4 @@
-import {h,norm} from './util.js';
+import {h,norm,warehouseLabel} from './util.js';
 import {latin} from './fields.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
@@ -63,7 +63,7 @@ export function mountMikyalStock({ctx,business,active,canCost,canAdjust,read,app
   const whSelect=h('select',{id:'mp-stock-warehouse'}),categorySelect=h('select',{id:'mp-stock-category'}),lowSelect=h('select',{id:'mp-stock-low'},option('','الكل'),option('yes','عند حد الطلب أو أقل'));
   const openFilter=button('',()=>{
     if(!catalog||kind!=='ready')return;
-    whSelect.replaceChildren(...catalog.warehouses.map(w=>option(w.id,w.name,state.wh)),option('all','كل المستودعات',state.wh));categorySelect.replaceChildren(option('','كل التصنيفات',state.category),...catalog.categories.map(c=>option(c.id,c.name,state.category)));lowSelect.value=state.low?'yes':'';filters.showModal();
+    whSelect.replaceChildren(...catalog.warehouses.map(w=>option(w.id,warehouseLabel(w,catalog.warehouses),state.wh)),option('all','كل المستودعات',state.wh));categorySelect.replaceChildren(option('','كل التصنيفات',state.category),...catalog.categories.map(c=>option(c.id,c.name,state.category)));lowSelect.value=state.low?'yes':'';filters.showModal();
   },'funnel',{class:'mp-theme','aria-label':'تصفية المخزون','aria-haspopup':'dialog'});
   const dialogHead=(id,label,dialog)=>h('header',{},h('h2',{id},label),button(dialog===filters?'إلغاء':'إغلاق',()=>dialog.close()));
   const controls=()=>h('div',{class:'mp-register-search mp-stock-search'},h('label',{for:query.id},'بحث في الأصناف',h('span',{class:'mp-register-searchfield'},icon('search'),query)),openFilter);
@@ -83,7 +83,7 @@ export function mountMikyalStock({ctx,business,active,canCost,canAdjust,read,app
       titleView(product?'نظرة على الصنف':'المخزون','الأصناف والأرصدة حسب المستودع، مع تنبيه حد الطلب.');caption.textContent='';
       empty(kind==='loading'?'جارٍ تحميل المخزون…':kind==='offline'?'المخزون المؤكد يحتاج إنترنت. الجدول القديم يعرض بيانات الجهاز.':'ما قدرنا نتحقق من المخزون.',kind!=='loading');return;
     }
-    const warehouse=state.wh==='all'?'كل المستودعات':catalog.warehouses.find(w=>w.id===state.wh)?.name;
+    const warehouse=state.wh==='all'?'كل المستودعات':warehouseLabel(catalog.warehouses.find(w=>w.id===state.wh),catalog.warehouses);
     if(!warehouse){titleView('المخزون','الأصناف والأرصدة حسب المستودع.');empty('المستودع المطلوب غير متاح. اختَر مستودعاً آخر.');return;}
     const all=stockItems(catalog,state.wh);
     if(product){
