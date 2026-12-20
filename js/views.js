@@ -640,9 +640,9 @@ async function items(ctx) {
     if(t==='import')return mayImport()?sheetImport(copy,mayImport):h('p',{role:'alert'},N('ما عندك صلاحية للاستيراد.','Your account cannot import products.'));
     if(t==='products')return older(productsTab(canEdit));
     if(t==='conflicts')return older(await conflictsTab(can(ctx.perms,'users.manage')));
-    if(t==='parties')return older(await partiesTab(mayCatalog(),editScope(mayCatalog)));
-    if(t==='accounts')return older(await accountsTab(editScope(mayFinance),ctx.businesses.find(x=>x.id===businessId)));
-    return older(await moreTab(editScope(mayCatalog),editScope(mayFinance)));
+    if(t==='parties')return partiesTab(mayCatalog(),editScope(mayCatalog),copy);
+    if(t==='accounts')return accountsTab(editScope(mayFinance),ctx.businesses.find(x=>x.id===businessId),copy);
+    return moreTab(editScope(mayCatalog),editScope(mayFinance),copy);
   });
   const work=h('div',{class:'mk-workspace mk-catalog-workspace'},workspaceHeading(N('الكتالوج','Catalog'),N('الأصناف والجهات','Products and contacts'),N('الأصناف ووحداتها، والجهات المرتبطة بشغلك.','Manage products, units and business contacts.'),'package'),workTabs);copy.mount(work);return work;
 }
@@ -854,54 +854,138 @@ async function conflictsTab(isOwner) {
   await load();return workPanel('تعارض الباركودات',isOwner?'راجع الصنفين قبل ما تختار وين يضل الباركود.':'حلّ التعارض للمالك فقط.','barcode',field('الحالة',st),body);
 }
 
-function simpleList(title, rows, cols, addLabel, form, canEdit, idp) {
-  return h('div',{class:'mk-catalog-admin-list'},canEdit?workActions(h('button',{class:'btn sec',id:idp+'-new',onclick:()=>form()},iconEl('plus'),addLabel.replace(/^\+\s*/,''))):null,dataTable(cols,rows));
+const CATALOG_ADMIN_EN=Object.freeze({
+  "الصناديق والبنوك": "Cash and bank accounts",
+  "الزبائن والموردون": "Customers and suppliers",
+  "الجهة الواحدة ممكن تكون زبون ومورد بنفس السجل.": "One account can be both a customer and a supplier.",
+  "إدارة الحسابات وظهورها بالدفعات الجديدة.": "Manage which accounts appear in new payments.",
+  "الكتالوج": "Catalog",
+  "تصنيفات الأصناف": "Product categories",
+  "رتّب الأصناف بدون تغيير رصيدها.": "Organize products without changing stock.",
+  "المستودعات": "Warehouses",
+  "لكل مستودع رمز يميّزه إذا تكرر الاسم.": "A warehouse code distinguishes it from others with the same name.",
+  "تصنيفات المصاريف": "Expense categories",
+  "حدّد أي مصروف يدخل في تكلفة البضاعة.": "Choose which expenses are part of inventory cost.",
+  "الاسم": "Name",
+  "النوع": "Type",
+  "الهاتف": "Phone",
+  "ملاحظات": "Notes",
+  "العنوان": "Address",
+  "الحالة": "Status",
+  "الرمز": "Code",
+  "عدد الأصناف": "Product count",
+  "تكلفة بضاعة": "Inventory cost",
+  "العملة": "Currency",
+  "كل الأنواع": "All types",
+  "بحث…": "Search…",
+  "بحث بالاسم": "Search by name",
+  "عرض الموقوف": "Show inactive",
+  "إعادة التفعيل": "Reactivate",
+  "تفعيل": "Reactivate",
+  "إيقاف": "Deactivate",
+  "موقوف": "Inactive",
+  "فعّال": "Active",
+  "تعديل": "Edit",
+  "حفظ": "Save",
+  "إلغاء": "Cancel",
+  "إغلاق": "Close",
+  "لا توجد نتائج": "No results.",
+  "لا توجد بيانات": "No data.",
+  "لا": "No",
+  "نعم": "Yes",
+  "غير متاح": "Unavailable",
+  "حُفظ": "Saved",
+  "انحفظ على هالجهاز. راجع المزامنة للتأكيد.": "Saved on this device. Check Device activity for confirmation.",
+  "تغيّر الحساب أو الصلاحية. ما حفظنا التعديل.": "The account or access changed. This edit was not saved.",
+  "تغيّر الحساب أو الصلاحية.": "The account or access changed.",
+  "زبون": "Customer",
+  "مورد": "Supplier",
+  "زبون ومورد": "Both",
+  "الاثنان": "Customer and supplier",
+  "كلاهما": "Customer and supplier",
+  "نقدي": "Cash",
+  "بنك": "Bank",
+  "محفظة": "Wallet",
+  "أخرى": "Other",
+  "جهة جديدة": "Add contact",
+  "تعديل جهة": "Edit contact",
+  "حساب جديد": "Add account",
+  "تعديل حساب": "Edit account",
+  "مستودع جديد": "Add warehouse",
+  "تعديل مستودع": "Edit warehouse",
+  "تصنيف مصروف": "Add expense category",
+  "تعديل تصنيف مصروف": "Edit expense category",
+  "تصنيف أصناف": "Product category",
+  "صندوق/بنك/محفظة": "Add cash, bank or wallet account",
+  "مستودع": "Add warehouse",
+  "فعّال (يظهر في الفواتير)": "Active (available on invoices)",
+  "إيقاف الجهة يخفيها من الفواتير الجديدة دون حذف سجلها أو أرصدتها.": "Deactivation hides the account from new invoices without removing its record or balance.",
+  "فعّال (يظهر في الدفعات)": "Active (available for payments)",
+  "الإيقاف يخفي الحساب من الاختيار ولا يحذف سجله.": "Deactivation hides this account from selection without removing its record.",
+  "يُضاف لتكلفة البضاعة (مثل المواصلات)": "Add to inventory cost (for example, transport)",
+  "مش مؤكدة حالياً": "Not verified",
+  "ما قدرنا نثبت عملة المنشأة. ما فتحنا حساب جديد.": "Could not verify the business currency. No new account form was opened.",
+  "تعديل الاسم أو النوع ما بغيّر عملة الحساب.": "Changing the name or type does not change the currency.",
+  "عملة الحساب مختلفة عن عملة المنشأة؛ الدفع بين عملتين مش مثبت. العملة محفوظة بدون تغيير.": "The account currency differs from the business currency. Cross-currency payments are not verified. The account currency is unchanged.",
+  "عملة الحساب تبقى كما هي عند تعديل الاسم أو النوع.": "The currency stays the same when you edit the name or type.",
+  "الحساب الجديد بعملة المنشأة. الدفع بين عملتين مش متاح من هالنموذج.": "The new account uses the business currency. This form does not support cross-currency payments."
+});
+function catalogAdminLocale(copy){
+  const tr=label=>Object.hasOwn(CATALOG_ADMIN_EN,label)?CATALOG_ADMIN_EN[label]:label;
+  return {N:label=>copy?copy.node(label,tr(label)):label,T:label=>copy?copy.text(label,tr(label)):label,A:(node,key,label)=>copy?copy.attr(node,key,label,tr(label)):(node.setAttribute(key,label),node)};
 }
-function entityForm(table,title,fields,base={},after,{existing,scope,detail}={}) {
+function simpleList(title,rows,cols,addLabel,form,canEdit,idp,copy) {
+  const {N,T}=catalogAdminLocale(copy);const list=()=>dataTable(cols.map(([label,...r])=>[T(label),...r]),rows,{empty:T('لا توجد بيانات')});
+  const box=h('div',{});copy.bind(()=>box.replaceChildren(list()));
+  return h('div',{class:'mk-catalog-admin-list'},canEdit?workActions(h('button',{class:'btn sec',id:idp+'-new',onclick:()=>form()},iconEl('plus'),N(addLabel.replace(/^\+\s*/,'')))):null,box);
+}
+function entityForm(table,title,fields,base={},after,{existing,scope,detail,localize=false}={}) {
+  const copy=localize?workspaceLocale():null,{N,T}=catalogAdminLocale(copy);
   const row = { id: uuid(), ...base };
   const mk = f => { const v = row[f.k] ?? f.def ?? '', id = 'e-' + f.k;
-    if (f.type === 'select'||f.type==='bool-choice') return sel(f.options, v, { id });
-    if (f.type === 'textarea') return notesField(id, f.placeholder || '');
-    if (f.type === 'toggle') return toggle(f.label, { checked: row[f.k] ?? f.def ?? true, id });
-    if(f.type==='readonly')return h('output',{id},v);
+    if (f.type === 'select'||f.type==='bool-choice') return sel(f.options.map(([k,label])=>[k,N(label)]), v, { id });
+    if (f.type === 'textarea') {const input=notesField(id,f.placeholder||'');if(copy)input.dir='auto';return input;}
+    if (f.type === 'toggle') return toggle(N(f.label), { checked: row[f.k] ?? f.def ?? true, id });
+    if(f.type==='readonly')return h('output',{id},f.localizedDefault?N(v):v);
     if (f.type === 'number') return numInput({ kind: 'qty', value: v, attrs: { id } });
     if (f.type === 'tel') return h('input', { id, type: 'tel', inputmode: 'tel', dir: 'ltr', autocomplete: 'off', value: v });
-    return h('input', { id, type: 'text', autocomplete: 'off', value: v });
+    return h('input', { id, type: 'text', ...(copy?{dir:'auto'}:{}), autocomplete: 'off', value: v });
   };
   const inputs = fields.map(f => [f, mk(f)]);
   for (const [f, i] of inputs) if (f.type === 'textarea') i.value = row[f.k] ?? '';
   const read=(f,i)=>f.type==='toggle'?i.input.checked:f.type==='number'?num(i.value):f.type==='bool-choice'?i.value==='true':(i.value.trim()===''?null:i.value.trim());
   const dup = hint();   // تنبيه تشابه الاسم أثناء الكتابة (لا يمنع الحفظ، فقد تتشابه الأسماء فعلاً)
   const nameIn = inputs.find(([f]) => f.k === 'name')?.[1];
-  if (nameIn && existing) nameIn.addEventListener('input', () => { const n = norm(nameIn.value); const hit = n.length >= 2 && existing().find(x => x.id !== row.id && norm(x.name) === n); dup.set(hit ? 'يوجد «' + hit.name + '» بنفس الاسم' + (hit.is_active === false ? ' (موقوف: يمكنك إعادة تفعيله بدل إنشاء جديد)' : '') : '', hit ? 'warn' : ''); });
+  if (nameIn && existing) nameIn.addEventListener('input', () => { const n = norm(nameIn.value); const hit = n.length >= 2 && existing().find(x => x.id !== row.id && norm(x.name) === n); dup.set(hit?(copy?copy.text('يوجد «'+hit.name+'» بنفس الاسم','A record named '+hit.name+' already exists.'):'يوجد «'+hit.name+'» بنفس الاسم')+(hit.is_active===false?(copy?copy.text(' (موقوف: يمكنك إعادة تفعيله بدل إنشاء جديد)',' It is inactive. You can reactivate it instead of creating another one.'):' (موقوف: يمكنك إعادة تفعيله بدل إنشاء جديد)'):''):'',hit?'warn':''); });
   const fieldNodes=inputs.map(([f,i])=>{
-    const tip=f.hint?h('p',{class:'u-hint'},f.hint):null;
+    const tip=f.hint?h('p',{class:'u-hint'},N(f.hint)):null;
     if(f.type==='toggle')return h('div',{class:'mk-admin-span mk-admin-choice'},i,tip);
-    const wrap=field(f.label,i);wrap.classList.add('mk-admin-field');if(fields.length===2&&fields[1]?.type==='bool-choice'||f.type==='textarea'||f.type==='readonly'||f.type==='bool-choice')wrap.classList.add('mk-admin-span');
+    const wrap=field(N(f.label),i);wrap.classList.add('mk-admin-field');if(fields.length===2&&fields[1]?.type==='bool-choice'||f.type==='textarea'||f.type==='readonly'||f.type==='bool-choice')wrap.classList.add('mk-admin-span');
     if(f.k==='name')wrap.append(dup);if(tip)wrap.append(tip);return wrap;
   });
   const issues=h('p',{class:'mk-catalog-error',role:'alert'});
-  const issue=text=>{issues.textContent=text;toast(text,'error');};
+  const issue=text=>{issues.textContent=text;toast(text,'error',copy?currentLanguage():null);};
   let m;
   const saveButton=h('button',{class:'btn',id:'entity-save',onclick:async ev=>{
     issues.textContent='';
-    if(scope&&!scope.active())return issue('تغيّر الحساب أو الصلاحية. ما حفظنا التعديل.');
+    if(scope&&!scope.active())return issue(T('تغيّر الحساب أو الصلاحية. ما حفظنا التعديل.'));
     const payload={id:row.id};
-    for(const [f,i] of inputs){if(f.type==='readonly')continue;payload[f.k]=read(f,i);if(f.req&&(payload[f.k]===null||payload[f.k]===''))return issue(f.label+' مطلوب');}
+    for(const [f,i] of inputs){if(f.type==='readonly')continue;payload[f.k]=read(f,i);if(f.req&&(payload[f.k]===null||payload[f.k]===''))return issue(copy?copy.text(f.label+' مطلوب','Enter '+T(f.label).toLowerCase()+'.'):f.label+' مطلوب');}
     const r={...row,...payload};const save=ev.currentTarget;save.disabled=true;
     try {
     await SY.enqueue('upsert',{table,row:payload},title+' '+(r.name||''));
     if(scope&&!scope.active()){m.close();return;}
-    if(table==='product_categories'){const next={...(cat.catById?.[r.id]||{}),...r,business_id:scope?.business||B()};if(scope)await D.putScopedCatalog(table,next,scope.business,scope.actor,scope.active);else await D.put(table,next);await loadCatalog();m.close();toast('انحفظ على هالجهاز. راجع المزامنة للتأكيد.','info');rerender();SY.flush();return;}
-    if (after) { if (table === 'parties') { const full = { ...(cat.parties.find(p => p.id === r.id) || {}), ...r, business_id: B(), is_active: r.is_active !== false }; await D.put('parties', full); await loadCatalog(); } m.close(); toast('حُفظ', 'ok'); after(r); SY.flush(); return; }
+    if(table==='product_categories'){const next={...(cat.catById?.[r.id]||{}),...r,business_id:scope?.business||B()};if(scope)await D.putScopedCatalog(table,next,scope.business,scope.actor,scope.active);else await D.put(table,next);await loadCatalog();m.close();toast(T('انحفظ على هالجهاز. راجع المزامنة للتأكيد.'),'info',copy?currentLanguage():null);rerender();SY.flush();return;}
+    if (after) { if (table === 'parties') { const full = { ...(cat.parties.find(p => p.id === r.id) || {}), ...r, business_id: B(), is_active: r.is_active !== false }; await D.put('parties', full); await loadCatalog(); } m.close(); toast(T('حُفظ'), 'ok',copy?currentLanguage():null); after(r); SY.flush(); return; }
     m.close();await flushThenRerender();
-    }catch(e){issue(errText(e));}finally{save.disabled=false;}
-  }},'حفظ');
-  const cancel=h('button',{class:'btn sec',onclick:()=>m.close()},'إلغاء');
-  const body=h('div',{class:'mk-admin-form'},detail,controls(...fieldNodes),issues);
+    }catch(e){issue(copy?.text(errText(e),'Could not confirm the save. Check Device activity before trying again.')||errText(e));}finally{save.disabled=false;}
+  }},N('حفظ'));
+  const cancel=h('button',{class:'btn sec',onclick:()=>m.close()},N('إلغاء'));
+  const body=h('div',{class:'mk-admin-form'},typeof detail==='function'?detail(N):detail,controls(...fieldNodes),issues);
   if(scope){
     const glyph={parties:'users',cash_accounts:'wallet',warehouses:'package',product_categories:'tag',expense_categories:'receipt'}[table]||'package';
-    m=workSheet(title,'الكتالوج',glyph,body,workActions(saveButton,cancel));m.classList.add('mk-admin-sheet');
+    m=workSheet(N(title),N('الكتالوج'),glyph,body,workActions(saveButton,cancel),{locale:copy?currentLanguage():undefined});m.classList.add('mk-admin-sheet');
+    if(copy){copy.attr(m.querySelector('.mk-ops-sheet-close'),'aria-label','إغلاق','Close');copy.mount(m);}
     const onLeave=()=>m.close();window.addEventListener('hashchange',onLeave,{once:true});m.addEventListener('close',()=>window.removeEventListener('hashchange',onLeave),{once:true});
     m.querySelector('.mk-ops-sheet-close')?.focus({preventScroll:true});
   }else m=modal(h('div',{},h('h3',{},title),body,h('div',{class:'row'},saveButton,cancel)));
@@ -909,29 +993,32 @@ function entityForm(table,title,fields,base={},after,{existing,scope,detail}={})
 const PARTY_FORM = types => [{ k: 'name', label: 'الاسم', req: true }, { k: 'party_type', label: 'النوع', type: 'select', options: Object.entries(PARTY_TYPES).filter(([k]) => types.includes(k) || k === 'both'), def: types[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' }, { k: 'address', label: 'العنوان' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, { k: 'is_active', label: 'فعّال (يظهر في الفواتير)', type: 'toggle', def: true, hint: 'إيقاف الجهة يخفيها من الفواتير الجديدة دون حذف سجلها أو أرصدتها.' }];
 const badge = (t, cls = '') => h('span', { class: 'badge ' + cls }, t);
 // قائمة عامة: بحث + فلتر + إظهار الموقوف + أزرار تعديل/إيقاف
-function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle, panel, scanned }) {
-  const q = h('input', { id: idp + '-q', placeholder: 'بحث…', type: 'search', autocomplete: 'off' }); const showOff = toggle('عرض الموقوف', { id: idp + '-off' }); const box = h('div');
-  const flt = filter ? sel(filter.options, '', { id: idp + '-flt' }) : null;
+function manageList({ idp, rows, cols, searchKeys, filter, canEdit, addLabel, onAdd, onEdit, onToggle, panel, scanned, copy }) {
+  const {N,T,A}=catalogAdminLocale(copy);
+  const q = A(h('input', { id: idp + '-q', type: 'search', autocomplete: 'off' }),'placeholder','بحث…'); const showOff = toggle(N('عرض الموقوف'), { id: idp + '-off' }); const box = h('div');
+  const flt = filter ? sel(filter.options.map(([k,label])=>[k,N(label)]),'',{id:idp+'-flt'}) : null;
   const visible=()=>rows().filter(r=>(showOff.input.checked||r.is_active!==false)&&(!flt||!flt.value||filter.test(r,flt.value)));
   if(scanned){
     q.addEventListener('paste',e=>{if(scanned(e.clipboardData?.getData('text'),visible()))e.preventDefault();});
     q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&scanned(q.value,visible()))e.preventDefault();});
   }
   const draw=()=>{const n=norm(q.value);const list=visible().filter(r=>!n||searchKeys.some(k=>norm(r[k]||'').includes(n)));
-    box.replaceChildren(dataTable([...cols, ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, 'تعديل'), h('button', { class: 'btn sm sec', title: r.is_active === false ? 'إعادة التفعيل' : 'إيقاف', onclick: () => onToggle(r) }, r.is_active === false ? 'تفعيل' : 'إيقاف')) : null]], list, { empty: 'لا توجد نتائج', stack: true })); box.dataset.count = list.length; };
-  [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); draw();
-  const add=canEdit?h('button',{class:'btn',id:idp==='plist'?'new-product':idp+'-new',onclick:onAdd},iconEl('plus'),addLabel.replace(/^\+\s*/,'')):null;
-  if(panel)return workPanel(...panel,h('div',{class:'mk-catalog-admin-list'},controls(field('بحث بالاسم',q),flt?field('النوع',flt):null),h('div',{class:'mk-admin-list-tools'},showOff,add),box));
+    box.replaceChildren(dataTable([...cols.map(([label,...rest])=>[T(label),...rest]), ['', r => canEdit ? h('div', { class: 'row' }, h('button', { class: 'btn sm sec', onclick: () => onEdit(r) }, T('تعديل')), h('button', { class: 'btn sm sec', title: r.is_active === false ? T('إعادة التفعيل') : T('إيقاف'), onclick: () => onToggle(r) }, r.is_active === false ? T('تفعيل') : T('إيقاف'))) : null]], list, { empty: T('لا توجد نتائج'), stack: true })); box.dataset.count = list.length; };
+  [q, flt, showOff.input].forEach(x => x && x.addEventListener(x === q ? 'input' : 'change', draw)); if(copy)copy.bind(()=>{if(q.isConnected)draw();});draw();
+  const add=canEdit?h('button',{class:'btn',id:idp==='plist'?'new-product':idp+'-new',onclick:onAdd},iconEl('plus'),N(addLabel.replace(/^\+\s*/,''))):null;
+  if(panel)return workPanel(N(panel[0]),N(panel[1]),panel[2],h('div',{class:'mk-catalog-admin-list'},controls(field(N('بحث بالاسم'),q),flt?field(N('النوع'),flt):null),h('div',{class:'mk-admin-list-tools'},showOff,add),box));
   return h('div',{},h('div',{class:'row toolbar'},h('div',{},q),flt,showOff,add),box);
 }
 const setActive = async (table,r,extra={},scope) => {if(scope&&!scope.active())return toast('تغيّر الحساب أو الصلاحية.','error');await SY.enqueue('upsert', { table, row: { id: r.id, is_active: r.is_active === false, ...extra } }, (r.is_active === false ? 'تفعيل ' : 'إيقاف ') + (r.name || '')); await flushThenRerender(); };
-function partiesTab(canEdit,scope) {
-  const all = ['customer', 'supplier', 'both']; const form = r => entityForm('parties', r ? 'تعديل جهة' : 'جهة جديدة', PARTY_FORM(all), r || { party_type: 'customer' }, null, {existing:()=>cat.allParties,scope});
-  return manageList({ idp: 'party', panel:['الزبائن والموردون','الجهة الواحدة ممكن تكون زبون ومورد بنفس السجل.','users'], rows: () => cat.allParties, searchKeys: ['name', 'phone', 'address', 'notes'], canEdit, addLabel: '+ جهة جديدة', onAdd: () => form(), onEdit: form, onToggle:r=>setActive('parties',r,{},scope),
+function partiesTab(canEdit,scope,copy) {
+  const {T}=catalogAdminLocale(copy);
+  const all = ['customer', 'supplier', 'both']; const form = r => entityForm('parties', r ? 'تعديل جهة' : 'جهة جديدة', PARTY_FORM(all), r || { party_type: 'customer' }, null, {existing:()=>cat.allParties,scope,localize:true});
+  return manageList({ idp: 'party', copy, panel:['الزبائن والموردون','الجهة الواحدة ممكن تكون زبون ومورد بنفس السجل.','users'], rows: () => cat.allParties, searchKeys: ['name', 'phone', 'address', 'notes'], canEdit, addLabel: '+ جهة جديدة', onAdd: () => form(), onEdit: form, onToggle:r=>setActive('parties',r,{},scope),
     filter: { options: [['', 'كل الأنواع'], ...Object.entries(PARTY_TYPES)], test: (r, v) => r.party_type === v },
-    cols: [['الاسم', r => r.name], ['النوع', r => PARTY_TYPES[r.party_type]], ['الهاتف', r => r.phone ? h('a', { href: 'tel:' + r.phone, class: 'num' }, r.phone) : '', 'num'], ['ملاحظات', r => (r.notes || '').slice(0, 40)], ['الحالة', r => r.is_active === false ? badge('موقوف', 'pending') : badge('فعّال', 'processed')]] });
+    cols: [['الاسم', r => r.name], ['النوع', r => T(PARTY_TYPES[r.party_type])], ['الهاتف', r => r.phone ? h('a', { href: 'tel:' + r.phone, class: 'num' }, r.phone) : '', 'num'], ['ملاحظات', r => (r.notes || '').slice(0, 40)], ['الحالة', r => r.is_active === false ? badge(T('موقوف'), 'pending') : badge(T('فعّال'), 'processed')]] });
 }
-function accountsTab(scope,business) {
+function accountsTab(scope,business,copy) {
+  const {T}=catalogAdminLocale(copy);
   const types={cash:'نقدي',bank:'بنك',wallet:'محفظة',other:'أخرى'};
   const baseCurrency=/^[A-Z]{3}$/.test(business?.currency||'')?business.currency:'';
   async function form(r){
@@ -945,23 +1032,24 @@ function accountsTab(scope,business) {
       }catch{ /* A missing read must never change the account currency. */ }
     }
     if(!scope.active())return;
-    if(!r&&!baseCurrency)return toast('ما قدرنا نثبت عملة المنشأة. ما فتحنا حساب جديد.','error');
-    const currencyField=r?{k:'currency_label',label:'العملة',type:'readonly',def:unverified?'مش مؤكدة حالياً':currency}:{k:'currency_code',label:'العملة',type:'select',options:[[baseCurrency,baseCurrency]],def:baseCurrency,req:true};
-    const detail=h('p',{class:'u-hint'},r?(unverified?'تعديل الاسم أو النوع ما بغيّر عملة الحساب.':currency!==baseCurrency?'عملة الحساب مختلفة عن عملة المنشأة؛ الدفع بين عملتين مش مثبت. العملة محفوظة بدون تغيير.':'عملة الحساب تبقى كما هي عند تعديل الاسم أو النوع.'):'الحساب الجديد بعملة المنشأة. الدفع بين عملتين مش متاح من هالنموذج.');
-    entityForm('cash_accounts',r?'تعديل حساب':'حساب جديد',[{k:'name',label:'الاسم',req:true},{k:'account_type',label:'النوع',type:'select',options:Object.entries(types),def:'cash'},currencyField,{k:'is_active',label:'فعّال (يظهر في الدفعات)',type:'toggle',def:true,hint:'الإيقاف يخفي الحساب من الاختيار ولا يحذف سجله.'}],r||{},null,{scope,detail,existing:()=>cat.allCash});
+    if(!r&&!baseCurrency)return toast(T('ما قدرنا نثبت عملة المنشأة. ما فتحنا حساب جديد.'),'error',currentLanguage());
+    const currencyField=r?{k:'currency_label',label:'العملة',type:'readonly',localizedDefault:unverified,def:unverified?'مش مؤكدة حالياً':currency}:{k:'currency_code',label:'العملة',type:'select',options:[[baseCurrency,baseCurrency]],def:baseCurrency,req:true};
+    const detail=N=>h('p',{class:'u-hint'},N(r?(unverified?'تعديل الاسم أو النوع ما بغيّر عملة الحساب.':currency!==baseCurrency?'عملة الحساب مختلفة عن عملة المنشأة؛ الدفع بين عملتين مش مثبت. العملة محفوظة بدون تغيير.':'عملة الحساب تبقى كما هي عند تعديل الاسم أو النوع.'):'الحساب الجديد بعملة المنشأة. الدفع بين عملتين مش متاح من هالنموذج.'));
+    entityForm('cash_accounts',r?'تعديل حساب':'حساب جديد',[{k:'name',label:'الاسم',req:true},{k:'account_type',label:'النوع',type:'select',options:Object.entries(types),def:'cash'},currencyField,{k:'is_active',label:'فعّال (يظهر في الدفعات)',type:'toggle',def:true,hint:'الإيقاف يخفي الحساب من الاختيار ولا يحذف سجله.'}],r||{},null,{scope,detail,existing:()=>cat.allCash,localize:true});
   }
-  return manageList({idp:'acct',panel:['الصناديق والبنوك','إدارة الحسابات وظهورها بالدفعات الجديدة.','wallet'],rows:()=>cat.allCash,searchKeys:['name'],canEdit:scope.active(),addLabel:'+ صندوق/بنك/محفظة',onAdd:()=>form(),onEdit:form,onToggle:r=>setActive('cash_accounts',r,{},scope),cols:[['الاسم',r=>r.name],['النوع',r=>types[r.account_type]],['الحالة',r=>r.is_active===false?badge('موقوف','pending'):badge('فعّال','processed')]]});
+  return manageList({idp:'acct',copy,panel:['الصناديق والبنوك','إدارة الحسابات وظهورها بالدفعات الجديدة.','wallet'],rows:()=>cat.allCash,searchKeys:['name'],canEdit:scope.active(),addLabel:'+ صندوق/بنك/محفظة',onAdd:()=>form(),onEdit:form,onToggle:r=>setActive('cash_accounts',r,{},scope),cols:[['الاسم',r=>r.name],['النوع',r=>T(types[r.account_type])],['الحالة',r=>r.is_active===false?badge(T('موقوف'),'pending'):badge(T('فعّال'),'processed')]]});
 }
-function moreTab(catalog,finance) {
+function moreTab(catalog,finance,copy) {
+  const {N,T}=catalogAdminLocale(copy);
   const canEdit=catalog.active(),canFin=finance.active();
-  const wf=r=>entityForm('warehouses',r?'تعديل مستودع':'مستودع جديد',[{k:'code',label:'الرمز',req:true},{k:'name',label:'الاسم',req:true}],r||{},undefined,{scope:catalog,existing:()=>cat.warehouses});
-  const cf=r=>entityForm('expense_categories',r?'تعديل تصنيف مصروف':'تصنيف مصروف',[{k:'name',label:'الاسم',req:true},{k:'is_landed_cost',label:'يُضاف لتكلفة البضاعة (مثل المواصلات)',type:'bool-choice',options:[['false','لا'],['true','نعم']],def:'false'}],r||{},undefined,{scope:finance,existing:()=>cat.expcats});
-  const pcf=r=>entityForm('product_categories','تصنيف أصناف',[{k:'name',label:'الاسم',req:true}],r||{},undefined,{scope:catalog,existing:()=>cat.categories});
-  const edit=(allowed,open,r)=>allowed?h('button',{class:'btn sm sec',onclick:()=>open(r)},'تعديل'):null;
+  const wf=r=>entityForm('warehouses',r?'تعديل مستودع':'مستودع جديد',[{k:'code',label:'الرمز',req:true},{k:'name',label:'الاسم',req:true}],r||{},undefined,{scope:catalog,existing:()=>cat.warehouses,localize:true});
+  const cf=r=>entityForm('expense_categories',r?'تعديل تصنيف مصروف':'تصنيف مصروف',[{k:'name',label:'الاسم',req:true},{k:'is_landed_cost',label:'يُضاف لتكلفة البضاعة (مثل المواصلات)',type:'bool-choice',options:[['false','لا'],['true','نعم']],def:'false'}],r||{},undefined,{scope:finance,existing:()=>cat.expcats,localize:true});
+  const pcf=r=>entityForm('product_categories','تصنيف أصناف',[{k:'name',label:'الاسم',req:true}],r||{},undefined,{scope:catalog,existing:()=>cat.categories,localize:true});
+  const edit=(allowed,open,r)=>allowed?h('button',{class:'btn sm sec',onclick:()=>open(r)},T('تعديل')):null;
   return h('div',{class:'mk-ops-stack'},
-    workPanel('تصنيفات الأصناف','رتّب الأصناف بدون تغيير رصيدها.','tag',simpleList('',cat.categories,[['الاسم',r=>r.name],['عدد الأصناف',r=>String(cat.allProducts.filter(p=>p.category_id===r.id&&p.business_id===catalog.business).length),'num'],['',r=>edit(canEdit,pcf,r)]],'+ تصنيف أصناف',pcf,canEdit,'pc')),
-    workPanel('المستودعات','لكل مستودع رمز يميّزه إذا تكرر الاسم.','package',simpleList('',cat.warehouses,[['الرمز',r=>r.code],['الاسم',r=>r.name],['',r=>edit(canEdit,wf,r)]],'+ مستودع',wf,canEdit,'wh')),
-    workPanel('تصنيفات المصاريف','حدّد أي مصروف يدخل في تكلفة البضاعة.','receipt',simpleList('',cat.expcats,[['الاسم',r=>r.name],['تكلفة بضاعة',r=>r.is_landed_cost===true?'نعم':r.is_landed_cost===false?'لا':'غير متاح'],['',r=>edit(canFin,cf,r)]],'+ تصنيف مصروف',cf,canFin,'ec')));
+    workPanel(N('تصنيفات الأصناف'),N('رتّب الأصناف بدون تغيير رصيدها.'),'tag',simpleList('',cat.categories,[['الاسم',r=>r.name],['عدد الأصناف',r=>String(cat.allProducts.filter(p=>p.category_id===r.id&&p.business_id===catalog.business).length),'num'],['',r=>edit(canEdit,pcf,r)]],'+ تصنيف أصناف',pcf,canEdit,'pc',copy)),
+    workPanel(N('المستودعات'),N('لكل مستودع رمز يميّزه إذا تكرر الاسم.'),'package',simpleList('',cat.warehouses,[['الرمز',r=>r.code],['الاسم',r=>r.name],['',r=>edit(canEdit,wf,r)]],'+ مستودع',wf,canEdit,'wh',copy)),
+    workPanel(N('تصنيفات المصاريف'),N('حدّد أي مصروف يدخل في تكلفة البضاعة.'),'receipt',simpleList('',cat.expcats,[['الاسم',r=>r.name],['تكلفة بضاعة',r=>r.is_landed_cost===true?T('نعم'):r.is_landed_cost===false?T('لا'):T('غير متاح')],['',r=>edit(canFin,cf,r)]],'+ تصنيف مصروف',cf,canFin,'ec',copy)));
 
 }
 
