@@ -124,3 +124,5 @@ The approved Purchase Detail actions and old Finder keep their edit entries. Bot
 ### Route assets and Home
 
 The Home shell does not require sale, register or purchase stylesheets. Keep their original cascade order when loading the non-Home bundle and keep the bundle in the offline asset list. Do not let an asynchronous style or supplemental data completion mount a stale route or business. Keep the core confirmed summary separate from the slower supplemental panels and measure cold-start shell and confirmed figures against the same baseline markers.
+
+`mikyal-product-range.js` and `mikyal-report-validation.js` keep exact date, party and count/damage source checks shared without making Home import the report screens. See `mikyal-visual-review-index.md` to locate the existing running-app comparisons.

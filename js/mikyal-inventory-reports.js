@@ -4,10 +4,8 @@ import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {verifiedStockCatalog,stockItems,verifiedStockCosts} from './mikyal-stock.js';
 import {statementRange,validProductRangeLabel} from './mikyal-product-range.js';
 import {filterAction,filterChip,filterDefault,filterDateLabel,reportFilters} from './mikyal-report-filters.js';
-import {validPartyAccountId} from './mikyal-party-accounts.js';
-const name={damage:'تالف',loss:'فاقد',expiry:'منتهي',breakage:'كسر',theft:'سرقة مسجّلة',other:'حادث آخر',count_increase:'زيادة قيد الجرد'};
-const isText=v=>typeof v==='string'&&!!v.trim();
-const number=v=>(typeof v==='number'||typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v))&&Number.isFinite(Number(v));
+import {validPartyAccountId, countDamageLabels as name, reportText as isText, reportNumber as number, checkedCountDamage} from './mikyal-report-validation.js';
+export {checkedCountDamage};
 const shortDate=new Intl.DateTimeFormat('ar-PS',{day:'numeric',month:'long',timeZone:'UTC',numberingSystem:'latn'});
 const dayLabel=date=>shortDate.format(new Date(date+'T12:00:00Z'));
 const qtyFormat=new Intl.NumberFormat('en',{maximumFractionDigits:6});
@@ -18,12 +16,6 @@ const metric=(label,val)=>h('div',{},h('dt',{},label),h('dd',{},val));
 const tiles=(...rows)=>h('div',{class:'mp-archive-list'},rows);
 const section=(heading,...rows)=>h('section',{},h('div',{class:'mp-section-name'},h('h2',{},heading)),rows);
 const row=(label,sub,val,link,tag)=>h(link?'a':'div',{class:'mp-archive-row mp-inv-report-row',href:link},h('span',{class:'mp-bill-mark'},icon('package')),h('span',{class:'mp-bill-who'},h('strong',{},label),h('small',{},sub)),h('span',{class:'mp-archive-amount'},h('strong',{},val),tag?h('small',{class:'mp-bill-state mp-stock-low'},icon('triangle-alert'),tag):null));
-export function checkedCountDamage(data,period){
-  if(!data||!Array.isArray(data.counts)||!Array.isArray(data.damage))throw Error('INVENTORY_REPORT_BAD');
-  const base=r=>r&&isText(r.product)&&statementRange(r.date,r.date)&&r.date>=period.from&&r.date<=period.to;
-  if(!data.counts.every(r=>base(r)&&isText(r.count_no)&&number(r.system)&&number(r.counted)&&number(r.diff))||!data.damage.every(r=>base(r)&&Object.hasOwn(name,r.type)&&number(r.qty)&&Number(r.qty)>0&&isText(r.reason)))throw Error('INVENTORY_ROWS_BAD');
-  return {counts:data.counts,damage:data.damage};
-}
 const signature=(r)=>JSON.stringify([r.date,r.product,Number(r.qty),r.type,r.reason]);
 export function exactDamageRows(rows,records,biz){
   if(!Array.isArray(records)||records.length!==rows.length)throw Error('DAMAGE_RECORD_COUNT');

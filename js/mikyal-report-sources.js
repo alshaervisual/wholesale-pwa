@@ -1,6 +1,5 @@
-import {validPartyAccountId as idOk,verifiedPartyAccounts} from './mikyal-party-accounts.js';
+import {validPartyAccountId as idOk,verifiedPartyAccounts,checkedCountDamage} from './mikyal-report-validation.js';
 import {statementRange} from './mikyal-product-range.js';
-import {checkedCountDamage} from './mikyal-inventory-reports.js';
 const moneyCode=x=>typeof x==='string'&&/^[A-Z]{3}$/.test(x);
 const text=x=>typeof x==='string'&&!!x.trim();
 const need=(ok,name)=>{if(!ok)throw Error(name);};

@@ -1,20 +1,11 @@
 import {h,norm} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
+import {validPartyAccountId, verifiedPartyAccounts} from './mikyal-report-validation.js';
+export {validPartyAccountId, verifiedPartyAccounts};
 
 export const accountsPath = supplier => '#/reports/accounts'+(supplier?'/suppliers':'');
-export const validPartyAccountId = value => typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
-const types=['customer','supplier','both'];
-const numeric = value => (typeof value==='number'||typeof value==='string'&&/^-?\d+(?:\.\d+)?$/.test(value))&&Number.isFinite(Number(value));
 export const balanceDirection = number => number>0?'مدين لنا':number<0?'دائن علينا':'رصيده صفر';
-export function verifiedPartyAccounts(rows){
-  if(!Array.isArray(rows))throw Error('ACCOUNTS_READ_INVALID');
-  const ids=new Set();
-  return rows.map(row=>{
-    if(!row||!validPartyAccountId(row.party_id)||ids.has(row.party_id)||typeof row.name!=='string'||!row.name.trim()||!types.includes(row.type)||!numeric(row.balance)||Math.abs(Number(row.balance))<=0.000001)throw Error('ACCOUNTS_READ_INVALID');
-    ids.add(row.party_id);return {...row,balance:Number(row.balance)};
-  }).sort((a,b)=>Math.abs(b.balance)-Math.abs(a.balance));
-}
 export function accountMatches(data,{supplier=false,query='',direction='all'}={}){
   const term=norm(query);
   return data.filter(r=>(r.type==='both'||r.type===(supplier?'supplier':'customer'))&&(!term||norm(r.name).includes(term))&&(direction==='all'||(direction==='receivable'?r.balance>0:direction==='payable'&&r.balance<0)));
