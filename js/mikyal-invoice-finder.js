@@ -1,3 +1,4 @@
+import {currentLanguage,mkText} from './mikyal-more.js';
 import {h,norm,today} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
@@ -29,57 +30,60 @@ export function checkedFinderRows(rows,range,kind){
   for(const r of rows){if(!validId(r?.id)||ids.has(r.id)||!stringOk(r.doc_no)||!statementRange(r.date,r.date)||r.date<range.from||r.date>range.to||!(kind==='sale'&&r.party===null)&&!stringOk(r.party)||!numValid(r.total)||Number(r.total)<0||!numValid(r.outstanding)||!Number.isFinite(Number(r.outstanding)))throw Error('DOCUMENT_ROW_INVALID');ids.add(r.id);}
   return rows;
 }
-export function correctionsShell({ctx,business,applyTheme,modifier='',currentKind}){
-  const more=pilotMore('ar',ctx),nav=pilotNav('sales','ar',e=>more.openMore(e.currentTarget));nav.querySelector('[aria-current]').href=findPath(currentKind);
-  const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':'تبديل الوضع الداكن'});
-  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},'مكيال'),h('small',{},business.name))),theme);
-  const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),dock=h('div',{class:'mp-dock'},nav),frame=h('div',{class:'mk-purchase mk-invoice-correction '+modifier,dir:'rtl'},brand,body,dock,more);
+export function correctionsShell({ctx,business,applyTheme,modifier='',currentKind,language='ar',onLanguage}){
+  const more=pilotMore(language,ctx,{onLanguage}),nav=pilotNav('sales','ar',e=>more.openMore(e.currentTarget));nav.querySelector('[aria-current]').href=findPath(currentKind);
+  const theme=action('',()=>{applyTheme();theme.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));},document.documentElement.dataset.theme==='dark'?'sun':'moon',{class:'mp-theme','aria-label':mkText('تبديل الوضع الداكن','Switch theme',language)});
+  const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},mkText('مكيال','Mikyal',language)),h('small',{},business.name))),theme);
+  const header=h('header',{class:'mp-head'}),body=h('div',{class:'mp-body'},header),dock=h('div',{class:'mp-dock'},nav),frame=h('div',{class:'mk-purchase mk-invoice-correction '+modifier,lang:language,dir:language==='en'?'ltr':'rtl'},brand,body,dock,more);
   return {frame,body,header,dock,more};
 }
-export function mountInvoiceFinder({ctx,business,applyTheme,active,allowed,kind,params,read,select}){
-  const {frame,header,body,more}=correctionsShell({ctx,business,applyTheme,modifier:'mk-invoice-finder',currentKind:kind});
+export function mountInvoiceFinder({onLanguage,ctx,business,applyTheme,active,allowed,kind,params,read,select}){
+  const language=currentLanguage(),T=(ar,en)=>mkText(ar,en,language),englishDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+  const kindLabel=k=>T(kinds[k].label,k==='sale'?'Sales':'Purchases');
+  const tenderLabel=k=>T(tender[k],{all:'All payment states',open:'Balance remaining',partial:'Partly unpaid',debt:'Full amount unpaid',paid:'No balance remaining'}[k]);
+  const {frame,header,body,more}=correctionsShell({ctx,business,applyTheme,language,onLanguage:(_lang,dialog)=>{keepLocation();dialog.close();onLanguage?.();},modifier:'mk-invoice-finder',currentKind:kind});
   const life=new AbortController(),signal=life.signal;let req,scanReq,state='loading',docs=[],versions=new Map();
   let period=statementRange(params.get('from'),params.get('to'))||readDate(),filter=Object.hasOwn(tender,params.get('status'))?params.get('status'):'all';
   const opts=r=>({signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(12000)])});
   const alive=r=>!signal.aborted&&active(kind)&&(!r||!r.signal.aborted);
-  const query=h('input',{id:'mp-invoice-find',type:'search',autocomplete:'off',maxlength:120,enterkeyhint:'search',placeholder:'رقم الفاتورة أو '+kinds[kind].party,value:(params.get('q')||'').slice(0,120)});
+  const query=h('input',{id:'mp-invoice-find',type:'search',autocomplete:'off',maxlength:120,enterkeyhint:'search',placeholder:T('رقم الفاتورة أو '+kinds[kind].party,kind==='sale'?'No. or customer':'No. or supplier'),value:(params.get('q')||'').slice(0,120)});
   const from=h('input',{id:'mp-find-from',type:'date',required:true}),to=h('input',{id:'mp-find-to',type:'date',required:true});
-  const status=h('select',{id:'mp-find-tender'},Object.entries(tender).map(([value,label])=>h('option',{value},label)));
+  const status=h('select',{id:'mp-find-tender'},Object.keys(tender).map(value=>h('option',{value},tenderLabel(value))));
   const msg=h('p',{class:'mp-register-error',role:'alert'}),feedback=h('p',{class:'mp-register-error',role:'status'}),results=h('div',{class:'mp-archive-list mp-find-results'});
-  const sheet=h('dialog',{class:'mp-picker-sheet mp-register-period mp-inv-report-sheet mp-profile-period',dir:'rtl','aria-labelledby':'mp-find-sheet-title'});
+  const sheet=h('dialog',{class:'mp-picker-sheet mp-register-period mp-inv-report-sheet mp-profile-period',dir:frame.dir,'aria-labelledby':'mp-find-sheet-title'});
   const openPeriod=()=>{msg.textContent='';from.value=period.from;to.value=period.to;status.value=filter;sheet.showModal();};
   const field=(title,node)=>h('label',{for:node.id},title,node);
-  sheet.append(h('header',{},h('h2',{id:'mp-find-sheet-title'},'الفترة'),action('إلغاء',()=>sheet.close())),h('form',{class:'mp-period-fields',onsubmit:e=>{e.preventDefault();const r=statementRange(from.value,to.value);if(!r){msg.textContent='اختَر بداية ونهاية بالترتيب الصحيح.';return;}const changed=r.from!==period.from||r.to!==period.to;period=r;filter=status.value;sheet.close();keepLocation();if(changed)load();else draw();}},h('div',{class:'mp-profile-period-pair'},field('من',from),field('إلى',to)),field('حالة الدفع',status),msg,h('button',{class:'btn mp-primary',type:'submit'},'تطبيق')));
-  const dateCopy=h('p',{class:'muted mp-find-caption'}),tabbar=h('nav',{class:'mp-tabs mp-profile-tabs','aria-label':'نوع الفاتورة'},Object.keys(kinds).filter(allowed).map(k=>h('a',{href:findPath(k,period),dataset:{kind:k},'aria-current':kind===k?'page':null},kinds[k].label)));
-  header.append(h('h1',{},'كاشف الفواتير'),h('p',{class:'muted'},kind==='sale'?'ابحث برقم الفاتورة أو الطرف ضمن النتائج المحمّلة.':'قائمة أولية بحسب الفترة. البحث مش فهرس لكل الأرشيف.'));
-  const cam=cameraSupported()?action('مسح باركود الفاتورة',()=>scanWithCamera(scan),'scan-barcode',{class:'mp-theme','aria-label':'مسح باركود الفاتورة'}):null;if(cam)cam.replaceChildren(icon('scan-barcode'));
-  body.append(tabbar,h('section',{class:'mp-find-body'},h('div',{class:'mp-register-search mp-stock-search'},h('label',{for:query.id},'بحث في فواتير '+kinds[kind].label,h('span',{class:'mp-register-searchfield'},icon('search'),query)),action('الفترة',openPeriod,'calendar'),cam),dateCopy,feedback,results),note('عدم ظهور النتيجة هون ما يعني إن الفاتورة مش موجودة. وسّع الفترة أو حدّد تاريخها.'),link('الكاشف القديم', '#/invoices/classic/'+kind));frame.append(sheet);
+  sheet.append(h('header',{},h('h2',{id:'mp-find-sheet-title'},T("الفترة","Date range")),action(T("إلغاء","Cancel"),()=>sheet.close())),h('form',{class:'mp-period-fields',onsubmit:e=>{e.preventDefault();const r=statementRange(from.value,to.value);if(!r){msg.textContent=T("اختَر بداية ونهاية بالترتيب الصحيح.","Choose a start date on or before the end date.");return;}const changed=r.from!==period.from||r.to!==period.to;period=r;filter=status.value;sheet.close();keepLocation();if(changed)load();else draw();}},h('div',{class:'mp-profile-period-pair'},field(T("من","From"),from),field(T("إلى","To"),to)),field(T("حالة الدفع","Payment state"),status),msg,h('button',{class:'btn mp-primary',type:'submit'},T("تطبيق","Apply"))));
+  const dateCopy=h('p',{class:'muted mp-find-caption'}),tabbar=h('nav',{class:'mp-tabs mp-profile-tabs','aria-label':T("نوع الفاتورة","Invoice type")},Object.keys(kinds).filter(allowed).map(k=>h('a',{href:findPath(k,period),dataset:{kind:k},'aria-current':kind===k?'page':null},kindLabel(k))));
+  header.append(h('h1',{},T("كاشف الفواتير","Invoice finder")),h('p',{class:'muted'},kind==='sale'?T("ابحث برقم الفاتورة أو الطرف ضمن النتائج المحمّلة.","Search loaded results by invoice number or customer."):T("قائمة أولية بحسب الفترة. البحث مش فهرس لكل الأرشيف.","Search loaded purchase invoices in this period, not the full archive.")));
+  const cam=cameraSupported()?action(T("مسح باركود الفاتورة","Scan invoice barcode"),()=>scanWithCamera(scan),'scan-barcode',{class:'mp-theme','aria-label':T("مسح باركود الفاتورة","Scan invoice barcode")}):null;if(cam)cam.replaceChildren(icon('scan-barcode'));
+  body.append(tabbar,h('section',{class:'mp-find-body'},h('div',{class:'mp-register-search mp-stock-search'},h('label',{for:query.id},T('بحث في فواتير '+kinds[kind].label,kind==='sale'?'Search sales invoices':'Search purchase invoices'),h('span',{class:'mp-register-searchfield'},icon('search'),query)),action(T("الفترة","Date range"),openPeriod,'calendar'),cam),dateCopy,feedback,results),note(T("عدم ظهور النتيجة هون ما يعني إن الفاتورة مش موجودة. وسّع الفترة أو حدّد تاريخها.","An invoice may exist even if it does not appear here. Widen the period or search its exact date.")),link(T("الكاشف القديم","Classic invoice finder"), '#/invoices/classic/'+kind));frame.append(sheet);
   function keepLocation(){if(alive()){history.replaceState(history.state,'',findPath(kind,period,filter,query.value.trim()));for(const a of tabbar.querySelectorAll('a'))a.href=findPath(a.dataset.kind,period);}}
   const matched=()=>{const q=norm(query.value);return docs.filter(r=>(!q||norm(r.doc_no).includes(q)||norm(r.party||'').includes(q))&&fitsTender(r,filter));};
   const open=id=>{if(alive())location.hash=invoicePath('current',kind,id,location.hash);};
-  const empty=(copy,retry=false)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},copy),retry?action('أعد التحميل',load):null);
+  const empty=(copy,retry=false)=>h('div',{class:'mp-register-blank',role:'status'},h('p',{},copy),retry?action(T("أعد التحميل","Try again"),load):null);
   function draw(){
-    dateCopy.textContent=validProductRangeLabel(period)+(filter==='all'?'':' · '+tender[filter]);
+    dateCopy.textContent=language==='en'?englishDate.formatRange(new Date(period.from+'T12:00:00Z'),new Date(period.to+'T12:00:00Z')):validProductRangeLabel(period);dateCopy.textContent+=(filter==='all'?'':' · '+tenderLabel(filter));
     const shown=matched();
-    if(state!=='ready'){results.replaceChildren(empty(state==='loading'?'جارٍ تحميل الفواتير…':state==='offline'?'كاشف الفواتير يحتاج إنترنت.':'ما قدرنا نتحقق من الفواتير.',state!=='loading'));return;}
-    if(!shown.length){results.replaceChildren(empty(docs.length?'ما في مطابقة داخل النتائج المحمّلة.':'ما في فواتير مسجّلة ضمن الفترة المختارة.'));return;}
+    if(state!=='ready'){results.replaceChildren(empty(state==='loading'?T("جارٍ تحميل الفواتير…","Loading invoices\u2026"):state==='offline'?T("كاشف الفواتير يحتاج إنترنت.","Connect to the internet to search invoices."):T("ما قدرنا نتحقق من الفواتير.","Could not verify the invoices."),state!=='loading'));return;}
+    if(!shown.length){results.replaceChildren(empty(docs.length?T("ما في مطابقة داخل النتائج المحمّلة.","No matches in the loaded results."):T("ما في فواتير مسجّلة ضمن الفترة المختارة.","No posted invoices in this period.")));return;}
     results.replaceChildren(...shown.map(r=>{
-      const st=payState(r);return h('a',{class:'mp-archive-row mp-inv-report-row',href:invoicePath('current',kind,r.id,location.hash)},h('span',{class:'mp-bill-mark'},icon('receipt')),h('span',{class:'mp-bill-who'},h('strong',{},r.party??'بيع نقدي'),h('small',{},bdi(r.doc_no),' · ',viewDate(r.date))),h('span',{class:'mp-archive-amount'},h('strong',{},amt(business.currency,r.total)),h('small',{class:'mp-bill-state '+(st==='paid'?'ok':'warn')},icon(st==='paid'?'check':'triangle-alert'),tender[st]),versions.get(r.id)?.superseded_by?h('small',{class:'mp-bill-state neutral'},'نسخة قديمة'):null));
-    }));if(docs.length===cap)results.prepend(empty('معروض آخر '+cap+' فاتورة من الفترة؛ ضيّق الفترة عشان تلاقي الفاتورة.'));
+      const st=payState(r);return h('a',{class:'mp-archive-row mp-inv-report-row',href:invoicePath('current',kind,r.id,location.hash)},h('span',{class:'mp-bill-mark'},icon('receipt')),h('span',{class:'mp-bill-who'},h('strong',{},r.party??T("بيع نقدي","Cash sale")),h('small',{},bdi(r.doc_no),' · ',language==='en'?englishDate.format(new Date(r.date+'T12:00:00Z')):viewDate(r.date))),h('span',{class:'mp-archive-amount'},h('strong',{},amt(business.currency,r.total)),h('small',{class:'mp-bill-state '+(st==='paid'?'ok':'warn')},icon(st==='paid'?'check':'triangle-alert'),tenderLabel(st)),versions.get(r.id)?.superseded_by?h('small',{class:'mp-bill-state neutral'},T("نسخة قديمة","Older version")):null));
+    }));if(docs.length===cap)results.prepend(empty(T('معروض آخر '+cap+' فاتورة من الفترة؛ ضيّق الفترة عشان تلاقي الفاتورة.',`Showing the last ${cap} invoices for this period. Narrow the dates to find an invoice.`)));
   }
   async function load(){req?.abort();scanReq?.abort();const r=new AbortController();req=r;docs=[];versions=new Map();if(!alive(r))return;feedback.textContent='';if(!navigator.onLine){state='offline';draw();return;}
     const range={...period};state='loading';draw();try{const rows=await read('list_documents',{p_business:business.id,p_kind:kind,p_from:range.from,p_to:range.to,p_limit:cap},opts(r));if(alive(r)&&r===req){docs=checkedFinderRows(rows,range,kind);state='ready';draw();for(let i=0;i<docs.length;i+=35){const part=docs.slice(i,i+35),ids=part.map(x=>x.id),byId=new Map(part.map(x=>[x.id,x]));try{const q=new URLSearchParams({select:'id,business_id,doc_no,status,superseded_by',business_id:'eq.'+business.id,id:'in.('+ids.join(',')+')',limit:String(ids.length)});const info=await select(kinds[kind].table,q.toString(),opts(r));if(!alive(r)||r!==req)return;if(Array.isArray(info))for(const x of info){if(x.business_id===business.id&&x.status==='posted'&&x.doc_no===byId.get(x.id)?.doc_no&&(x.superseded_by===null||validId(x.superseded_by)))versions.set(x.id,x);}draw();}catch{if(!alive(r)||r!==req)return;break;}}}}catch{if(alive(r)&&r===req){state='error';draw();}}
   }
   async function scan(code){const value=String(code||'').trim().toUpperCase();if(!alive())return;
-    if(!/^[A-Z0-9-]{2,60}$/.test(value)){feedback.textContent='الباركود ما فيه رقم فاتورة معروف.';return;}
+    if(!/^[A-Z0-9-]{2,60}$/.test(value)){feedback.textContent=T("الباركود ما فيه رقم فاتورة معروف.","This barcode does not contain a recognized invoice number.");return;}
     const hit=docs.filter(x=>x.doc_no.toUpperCase()===value);if(hit.length===1){open(hit[0].id);return;}
-    if(!navigator.onLine){feedback.textContent='تحقّق الباركود يحتاج إنترنت.';return;}
-    scanReq?.abort();const r=new AbortController();scanReq=r;feedback.textContent='جارٍ التحقق من رقم الفاتورة…';try{
+    if(!navigator.onLine){feedback.textContent=T("تحقّق الباركود يحتاج إنترنت.","Connect to the internet to verify the barcode.");return;}
+    scanReq?.abort();const r=new AbortController();scanReq=r;feedback.textContent=T("جارٍ التحقق من رقم الفاتورة…","Checking the invoice number\u2026");try{
       const p=new URLSearchParams({select:'id,business_id,doc_no,status,superseded_by',business_id:'eq.'+business.id,doc_no:'eq.'+value,status:'eq.posted',superseded_by:'is.null',limit:'2'});
       const rows=await select(kinds[kind].table,p.toString(),opts(r));if(!alive(r)||r!==scanReq)return;
       if(Array.isArray(rows)&&rows.length===1&&rows[0].business_id===business.id&&rows[0].doc_no===value&&rows[0].status==='posted'&&rows[0].superseded_by===null&&validId(rows[0].id))open(rows[0].id);
-      else feedback.textContent='ما لقينا فاتورة حالية مطابقة تماماً للباركود.';
-    }catch{if(alive(r)&&r===scanReq)feedback.textContent='ما قدرنا نتحقق من الباركود.';}
+      else feedback.textContent=T("ما لقينا فاتورة حالية مطابقة تماماً للباركود.","No current invoice exactly matches this barcode.");
+    }catch{if(alive(r)&&r===scanReq)feedback.textContent=T("ما قدرنا نتحقق من الباركود.","Could not verify the barcode.");}
   }
   query.addEventListener('input',()=>{scanReq?.abort();feedback.textContent='';keepLocation();draw();},{signal});
   query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const list=matched().filter(x=>norm(x.doc_no)===norm(query.value));if(list.length===1)open(list[0].id);else if(list.length===0&&/^[A-Za-z0-9-]{2,60}$/.test(query.value.trim()))scan(query.value);}}, {signal});

@@ -1,3 +1,4 @@
+import {mkText} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm } from './util.js';
 import {invoiceProductBlock,invoiceProductNotice} from './mikyal-product-status.js';
@@ -1482,9 +1483,9 @@ async function invoices(ctx){
   const business=ctx.businesses.find(x=>x.id===biz);
   const correction=['current','edit','history'].includes(mode);
   const kind=correction||mode==='classic'?type:Object.hasOwn(correctionKinds,mode)?mode:allowed('sale')?'sale':'purchase';
-  if(!business||!Object.hasOwn(correctionKinds,kind)||!allowed(kind))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'عرض هالفواتير يحتاج صلاحية.'),allowed(kind==='sale'?'purchase':'sale')?h('a',{href:findPath(kind==='sale'?'purchase':'sale')},'افتح نوع الفاتورة المتاح'):h('a',{href:'#/dashboard'},'رجوع للرئيسية'));
+  if(!business||!Object.hasOwn(correctionKinds,kind)||!allowed(kind))return h('div',{},top(mkText("كاشف الفواتير","Invoice finder")),h('p',{role:'alert'},mkText("عرض هالفواتير يحتاج صلاحية.","Your account cannot view these invoices.")),allowed(kind==='sale'?'purchase':'sale')?h('a',{href:findPath(kind==='sale'?'purchase':'sale')},mkText("افتح نوع الفاتورة المتاح","Open the available invoice type")):h('a',{href:'#/dashboard'},mkText("رجوع للرئيسية","Back to Home")));
   if(mode==='classic')return invoicesClassic(ctx,kind);
-  if(!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'ما قدرنا نتحقق من عملة الفواتير.'));
+  if(!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText("كاشف الفواتير","Invoice finder")),h('p',{role:'alert'},mkText("ما قدرنا نتحقق من عملة الفواتير.","Could not verify the invoice currency.")));
   if(correction){
     if(!validPartyAccountId(id))return h('div',{},top('كاشف الفواتير'),h('p',{role:'alert'},'معرّف الفاتورة مش صحيح.'),h('a',{href:findPath(kind)},'رجوع للفواتير'));
     const mayEdit=k=>allowed(k)&&can(permissions(),'documents.edit')&&can(permissions(),k==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
@@ -1494,7 +1495,7 @@ async function invoices(ctx){
     const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.actor_id===actor&&o.device_id===SY.state.device&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
     return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
-  return mountInvoiceFinder({ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
+  return mountInvoiceFinder({onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-finder')),ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }
 async function invoicesClassic(ctx, initialKind='sale') {
   let kind = initialKind; const q = h('input', { id: 'fnd-q', type: 'search', placeholder: 'رقم الفاتورة أو الباركود أو اسم الطرف', autocomplete: 'off', enterkeyhint: 'search' });
