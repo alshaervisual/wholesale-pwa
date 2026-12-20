@@ -136,7 +136,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   const mayReturn=()=>same()&&!!device&&SY.state.device===device&&can(permissions(),kind==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
   const canReverse=()=>mayReturn()&&kind==='sale'&&can(permissions(),'documents.reverse'); const canEditDoc=mayReturn()&&can(permissions(),'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   let m;
-  const payControl = canPay ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
+  const legacyPayControl = canPay && !scope?.classicLocale ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateInput();
       return h('details', { class: 'noprint', open: true }, h('summary', { id: 'pay-toggle' }, kind === 'sale' ? 'تسجيل دفعة من الزبون على هذه الفاتورة' : 'تسجيل دفعة للمورد على هذه الفاتورة'), h('div', { class: 'row' }, field('المبلغ (حتى المتبقي)', amt), field('الصندوق', cash), field('التاريخ', dt)),
         h('button', { class: 'btn', id: 'inv-pay-save', onclick: async ev => { const a = num(amt.value); if (!(a > 0)) return toast('اكتب مبلغ الدفعة', 'error'); if (a > Number(inv.outstanding) + 0.005) return toast('المبلغ أكبر من المتبقي (' + money(inv.outstanding) + ')', 'error');
           const op = await submitDoc('payment', { date: dt.value, party_id: inv.party_id, cash_account_id: cash.value, amount: a, direction: kind === 'sale' ? 'in' : 'out', ledger: kind === 'sale' ? 'customer' : 'supplier', allocations: [{ [kind === 'sale' ? 'sales_invoice_id' : 'purchase_invoice_id']: inv.id, amount: Number(a.toFixed(6)) }] }, kind === 'sale' ? 'دفعة على فاتورة ' + inv.doc_no : 'دفعة لفاتورة ' + inv.doc_no, 'سُجّلت الدفعة', ev.target); if (op.status === 'processed') { m.close(); onChange?.(); } } }, 'حفظ الدفعة')); })() : null;
@@ -153,6 +153,58 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
       return allow()&&navigator.onLine&&m.el?.isConnected&&Array.isArray(rows)&&rows.length===1&&r.id===inv.id&&r.business_id===biz&&r.doc_no===inv.doc_no&&r.status==='posted'&&r.superseded_by===null;
     }catch{return false;}
   }
+  const mayPay=()=>same()&&!!device&&SY.state.device===device&&can(permissions(),'finance.manage')&&can(permissions(),'sync.use');
+  const classicPay = scope?.classicLocale && !isOld && mayPay() && inv.party_id && Number.isFinite(Number(inv.outstanding)) && Number(inv.outstanding)>0.005;
+  const payControl=classicPay?(()=>{
+    const ceiling=Number(inv.outstanding),T=R;
+    const amt=numInput({kind:'money',value:String(ceiling),attrs:{id:'inv-pay-amount'}}),dt=dateField(today(),'inv-pay-date',{todayLabel:T('اليوم','Today'),yesterdayLabel:T('أمس','Yesterday')});
+    const cash=sel(cat.cash.map(c=>[c.id,c.name]),'',{id:'inv-pay-cash',dir:'auto'});
+    const notice=h('p',{class:'u-hint',role:'status',id:'inv-pay-status'});
+    const button=h('button',{class:'btn',type:'button',id:'inv-pay-save',onclick:review},T('مراجعة الدفعة','Review payment'));
+    const acct=id=>cat.cash.find(c=>c.id===id&&typeof c.name==='string'&&c.name.trim());
+    const fail=(ar,en)=>notice.replaceChildren(T(ar,en));
+    const syncLink=()=>h('a',{href:'#/sync',onclick:()=>m.close()},T('افتح المزامنة','Open Sync'));
+    let submitting=false,held=false;
+    function pending(){held=true;notice.replaceChildren(T('الدفعة محفوظة على هالجهاز، ولسه ما تسجّلت. ','The payment is saved on this device but has not been recorded. '),syncLink());}
+    async function review(){
+      if(submitting||held)return;
+      if(!mayPay())return fail('ما عدنا نقدر نتحقق من صلاحية تسجيل الدفعة.','Payment permission could not be verified.');
+      const amount=num(amt.value),account=acct(cash.value),date=dt.value;
+      if(!(amount>0)||!Number.isFinite(amount))return fail('اكتب مبلغ الدفعة.','Enter a payment amount greater than zero.');
+      if(amount>ceiling+0.005)return fail('المبلغ أكبر من المتبقي ('+money(ceiling)+').','The amount is greater than the remaining balance ('+money(ceiling)+').');
+      if(!account)return fail('اختَر صندوق من القائمة.','Choose a cash account from the list.');
+      if(!date||!dt.input.checkValidity())return fail('اختَر تاريخ للدفعة.','Choose a valid payment date.');
+      if(!navigator.onLine)return fail('اتّصل بالإنترنت عشان نتأكد من الفاتورة قبل الحفظ.','Connect to verify the invoice before saving the payment.');
+      notice.replaceChildren();submitting=true;button.disabled=true;
+      const stale=()=>fail('تغيّرت الفاتورة أو ما قدرنا نتحقق منها. ما حفظنا الدفعة.','The invoice changed or could not be verified. No payment was submitted.');
+      try{
+        const direction=kind==='sale'?'in':'out',ledger=kind==='sale'?'customer':'supplier';
+        const key=kind==='sale'?'sales_invoice_id':'purchase_invoice_id';
+        const reviewData=metricRows([[T('الفاتورة','Invoice'),inv.doc_no],[kind==='sale'?T('قبض من','Receive from'):T('دفع إلى','Pay to'),inv.party||null],[T('المبلغ','Amount'),money(amount)],[T('الصندوق','Cash account'),account.name],[T('التاريخ','Date'),date]],T('غير متاح','Unavailable'));
+        if(!await workConfirm(T('مراجعة الدفعة','Review payment'),kind==='sale'?T('قبض من الزبون لهذه الفاتورة فقط','Customer receipt for this invoice only'):T('دفع للمورد لهذه الفاتورة فقط','Supplier payment for this invoice only'),reviewData,T('تأكيد الدفعة','Confirm payment'),'wallet',{locale:returnLocale}))return;
+        if(!mayPay()||!m.el?.isConnected||!acct(account.id))return stale();
+        const list=await SY.list();
+        if(list.some(o=>o.type==='payment'&&['pending','sending'].includes(o.status)&&Array.isArray(o.payload?.allocations)&&o.payload.allocations.some(row=>row?.[key]===inv.id)))return pending();
+        const signal=scope.signal?AbortSignal.any([scope.signal,AbortSignal.timeout(9000)]):AbortSignal.timeout(9000);
+        const check=await Promise.allSettled([verifiedReturnTarget(mayPay),rpc('get_invoice',{p_business:biz,p_kind:kind,p_id:inv.id},{signal})]);
+        const fresh=check[1].value;
+        if(!mayPay()||!m.el?.isConnected||!navigator.onLine||!acct(account.id)||check[0].value!==true||!fresh||fresh.id!==inv.id||fresh.kind!==kind||fresh.doc_no!==inv.doc_no||fresh.party_id!==inv.party_id||fresh.outstanding==null||!Number.isFinite(Number(fresh.outstanding))||Number(fresh.outstanding)!==ceiling)return stale();
+        const op=await SY.submit('payment',{date,party_id:inv.party_id,cash_account_id:account.id,amount,direction,ledger,allocations:[{[key]:inv.id,amount:Number(amount.toFixed(6))}]},kind==='sale'?'دفعة على فاتورة '+inv.doc_no:'دفعة لفاتورة '+inv.doc_no);
+        _cash=null;
+        if(!same()||!m.el?.isConnected)return;
+        switch(op.status){
+          case 'processed':toast([T('تم تسجيل الدفعة','Payment recorded'),op.result?.doc_no?h('bdi',{dir:'ltr'},' '+op.result.doc_no):null],'ok',returnLocale);m.close();onChange?.();break;
+          case 'pending':case 'sending':pending();break;
+          case 'conflict':case 'rejected':notice.replaceChildren(T('الخادم رفض الدفعة. المدخلات زي ما هي.','The server rejected the payment. Your entries were kept.'),...(op.error?[h('span',{class:'mk-log-original'},' ',T('رد الخادم: ','Server details: '),logDirection(op.error))]:[]));break;
+          default:notice.replaceChildren(T('الدفعة مش مؤكّدة. راجع المزامنة قبل ما تعيدها. ','The payment is not confirmed. Check Sync before trying again. '),syncLink());
+        }
+      }catch{if(same())notice.replaceChildren(T('تعذّر تأكيد الدفعة. راجع المزامنة قبل ما تعيدها. ','Could not confirm the payment. Check Sync before trying again. '),syncLink());}
+      finally{submitting=false;button.disabled=held;}
+    }
+    return h('details',{class:'noprint mk-workspace mk-return-controls mk-classic-pay',open:true},h('summary',{id:'pay-toggle'},iconEl('wallet'),kind==='sale'?T('تسجيل دفعة من الزبون','Record a customer receipt'):T('تسجيل دفعة للمورد','Record a supplier payment'),iconEl('chevron-down')),
+      h('p',{class:'muted'},kind==='sale'?T('بتنقبض لهالفاتورة بس. الحدّ هو المبلغ المتبقي.','This receipt applies only to this invoice, up to the remaining balance.'):T('بتندفع لهالفاتورة بس. الحدّ هو المبلغ المتبقي.','This payment applies only to this invoice, up to the remaining balance.')),
+      controls(field(T('المبلغ','Amount'),amt),field(T('الصندوق','Cash account'),cash),h('div',{},h('label',{for:'inv-pay-date'},T('التاريخ','Date')),dt)),notice,button);
+  })():legacyPayControl;
   let held=false;
   async function commitReturn(ev,allow,type,body,review,label,success,status){
     const b=ev.currentTarget;if(held||!allow()||!navigator.onLine)return guardError();
@@ -230,7 +282,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     metricRows([[T('الإجمالي','Total'),money(inv.total)],[T('المدفوع','Paid'),money(paidAmt)],[T('المتبقي','Balance remaining'),money(inv.outstanding)]]),
     lang==='en'?h('p',{class:'muted'},'Some classic invoice actions, including print and share, are still in Arabic.'):null,
     canPay&&!isOld&&kind==='purchase'&&can(appCtx.perms,'purchases.create')?h('a',{class:'btn noprint',href:'#/finance/supplier-pay/'+encodeURIComponent(inv.party_id)+'/'+encodeURIComponent(inv.id),onclick:()=>m.close()},iconEl('wallet'),T('دفعة بتوزيع يدوي','Open manual payment allocation')):null,
-    legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
+    scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?legacy(h('div',{class:'row noprint'},editControl)):null,
     h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},legacy(printControl),h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
   const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
   revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{

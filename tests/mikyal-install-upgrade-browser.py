@@ -28,6 +28,7 @@ try:
   p.goto(origin+'/index.html');p.wait_for_function('!!navigator.serviceWorker.controller');assert p.title()==OLD_NAME;assert p.evaluate("caches.has('mikyal-composite-count-c01')")
   p.evaluate("caches.open('mikyal-purchase-draft-locale-c01')")
   p.evaluate("caches.open('mikyal-classic-return-locale-c01')")
+  if NEW!='mikyal-ibm-arabic-font-c01':p.evaluate("caches.open('mikyal-ibm-arabic-font-c01')")
   STATE['old']=False
   p.evaluate("""async()=>{const r=await navigator.serviceWorker.ready;const prior=navigator.serviceWorker.controller;const changed=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('The new service worker did not activate')),15000);navigator.serviceWorker.addEventListener('controllerchange',()=>{if(navigator.serviceWorker.controller!==prior){clearTimeout(timeout);resolve();}});});await r.update();await changed;}""")
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
@@ -37,8 +38,9 @@ try:
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('index.html',location.href).href)).text()).includes('manifest.webmanifest?v=mikyal-mark-1')",NEW)
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('manifest.webmanifest?v=mikyal-mark-1',location.href).href)).json()).name",NEW)=='مكيال'
   c.set_offline(True);p.goto(origin+'/index.html');expect(p.locator('.mk-entry')).to_be_visible();assert p.title()=='مكيال';
-  if NEW=='mikyal-ibm-arabic-font-c01':
+  if 'ibm-plex-sans-arabic' in (ROOT/'index.html').read_text():
    assert p.evaluate("caches.keys().then(keys=>!keys.includes('mikyal-classic-return-locale-c01'))")
+   if NEW!='mikyal-ibm-arabic-font-c01':assert not p.evaluate("caches.has('mikyal-ibm-arabic-font-c01')")
    assert p.evaluate("async()=>{const all=await Promise.all([400,500,600,700].map(w=>document.fonts.load(`${w} 16px 'Mikyal Arabic'`,'مكيال')));return all.every(list=>list.length===1&&list[0].status==='loaded')}")
   c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/index.html' and not old and cc is not None for path,old,cc in EVENTS),EVENTS
   b.close()

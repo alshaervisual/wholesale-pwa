@@ -625,3 +625,9 @@ input[type="search"]::-webkit-search-cancel-button{
 .mk-retained-invoice>dl:not(.mk-retained-invoice-meta){margin:0}
 .mk-retained-invoice>div[lang=ar]>.mk-return-controls{margin:0}
 @media(min-width:720px){.mk-retained-invoice :is(th,td){text-align:start}.mk-retained-invoice td.num,.mk-retained-invoice>.tw th:nth-child(n+3),.mk-retained-invoice #revisions th:is(:first-child,:nth-child(n+4)){text-align:end}}
+
+.mk-classic-pay .mk-work-fields{align-items:start}
+.mk-classic-pay .datef{min-width:0}
+.mk-classic-pay .datef .chips{margin-block-start:4px}
+.mk-classic-pay>button{margin-block-start:8px}
+#inv-pay-status:not(:empty){margin-block:8px 0}

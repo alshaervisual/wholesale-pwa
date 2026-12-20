@@ -22,11 +22,11 @@ export function numInput({ kind = 'qty', value = '', attrs = {}, onValue } = {})
 }
 
 // تاريخ: حقل date أصلي + اختصارات اليوم/أمس
-export function dateField(value = today(), id = 'doc-date') {
+export function dateField(value = today(), id = 'doc-date', {todayLabel='اليوم',yesterdayLabel='أمس'} = {}) {
   const i = h('input', { type: 'date', id, value, max: '2999-12-31' });
   const shift = d => { const t = new Date(); t.setDate(t.getDate() - d); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const chip = (t, d) => h('button', { type: 'button', class: 'chip', onclick: () => { i.value = shift(d); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); } }, t);
-  const el = h('div', { class: 'datef' }, i, h('div', { class: 'chips' }, chip('اليوم', 0), chip('أمس', 1)));
+  const el = h('div', { class: 'datef' }, i, h('div', { class: 'chips' }, chip(todayLabel, 0), chip(yesterdayLabel, 1)));
   Object.defineProperty(el, 'value', { get: () => i.value, set: v => { i.value = v; } });
   el.input = i; return el;
 }
