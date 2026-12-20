@@ -1,6 +1,7 @@
 import {fmt} from './util.js';
 import {mikyalMark} from './mikyal-pilot-ui.js';
-import {encodeCanvas,readyPaperFont} from './mikyal-copy-paper.js';
+import {statementIdentity} from './mikyal-statement-export-paper.js';
+import {encodeCanvas,readyPaperFont,pdfFromPages} from './mikyal-copy-paper.js';
 
 const W=880, M=38, I=W-2*M, maxSvg=100_000, maxCanvas=4096;
 const C={paper:'#ffffff',ink:'#171b1a',dim:'#515956',brand:'#006452',rule:'#d9ddd9',tint:'#f6f6f3',head:'#edf1ee',mint:'#e9f5ef',mintRule:'#9bcab8'};
@@ -12,7 +13,7 @@ const firstDirection=(s,fallback)=>{for(const ch of String(s)){if(/\p{Letter}/u.
 
 // One layout for PNG and SVG. Print stays native so long reports can paginate and its text remains selectable.
 function layout(model){
-  const {lang,T,company,account,range,opening,closing,note,columns,rows}=model;
+  const {lang,T,company,issuer,account,range,opening,closing,note,columns,rows}=model;
   const en=lang==='en',dir=en?'ltr':'rtl',start=en?'left':'right',end=en?'right':'left';
   const face=en?'"Mikyal Inter","Mikyal Arabic",sans-serif':'"Mikyal Arabic","Mikyal Inter",sans-serif';
   const marks=Array.from(mikyalMark().querySelectorAll('path'),p=>p.getAttribute('d'));
@@ -39,18 +40,21 @@ function layout(model){
     });
   };
   const block=(seq,x,y,size,lh,weight,fill,align,direction)=>{seq.forEach((v,j)=>txt(v,x,y+j*lh,size,weight,fill,align,direction));return seq.length*lh;};
-  const brandW=49,brandX=left(0,brandW);rect(brandX,27,brandW,brandW,C.brand,'none',13);shapes.push({type:'logo',x:brandX+10,y:37,paths:marks});
-  txt(T('مكيال','Mikyal'),at(63,400,start),48,23,700);const businessLines=lines(company.name,380,14);
-  block(businessLines,at(63,380,start),72,14,19,400,C.dim,start,firstDirection(company.name,dir));
-  txt(T('تقارير الحسابات','Account reports'),at(I-288,288,end),48,14,700,C.brand,end);
-  let y=Math.max(92,72+(businessLines.length-1)*19+17);rect(M,y,I,1,C.rule);y+=54;
+  const brandW=49,brandX=left(0,brandW),{brand,description,issuedBy}=statementIdentity(T);rect(brandX,27,brandW,brandW,C.brand,'none',13);shapes.push({type:'logo',x:brandX+10,y:37,paths:marks});
+  txt(brand,at(63,330,start),48,23,700);const descLines=lines(description,325,13);
+  block(descLines,at(63,325,start),72,13,19,400,C.dim,start,dir);
+  const issueX=at(I-367,367,end),issuerLines=lines(issuer,365,16,700);
+  txt(issuedBy,issueX,45,13,700,C.dim,end);block(issuerLines,issueX,69,16,20,700,C.brand,end,firstDirection(issuer,dir));
+  let y=Math.max(92,72+(descLines.length-1)*19+17,69+(issuerLines.length-1)*20+18);rect(M,y,I,1,C.rule);y+=54;
   txt(T('كشف الحساب','Account statement'),at(0,I,start),y,37,700);y+=38;
   const settings=[{w:250,label:T('الطرف','Account'),val:account},{w:362,label:T('الفترة','Period'),val:'\u2066'+range.from+'\u2069 '+T('إلى','to')+' \u2066'+range.to+'\u2069',direction:dir},{w:162,label:T('العملة','Currency'),val:company.currency,direction:'ltr'}];
   let offset=0,metaHeight=0;for(const {w,label,val,direction} of settings){
     const x=at(offset,w,start);txt(label,x,y,13,700,C.dim);const seq=lines(val,w,17,700);
     metaHeight=Math.max(metaHeight,block(seq,x,y+24,17,21,700,C.ink,start,direction??firstDirection(val,dir)));offset+=w+15;
   }
-  y+=27+metaHeight;const cardW=(I-13)/2;
+  y+=27+metaHeight;
+  if(!model.continuation){
+  const cardW=(I-13)/2;
   const balances=[[T('الرصيد الافتتاحي','Opening balance'),opening],[T('الرصيد الختامي','Closing balance'),closing]];
   for(let i=0;i<balances.length;i++){
     const x=left(i*(cardW+13),cardW),labelX=start==='right'?x+cardW-18:x+18,[label,value]=balances[i];
@@ -58,7 +62,9 @@ function layout(model){
     const seq=lines(fmt(value,6)+' '+company.currency,cardW-36,30,700);if(seq.length>1)throw Error('STATEMENT_IMAGE_TOO_LONG');
     txt(seq[0],labelX,y+64,30,700,i?C.brand:C.ink,start,'ltr');
   }
-  y+=131;txt(T('حركات الحساب','Account transactions'),at(0,I,start),y,19,700);y+=17;
+  y+=110;
+  }
+  y+=21;txt(T('حركات الحساب','Account transactions'),at(0,I,start),y,19,700);y+=17;
   const widths=[.18,.43,.12,.12,.15].map(frac=>frac*I);
   const cells=widths.map((w,i)=>({offset:widths.slice(0,i).reduce((a,b)=>a+b,0)+10,w:w-20,align:i>=2?end:start}));
   const top=y;
@@ -78,10 +84,10 @@ function layout(model){
   return {shapes,lang,face,font,height,title:T('كشف الحساب','Account statement')};
 }
 
-function png(scene){
-  const {shapes,font,height}=scene;
+function drawCanvas(scene,{paperHeight=scene.height,maxRate=2.5}={}){
+  const {shapes,font}=scene,height=paperHeight;
   if(height>maxCanvas)throw Error('STATEMENT_PNG_TOO_LONG');
-  const rate=Math.min(2.5,maxCanvas/height,maxCanvas/W),canvas=document.createElement('canvas');
+  const rate=Math.min(maxRate,maxCanvas/height,maxCanvas/W),canvas=document.createElement('canvas');
   canvas.width=Math.round(W*rate);canvas.height=Math.round(height*rate);const c=canvas.getContext('2d');if(!c)throw Error('STATEMENT_IMAGE_UNAVAILABLE');
   c.scale(canvas.width/W,canvas.height/height);c.fillStyle=C.paper;c.fillRect(0,0,W,height);
   for(const s of shapes){
@@ -89,7 +95,7 @@ function png(scene){
     if(s.type==='rect'){c.beginPath();if(s.r)c.roundRect(s.x,s.y,s.w,s.h,s.r);else c.rect(s.x,s.y,s.w,s.h);if(s.fill!=='none'){c.fillStyle=s.fill;c.fill();}if(s.stroke!=='none'){c.strokeStyle=s.stroke;c.stroke();}}
     if(s.type==='logo'){c.save();c.translate(s.x,s.y);c.scale(1.2,1.2);c.strokeStyle='white';c.lineWidth=1.6;c.lineJoin='round';c.lineCap='round';for(const d of s.paths)c.stroke(new Path2D(d));c.restore();}
   }
-  return encodeCanvas(canvas,'image/png');
+  return canvas;
 }
 
 async function svg(scene,signal){
@@ -115,5 +121,22 @@ async function svg(scene,signal){
 export async function statementImageFile(model,format,signal){
   if(!['png','svg'].includes(format))throw Error('STATEMENT_IMAGE_INVALID_FORMAT');
   await readyPaperFont();signal?.throwIfAborted();
-  const scene=layout(model);const blob=await (format==='png'?png(scene):svg(scene,signal));signal?.throwIfAborted();return blob;
+  const scene=layout(model);const blob=await (format==='png'?encodeCanvas(drawCanvas(scene),'image/png'):svg(scene,signal));signal?.throwIfAborted();return blob;
+}
+
+// Use the same visual renderer for a portable, paginated sharing PDF; Print remains selectable text.
+export async function statementSharePdf(model,signal){
+  await readyPaperFont();signal?.throwIfAborted();
+  const sheet=Math.round(W*297/210),pages=[],all=model.rows;let start=0;
+  do{
+    signal?.throwIfAborted();if(pages.length===16)throw Error('STATEMENT_SHARE_TOO_LONG');
+    let low=1,high=Math.min(all.length-start,35),best=0,scene=layout({...model,continuation:start>0,rows:[]});
+    if(scene.height>sheet)throw Error('STATEMENT_SHARE_TOO_LONG');
+    while(low<=high){const n=Math.floor((low+high)/2),candidate=layout({...model,continuation:start>0,rows:all.slice(start,start+n)});
+      if(candidate.height<=sheet){best=n;scene=candidate;low=n+1;}else high=n-1;
+    }
+    if(all.length&&!best)throw Error('STATEMENT_SHARE_TOO_LONG');
+    pages.push(drawCanvas(scene,{paperHeight:sheet,maxRate:1.4}));start+=best;
+  }while(start<all.length);
+  const pdf=await pdfFromPages(pages,false);signal?.throwIfAborted();return pdf;
 }
