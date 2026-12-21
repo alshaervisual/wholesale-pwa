@@ -17,6 +17,7 @@ const routes={
 export function moreEntry(path,ar=null,en=null,glyph=null){const defaults=routes[path]||[];return {path,ar:ar??defaults[0],en:en??defaults[1],glyph:glyph??defaults[2]};}
 export function sectionEntries(perms=[]){
   const has=p=>perms.includes(p);
+  if(has('cashier.workspace'))return [moreEntry('sales'),moreEntry('invoices'),moreEntry('pricing'),moreEntry('sync'),moreEntry('settings')];
   return [moreEntry('invoices'),moreEntry('sync'),
     ...(has('sales.create')?[moreEntry('sales')]:[]),...(has('purchases.create')?[moreEntry('purchases')]:[]),moreEntry('items'),moreEntry('pricing'),
     ...(has('reports.view')||has('reports.view_cost')||has('finance.manage')?[moreEntry('reports')]:[]),

@@ -14,6 +14,7 @@ const TEXT = {
     brand: 'مكيال', workspace: 'مساحة العمل', fallback: 'محل الجملة', home: 'الرئيسية', sales: 'المبيعات', purchases: 'المشتريات',
     invoices: 'الفواتير', inventory: 'المخزون', items: 'الأصناف والجهات', finance: 'المال والحسابات', reports: 'التقارير', sync: 'المزامنة', settings: 'الإعدادات',
     skip: 'انتقل إلى المحتوى', nav: 'أقسام مكيال', more: 'المزيد', close: 'إغلاق', en: 'English', theme: 'الوضع الداكن', lightTheme: 'الوضع الفاتح',
+    myWork:'شغلي', myToday:'مبيعاتي اليوم', myPostedCount:'الفواتير المسجّلة', myPostedTotal:'إجمالي فواتيري', myTodayHelp:'هاي الفواتير اللي سجلتها اليوم حسب توقيت المحل. المعلّق إله سجل لحاله.', myTodayError:'ما قدرنا نجيب مبيعاتك اليوم.', myInvoices:'فواتيري', tools:'الأدوات', pricing:'الحاسبة وكاشف الأسعار', pricingDesc:'احسب أو افحص سعر البيع', scanSales:'ابحث أو امسح فاتورة بيع',
     title: 'لوحة التحكم', intro: 'تابع أداء المحل وابدأ أعمالك اليومية من مكان واحد.', saleAction: 'فاتورة بيع', invoiceAction: 'عرض الفواتير',
     summary: 'ملخّص الشهر', confirmed: 'مؤكّد من الخادم', posted: 'مبالغ مسجّلة في الدفتر. العمليات المعلّقة لا تدخل في هذه المبالغ.',
     net_sales: 'صافي المبيعات', gross_profit: 'مجمل الربح', net_profit: 'صافي الربح', missing: 'غير متاح', loading: 'جارٍ جلب الملخّص…',
@@ -29,6 +30,7 @@ const TEXT = {
     brand: 'Mikyal', workspace: 'Workspace', fallback: 'Wholesale store', home: 'Home', sales: 'Sales', purchases: 'Purchases',
     invoices: 'Invoices', inventory: 'Inventory', items: 'Products & contacts', finance: 'Finance', reports: 'Reports', sync: 'Sync', settings: 'Settings',
     skip: 'Skip to content', nav: 'Mikyal sections', more: 'More', close: 'Close', en: 'العربية', theme: 'Dark mode', lightTheme: 'Light mode',
+    myWork:'My work', myToday:'My sales today', myPostedCount:'Posted invoices', myPostedTotal:'My invoice total', myTodayHelp:'Invoices you posted today, in the shop’s timezone. Pending work is separate.', myTodayError:'Could not load your sales today.', myInvoices:'My invoices', tools:'Tools', pricing:'Calculator and price checker', pricingDesc:'Calculate or look up a sales price', scanSales:'Find or scan a sales invoice',
     title: 'Overview', intro: 'Track store performance and start your daily work in one place.', saleAction: 'New sales invoice', invoiceAction: 'View invoices',
     summary: 'Month to date', confirmed: 'Confirmed by server', posted: 'Amounts posted to the ledger. Pending activity is not included.',
     net_sales: 'Net sales', gross_profit: 'Gross profit', net_profit: 'Net profit', missing: 'Unavailable', loading: 'Loading your summary…',
@@ -44,7 +46,7 @@ const TEXT = {
 
 const LINKS = [
   ['home', 'dashboard', 'home'], ['sales', 'sales', 'shopping-cart', 'sales.create'], ['purchases', 'purchases', 'arrow-down-left', 'purchases.create'],
-  ['invoices', 'sales/list', 'receipt'], ['items', 'items', 'package'], ['inventory', 'inventory', 'package'],
+  ['invoices', 'sales/list', 'receipt'], ['pricing','pricing','chart-bar'], ['items', 'items', 'package'], ['inventory', 'inventory', 'package'],
   ['finance', 'finance', 'wallet', 'finance.manage'], ['reports', 'reports', 'chart-bar', 'reports.view'],
   ['sync', 'sync', 'refresh-cw'], ['settings', 'settings', 'settings'],
 ];
@@ -73,6 +75,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
   const sameUser=()=>!signal.aborted&&(!actor||getSession()?.user?.id===actor)&&ctx.business===biz;
   const enhanced=!!actor&&!!business;
   const roles = () => sync.pullAccess?.business === ctx.business ? sync.pullAccess.permissions : (isOnline() ? [] : ctx.perms || []);
+  const myWork = () => roles().includes('cashier.workspace');
   const financialAccess = () => !isOnline() ? 'offline' : sync.pullAccess?.business !== ctx.business ? 'unknown' : roles().includes('reports.view_cost') ? 'allowed' : 'restricted';
   const allowed = ([key, , , perm]) => !perm || roles().includes(perm) || (key === 'reports' && (roles().includes('reports.view_cost')||roles().includes('finance.manage')));
   const root = h('div', { class: 'mk-home' });
@@ -95,27 +98,29 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
 
   function goto(entry, variant = '') {
     const [key, route, glyph] = entry;
-    return linkTo(route, { class: `mk-nav-link ${variant}`.trim(), 'aria-current': key === 'home' ? 'page' : null }, icon(glyph), h('span', {}, t(key)));
+    return linkTo(route, { class: `mk-nav-link ${variant}`.trim(), 'aria-current': key === 'home' ? 'page' : null }, icon(glyph), h('span', {}, t(key==='pricing'?'tools':key)));
   }
   function render(focusTarget) {
     for(const d of [moreDialog,otherDialog,rangeDialog])if(d?.open)d.close();
     root.lang = locale; root.dir = locale === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = root.lang; document.documentElement.dir = root.dir;
-    document.title = `${t('home')} | ${t('brand')}`;
-    const entries = LINKS.filter(allowed);
+    const personal=myWork();
+    document.title = `${t(personal?'myWork':'home')} | ${t('brand')}`;
+    const entries = LINKS.filter(entry=>allowed(entry)&&(!personal||['home','sales','invoices','pricing','sync','settings'].includes(entry[0])));
+    root.dataset.workspace=personal?'cashier':'business';
     layoutRoles = roles().join('|');
     const name = business?.name || t('fallback');
     const lead = entries.some(([key]) => key === 'sales');
     const primary = linkTo(lead ? 'sales' : 'sales/list', { class: 'mk-primary' }, icon(lead ? 'plus' : 'receipt'), t(lead ? 'saleAction' : 'invoiceAction'));
-    heading = h('h1', { tabindex: '-1', id: 'mk-view-title' }, t('title'));
+    heading = h('h1', { tabindex: '-1', id: 'mk-view-title' }, t(personal?'myWork':'title'));
     summaryBody = n('summary-body'); summaryBody.setAttribute('aria-live', 'polite');
     summaryPeriod = n('period');
     summaryControls = n('summary-controls');
     queueBody = n('queue-body'); queueBody.setAttribute('aria-live', 'polite');
     connection = n('connection'); connection.setAttribute('role', 'status');
-    const counters = h('div',{class:'mk-board-visually-hidden'},bodyHeading('mk-summary-title',t('summary')));
+    const counters = h('div',{class:'mk-board-visually-hidden'},bodyHeading('mk-summary-title',t(personal?'myToday':'summary')));
     summary = h('section', { class: 'mk-summary', 'aria-labelledby': 'mk-summary-title' }, counters, summaryBody);
-    const quickKeys = entries.some(([key]) => key === 'purchases') ? ['invoices', 'inventory', 'purchases'] : ['invoices', 'inventory', 'items'];
+    const quickKeys = personal?['invoices','pricing']:entries.some(([key]) => key === 'purchases') ? ['invoices', 'inventory', 'purchases'] : ['invoices', 'inventory', 'items'];
     const quick = h('section', { class: 'mk-panel mk-quick', 'aria-labelledby': 'mk-quick-title' },
       bodyHeading('mk-quick-title', t('shortcuts'), t('shortcutsIntro')),
       h('ul', { class: 'mk-quick-list' }, quickKeys.map(key => {
@@ -126,7 +131,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     syncPanel = h('section', { class: 'mk-queue mk-board-queue', 'aria-label': t('queue') },queueBody);
     balancesBody=n('board-balances');stockBody=n('board-stock');latestBody=n('board-latest');readMark=h('p',{class:'mk-board-readmark'});
     const brand = n('brand', n('brand-icon', mikyalMark()), n('brand-text', h('strong', {}, t('brand')), h('span', {}, t('workspace'))));
-    const mobileKeys = ['home', 'invoices', 'inventory'];
+    const mobileKeys = ['home', 'invoices', personal?'pricing':'inventory'];
     const navPrimary = entries.filter(([key]) => mobileKeys.includes(key));
     const rail = h('aside', { class: 'mk-rail' }, brand,
       h('nav', { class: 'mk-rail-nav', 'aria-label': t('nav') }, n('nav-main', navPrimary.map(entry => goto(entry)), control(t('more'), 'ellipsis', e => moreDialog.openMore(e.currentTarget), {'aria-haspopup':'dialog'}))));
@@ -170,10 +175,10 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
       h('div',{class:'mk-board-period-chips'},h('button',{type:'button',class:'mk-secondary',onclick:()=>changeRange(null)},t('month')),h('button',{type:'button',class:'mk-secondary',onclick:()=>changeRange(lastMonth())},t('prevMonth'))),
       h('form',{class:'mk-board-period-form',onsubmit:e=>{e.preventDefault();const r=statementRange(start.value,finish.value);if(!r||r.to>monthRange().to){rangeError.textContent=t('invalidDate');return;}return changeRange(r);}},h('p',{},t('periodIntro')),h('div',{class:'mk-board-period-fields'},h('label',{for:start.id},t('from'),start),h('label',{for:finish.id},t('to'),finish)),rangeError,h('button',{class:'mk-primary',type:'submit'},t('apply'))));
     rangeDialog.addEventListener('close',()=>openRange.focus({preventScroll:true}));
-    const dock=h('div',{class:'mk-board-dock'},h('div',{class:'mk-board-dock-actions'},primary,openOther),bottom);
+    const dock=h('div',{class:'mk-board-dock'},h('div',{class:'mk-board-dock-actions'},primary,personal?linkTo('invoices/sale',{class:'mk-secondary'},icon('scan-barcode'),t('scanSales')):openOther),bottom);
     main = h('main', { class: 'mk-content', id: 'mk-main', 'aria-labelledby': 'mk-view-title' },
-      h('header',{class:'mk-board-title'},n('board-title-copy',h('p',{class:'mk-board-store'},name,sample?' · '+t('sample'):null),heading,summaryPeriod),openRange),
-      summary,balancesBody,latestBody,stockBody,syncPanel,readMark);
+      h('header',{class:'mk-board-title'},n('board-title-copy',h('p',{class:'mk-board-store'},name,sample?' · '+t('sample'):null),heading,summaryPeriod),personal?null:openRange),
+      summary,balancesBody,latestBody,stockBody,syncPanel,readMark,personal?quick:null);
     const skip = linkTo('', { class: 'mk-skip', href: '#mk-main', onclick: event => { event.preventDefault(); heading.focus(); heading.scrollIntoView({ block: 'start' }); } }, t('skip'));
     root.classList.add('mk-home-board');root.replaceChildren(skip, rail, header, main, dock, moreDialog,otherDialog,rangeDialog);
     updateConnection(); paintReport(); paintQueue();paintSupplements();
@@ -196,6 +201,14 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
   function paintReport() {
     const { kind, values, checkedAt } = report;
     summaryBody.dataset.state = kind;
+    if(myWork()){
+      const ok=kind==='my-ok',pending=kind==='loading'||kind==='idle';
+      summaryPeriod.replaceChildren(ok?h('time',{datetime:values.date},date(dateFrom(values.date),{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})):null);
+      const status=ok?h('p',{},t('myTodayHelp')):bodyStatus(t(pending?'loading':kind==='offline'?'offlineSummary':'myTodayError'),pending?'refresh-cw':'info');
+      summaryBody.replaceChildren(sectionTitle('myToday','receipt'),status,
+        ok?boardRows([[t('myPostedCount'),h('bdi',{dir:'ltr'},fmt(values.posted_count,true))],[t('myPostedTotal'),renderMoney(values.posted_total,values.currency)]]):pending?loadingSkeleton('dashboard'):null);
+      readMark.replaceChildren();return;
+    }
     const from = date(dateFrom(period.from), { day: 'numeric', month: 'long' });
     const to = date(dateFrom(period.to), { day: 'numeric', month: 'long', year: 'numeric' });
     summaryPeriod.replaceChildren(h('span', {}, (locale==='ar'?'الفترة: ':'Period: ')+translateRange(t('dateRange'), from, to)));
@@ -256,6 +269,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
       waiting?h('p',{role:'status',class:'mk-wireframe-status'},t('loading')):failed?h('p',{role:'status'},t('documentsWarning')):!visible.length?h('p',{role:'status'},t('noDocuments')):null,waiting?loadingSkeleton('compact'):null].filter(Boolean));
   }
   function loadSupplements(force=false){
+    if(myWork()){extraTask?.abort();extraKey='';supplements={};paintSupplements();return;}
     const scope=roles(),reachable=enhanced&&sameUser()&&isOnline()&&sync.pullAccess?.business===biz&&currency;
     const keys=reachable?JSON.stringify([scope,period.from,period.to]):'';
     if(!force&&keys===extraKey)return;extraTask?.abort();extraKey=keys;supplements={};
@@ -302,6 +316,20 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
 
   async function loadReport(once = false) {
     if(!sameUser())return;
+    if(myWork()){
+      if(!isOnline()){reportTask?.abort();if(report.kind!=='offline'){report={kind:'offline'};paintReport();}return;}
+      if(!once&&['loading','my-ok','error'].includes(report.kind)&&report.access===sync.pullAccess&&Date.now()-(report.loaded||0)<60000)return;
+      reportTask?.abort();const task=new AbortController();reportTask=task;
+      const access=sync.pullAccess;report={kind:'loading',access,loaded:Date.now()};paintReport();
+      try{
+        const v=await read('cashier_daily_sales_v1',{p_business:biz},{signal:AbortSignal.any([signal,task.signal,AbortSignal.timeout(10000)])});
+        if(!sameUser()||task.signal.aborted||!myWork()||sync.pullAccess!==access)return;
+        const n=Number(v?.posted_total);
+        const checked=v&&/^\d{4}-\d{2}-\d{2}$/.test(v.date||'')&&v.currency===currency&&Number.isSafeInteger(v.posted_count)&&v.posted_count>=0&&v.posted_total!==null&&Number.isFinite(n)&&n>=0;
+        report=checked?{kind:'my-ok',values:{...v,posted_total:n},access,loaded:Date.now()}:{kind:'error',access,loaded:Date.now()};
+      }catch{if(!sameUser()||task.signal.aborted||!myWork()||sync.pullAccess!==access)return;report={kind:'error',access,loaded:Date.now()};}
+      paintReport();return;
+    }
     let access = financialAccess();
     if (access !== 'allowed') {
       reportTask?.abort();
@@ -332,7 +360,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
 
   function onSync() {
     if(!sameUser())return;
-    if (layoutRoles !== roles().join('|')) render();
+    if (layoutRoles !== roles().join('|')) {reportTask?.abort();report={kind:'idle'};render();}
     updateConnection(); loadQueue(); refreshHome();
   }
   render(focus ? '#mk-view-title' : null);

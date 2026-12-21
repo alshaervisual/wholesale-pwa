@@ -237,6 +237,7 @@ function renderShell() {
   const { signal } = legacyListeners;
   const menuItems = () => {
     const perms=SY.state.pullAccess?.business===ctx.business?SY.state.pullAccess.permissions:ctx.perms;
+    if(perms.includes('cashier.workspace'))return NAV.filter(n=>['dashboard','sales','invoices','sync','settings'].includes(n[0]));
     return NAV.filter(n=>!n[3]||can(perms,n[3])||(n[0]==='reports'&&(can(perms,'reports.view_cost')||can(perms,'finance.manage'))));
   };
   const items=menuItems();
@@ -260,15 +261,16 @@ function renderShell() {
 function bottomNav(perms) {
   const entry=(group,href,glyph)=>h('a',{href,dataset:{dockGroup:group}},icon(glyph),h('span'));
   const dash=entry('dashboard','#/dashboard','home'),inv=entry('invoices','#/sales/list','receipt'),stock=entry('inventory','#/inventory','package');
-  const refreshLabels=(lang)=>{const en=lang==='en';nav.lang=lang;nav.dir=en?'ltr':'rtl';nav.setAttribute('aria-label',en?'Main navigation':'التنقل الرئيسي');dash.lastElementChild.textContent=en?'Home':'الرئيسية';inv.lastElementChild.textContent=en?'Invoices':'الفواتير';stock.lastElementChild.textContent=en?'Inventory':'المخزون';btn.lastElementChild.textContent=en?'More':'المزيد';};
+  const tools=entry('pricing','#/pricing','chart-bar');
+  const refreshLabels=(lang)=>{const en=lang==='en';nav.lang=lang;nav.dir=en?'ltr':'rtl';nav.setAttribute('aria-label',en?'Main navigation':'التنقل الرئيسي');dash.lastElementChild.textContent=en?'Home':'الرئيسية';inv.lastElementChild.textContent=en?'Invoices':'الفواتير';stock.lastElementChild.textContent=en?'Inventory':'المخزون';tools.lastElementChild.textContent=en?'Tools':'الأدوات';if(perms().includes('cashier.workspace')){if(stock.isConnected)stock.replaceWith(tools);}else if(tools.isConnected){tools.replaceWith(stock);}btn.lastElementChild.textContent=en?'More':'المزيد';};
   const menu=sharedMore({items:()=>sectionEntries(perms()),onLanguage:refreshLabels});
   menu.id='moresheet';
   const btn=h('button',{type:'button',class:'morebtn',id:'morebtn','aria-haspopup':'dialog','aria-expanded':'false','aria-controls':'moresheet',onclick:()=>{
     menu.openMore(btn);btn.setAttribute('aria-expanded','true');
   }},icon('ellipsis'),h('span'));
   menu.addEventListener('close',()=>btn.setAttribute('aria-expanded','false'));
-  const nav=h('nav',{class:'mk-legacy-dock mk-mobile-dock'},dash,inv,stock,btn);refreshLabels(currentLanguage());
-  const host=h('div',{class:'mk-legacy-dock-host'},nav,menu);host.updateLinks=()=>menu.refreshMore();host.refreshLocale=()=>refreshLabels(currentLanguage());return host;
+  const nav=h('nav',{class:'mk-legacy-dock mk-mobile-dock'},dash,inv,perms().includes('cashier.workspace')?tools:stock,btn);refreshLabels(currentLanguage());
+  const host=h('div',{class:'mk-legacy-dock-host'},nav,menu);host.updateLinks=()=>{menu.refreshMore();refreshLabels(currentLanguage());};host.refreshLocale=()=>refreshLabels(currentLanguage());return host;
 }
 function markNavCurrent(){
   document.querySelectorAll('[data-nav]').forEach(a => {
@@ -376,6 +378,19 @@ async function renderRoute(epoch) {
     return;
   }
   if (epoch !== navigation) return;
+  // Navigation reflects the server-issued workspace marker. It is not the access boundary.
+  if(!['sales','pricing','invoices','settings','sync'].includes(current)||current==='invoices'||current==='sync'){
+    await readyForCatalog;if(epoch!==navigation)return;
+    const verified=SY.state.pullAccess?.business===ctx.business?SY.state.pullAccess.permissions:ctx.perms;
+    const section=(sub||'').split('?')[0];
+    if(verified.includes('cashier.workspace')&&(!['invoices','sync'].includes(current)||
+       current==='invoices'&&['edit','history','purchase'].includes(section)||
+       current==='invoices'&&section==='classic'&&(docId||'').split('?')[0]==='purchase'||
+       current==='sync'&&['server','audit','revisions','classic'].includes(section))){
+      commitLegacy(h('section',{class:'card',role:'status'},h('h1',{},mkText('هالقسم مش ضمن صلاحيتك','This page is outside your access')),
+        h('a',{href:'#/dashboard'},mkText('ارجع لشغلك','Back to My work'))));return;
+    }
+  }
   if (current==='pricing') {
     const app=$('#app');
     try {
