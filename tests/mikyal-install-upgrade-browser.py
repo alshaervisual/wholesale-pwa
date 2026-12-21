@@ -5,6 +5,7 @@ from functools import partial
 import re,threading
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]; NEW=re.search(r"const V = '([^']+)'",(ROOT/'sw.js').read_text())[1]; STATE={'old':True}; EVENTS=[]
+OFFLINE_SHELL=re.search(r"const OFFLINE_SHELL = '([^']+)'",(ROOT/'sw.js').read_text())[1]
 OLD_NAME='اسم التطبيق القديم'
 OLD_INDEX=f'''<!doctype html><meta charset="utf-8"><title>{OLD_NAME}</title><link rel="manifest" href="manifest.webmanifest"><script>navigator.serviceWorker.register('sw.js');</script><h1>{OLD_NAME}</h1>'''.encode()
 OLD_WORKER=b'''const V='mikyal-composite-count-c01';self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(['./','index.html','manifest.webmanifest'])).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.mode==='navigate')e.respondWith(fetch(e.request).catch(()=>caches.open(V).then(c=>c.match(new URL('index.html',location.href).href))));});'''
@@ -50,8 +51,8 @@ try:
   p.wait_for_function("navigator.serviceWorker.controller?.state==='activated'",timeout=15000)
   assert p.evaluate("async v=>!(await caches.has('mikyal-composite-count-c01'))&&(await caches.has(v))",NEW)
   if NEW!='mikyal-purchase-draft-locale-c01':assert not p.evaluate("caches.has('mikyal-purchase-draft-locale-c01')")
-  # Check response texts in the activated cache before loading the new page. Same URL as the cached old shell.
-  assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('index.html',location.href).href)).text()).includes('manifest.webmanifest?v=mikyal-mark-1')",NEW)
+  # Check the immutable offline shell and manifest before loading the new page.
+  assert p.evaluate("async ([v,path])=>(await (await (await caches.open(v)).match(new URL(path,location.href).href)).text()).includes('manifest.webmanifest?v=mikyal-mark-1')",[NEW,OFFLINE_SHELL])
   assert p.evaluate("async v=>(await (await (await caches.open(v)).match(new URL('manifest.webmanifest?v=mikyal-mark-1',location.href).href)).json()).name",NEW)=='مكيال'
   if NEW=='mikyal-pricing-design-c02':assert not p.evaluate("caches.has('mikyal-context-actions-locale-c02')")
   c.set_offline(True);p.goto(origin+'/index.html');expect(p.locator('.mk-entry')).to_be_visible();assert p.title()=='مكيال';
@@ -78,7 +79,7 @@ try:
   if NEW=='mikyal-context-actions-locale-c02':assert not p.evaluate("caches.has('mikyal-context-actions-locale-c01')")
   if NEW=='mikyal-classic-products-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-catalog-admin-locale-c01')")
   if NEW=='mikyal-classic-catalog-admin-locale-c01':assert not p.evaluate("caches.has('mikyal-classic-inventory-entry-locale-c01')")
-  c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/index.html' and not old and cc is not None for path,old,cc in EVENTS),EVENTS
+  c.set_offline(False);p.goto(origin+'/index.html');assert p.title()=='مكيال';assert any(path=='/'+OFFLINE_SHELL and not old and cc is not None for path,old,cc in EVENTS),EVENTS
   b.close()
  print('Old service worker with 10-minute HTTP cache migrated: new index and versioned manifest present before browser navigation, old cache retired, both online and offline show Mikyal.')
 finally:server.shutdown()

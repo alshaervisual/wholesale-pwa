@@ -1,0 +1,86 @@
+/* Notices use semantic text and a small icon, without decoration competing with the content. */
+:root{
+  --mk-notice-info:var(--info,var(--text-secondary));
+  --mk-notice-error:var(--err,var(--neg,var(--error-fg)));
+  --mk-notice-warn:var(--warn,var(--warning-fg));
+  --mk-notice-ok:var(--ok,var(--pos,var(--success-fg)));
+  --mk-notice-info-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5m0-8h.01'/%3E%3C/svg%3E");
+  --mk-notice-error-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5m0 4h.01'/%3E%3C/svg%3E");
+  --mk-notice-warn-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 4.5a2 2 0 0 1 3.4 0l7.5 13a2 2 0 0 1-1.7 3h-15a2 2 0 0 1-1.7-3l7.5-13ZM12 9v4m0 3.5h.01'/%3E%3C/svg%3E");
+  --mk-notice-ok-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12 2.5 2.5L16 9'/%3E%3C/svg%3E");
+}
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,p[role=alert],.mcf-notice,.rdp-notice,.mp-info,.mp-offline,.mk-reg-info,.ms-board-info,.ms-warning,.pricing-notice,.mk-ops-warning,.mk-work-notice,.alert,.mk-copy-notice,.mse-art-status,.mse-share-note,.mp-report-export-note,.mk-ops-info,.mp-detail-status,.mk-count-estimate-note,#lk-info,.hint.err),
+:root .mp-status:is([data-state=rejected],[data-state=conflict],[data-state=review],[data-state=unknown]),
+:root .ms-result:is([data-state=review],[data-state=rejected],[data-state=discarded])>.ms-result-title,
+:root .mk-home-board .mk-board-queue-banner:is(.warn,.pending),
+:root .mk-admin-sheet .mk-admin-form>.u-hint:not(:empty){
+  background:transparent;
+  box-shadow:none;
+  border:0;
+  border-radius:0;
+  padding-block:4px;
+  padding-inline:0;
+  color:var(--mk-notice-accent,var(--mk-notice-info));
+  font-weight:500;
+  line-height:1.6;
+}
+:root .ms-result:is([data-state=rejected],[data-state=conflict],[data-state=review],[data-state=unknown]){
+  background:transparent;
+  box-shadow:none;
+  border:0;
+}
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,p[role=alert],.alert.err,.hint.err,.pricing-notice[data-tone=error],.mp-status[data-state=rejected],.mse-art-status[data-phase=failed],.mcf-notice:is([data-phase=error],[data-phase=denied]),.rdp-notice:is([data-phase=failed],[data-phase=denied])),
+:root .ms-result:is([data-state=rejected],[data-state=discarded])>.ms-result-title{
+  --mk-notice-accent:var(--mk-notice-error);
+  --mk-notice-icon:var(--mk-notice-error-icon);
+}
+:root :is(.mp-correction-warning,.ms-warning,.mk-ops-warning,.alert.warn,.mp-offline,.mcf-notice[data-phase=offline],.rdp-notice[data-phase=offline],.mp-status:is([data-state=unknown],[data-state=conflict],[data-state=review])),
+:root .ms-result[data-state=review]>.ms-result-title,
+:root .mk-home-board .mk-board-queue-banner.warn{
+  --mk-notice-accent:var(--mk-notice-warn);
+  --mk-notice-icon:var(--mk-notice-warn-icon);
+}
+:root .mk-work-notice{
+  --mk-notice-accent:var(--mk-notice-ok);
+  --mk-notice-icon:var(--mk-notice-ok-icon);
+}
+/* Use an existing icon when present. Plain-text notices get one decorative icon and a hanging indent. */
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,p[role=alert],.mcf-notice,.rdp-notice,.mp-info,.mp-offline,.mk-reg-info,.ms-board-info,.ms-warning,.pricing-notice,.mk-ops-warning,.mk-work-notice,.alert,.mk-copy-notice,.mse-art-status,.mse-share-note,.mp-report-export-note,.mk-ops-info,.mp-detail-status,.mk-count-estimate-note,#lk-info,.hint.err,.mp-status:is([data-state=rejected],[data-state=conflict],[data-state=review],[data-state=unknown]),.mk-admin-sheet .mk-admin-form>.u-hint):not(:empty):not(:has(>svg,>.mcf-mark)){
+  position:relative;
+  padding-inline-start:1.55em;
+  &::before{
+    content:"";
+    position:absolute;
+    inset-inline-start:0;
+    inset-block-start:calc(4px + .8em - .5rem);
+    inline-size:1rem;
+    block-size:1rem;
+    background:currentColor;
+    mask:var(--mk-notice-icon,var(--mk-notice-info-icon)) center/contain no-repeat;
+    @media(forced-colors:active){forced-color-adjust:none;background:CanvasText}
+  }
+}
+:root :is(.rdp-notice,.mcf-notice,.mp-info,.mp-offline,.pricing-notice,.mk-ops-warning,.mk-work-notice,.alert,.mk-reg-info)>svg{
+  color:inherit;
+  flex:none;
+}
+:root .mcf-notice .mcf-mark{
+  background:none;
+  border:0;
+  inline-size:17px;
+  block-size:17px;
+  color:inherit;
+}
+:root .mcf-notice small{color:inherit}
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,.mk-copy-notice,.mse-art-status,.mse-share-note,.mp-report-export-note):empty{display:none}
+/* Floating messages keep a neutral surface for legibility over any page. */
+:root .toast:is(.error,.warn,.info,.ok){
+  color:var(--mk-notice-accent,var(--mk-notice-info));
+  background:var(--paper,var(--bg-surface));
+  border:1px solid var(--rule,var(--border-default));
+  box-shadow:var(--shadow-sm);
+}
+:root .toast.error{--mk-notice-accent:var(--mk-notice-error)}
+:root .toast.warn{--mk-notice-accent:var(--mk-notice-warn)}
+:root .toast.ok{--mk-notice-accent:var(--mk-notice-ok)}
+:root .toast:is(.error,.warn,.info,.ok)>.ic{color:inherit;inline-size:1rem;block-size:1rem;flex:none}

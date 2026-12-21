@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#FAFAF7">
 <style>
 /* Inline so the launch can use the same self-hosted faces without waiting for route CSS. */
-@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
-@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-500.woff2') format('woff2');font-style:normal;font-weight:500;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
-@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-600.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
-@font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
-@font-face{font-family:'Mikyal Inter';src:url('fonts/mikyal/inter-latin.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap}
+@font-face{font-family:'Mikyal Arabic';src:url('releases/a7cbe8e92bc2d94d/fonts/mikyal/ibm-plex-sans-arabic-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Arabic';src:url('releases/a7cbe8e92bc2d94d/fonts/mikyal/ibm-plex-sans-arabic-500.woff2') format('woff2');font-style:normal;font-weight:500;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Arabic';src:url('releases/a7cbe8e92bc2d94d/fonts/mikyal/ibm-plex-sans-arabic-600.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Arabic';src:url('releases/a7cbe8e92bc2d94d/fonts/mikyal/ibm-plex-sans-arabic-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
+@font-face{font-family:'Mikyal Inter';src:url('releases/a7cbe8e92bc2d94d/fonts/mikyal/inter-latin.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap}
 :root{--mk-load-ground:#f6f6f3;--mk-load-ink:#171b1a;--mk-load-dim:#515956;--mk-load-brand:#006452;--mk-load-on:#fff;--mk-load-paper:#fff;--mk-load-rule:#d9ddd9;--mk-skeleton-highlight:color-mix(in srgb,var(--mk-load-brand) 14%,transparent)}
 html,body{margin:0;background:var(--mk-load-ground)}
 html{scrollbar-gutter:stable}
@@ -66,20 +66,20 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
 <link rel="icon" href="icons/favicon-32.png?v=mikyal-mark-1" type="image/png" sizes="32x32">
 <link rel="icon" href="icons/icon.svg?v=mikyal-mark-1" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=mikyal-mark-1" sizes="180x180">
-<link rel="stylesheet" href="css/app.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
-<link rel="stylesheet" href="css/design2.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
-<link rel="stylesheet" href="css/mikyal-home.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
-<link rel="stylesheet" data-route-style="css/mikyal-sale.css">
-<link rel="stylesheet" href="css/mikyal-approved.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
-<link rel="stylesheet" data-route-style="css/mikyal-register.css">
-<link rel="stylesheet" data-route-style="css/mikyal-purchase.css">
-<link rel="stylesheet" data-route-style="css/mikyal-pricing.css">
-<link rel="stylesheet" data-route-style="css/mikyal-classic-dated-paper.css">
-<link rel="stylesheet" data-route-style="css/mikyal-statement-export.css">
-<link rel="stylesheet" data-route-style="css/mikyal-classic-finder.css">
-<link rel="stylesheet" href="css/mikyal-entry.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
-<link rel="stylesheet" href="css/mikyal-notices.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
-<link rel="stylesheet" href="css/mikyal-page-header.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/app.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/design2.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/mikyal-home.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-sale.css">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/mikyal-approved.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-register.css">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-purchase.css">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-pricing.css">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-classic-dated-paper.css">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-statement-export.css">
+<link rel="stylesheet" data-route-style="releases/a7cbe8e92bc2d94d/css/mikyal-classic-finder.css">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/mikyal-entry.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/mikyal-notices.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
+<link rel="stylesheet" href="releases/a7cbe8e92bc2d94d/css/mikyal-page-header.css" media="print" data-core-style onload="this.media='all';this.dataset.ready='yes'" onerror="this.dataset.ready='no'">
 <title>مكيال</title>
 </head>
 <body>
@@ -120,7 +120,7 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
   }, 3000));
 })();
 </script>
-<script type="module" id="mk-app-script" src="js/app.js"></script>
+<script type="module" id="mk-app-script" src="releases/a7cbe8e92bc2d94d/js/app.js"></script>
 <script>
   window.addEventListener('mikyal:startup-error', showStartupError, {once:true});
   document.getElementById('mk-app-script').addEventListener('error', showStartupError, {once:true});
