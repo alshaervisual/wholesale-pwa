@@ -26,10 +26,10 @@ function glyph(name){
 }
 const bidi=value=>h('bdi',{dir:'ltr'},value);
 const button=(label,fn,{id,className='mk-copy-action',name}={})=>h('button',{id,type:'button',class:className,onclick:fn},name?glyph(name):null,label);
-const sessionKey=()=>getSession()?.user?.id;
+const sessionKey=()=>getSession()?.local_session_id||getSession()?.user?.id;
 export async function openVerifiedSaleCopy({business,id,host,lang='ar',signal,read=rpc,readRows=select}){
  await readyStyle();
- const uid=sessionKey(),alive=()=>!signal?.aborted&&sync.business===business&&!!uid&&sessionKey()===uid;
+ const uid=sessionKey(),alive=()=>host?.isConnected&&!signal?.aborted&&sync.business===business&&!!uid&&sessionKey()===uid;
  if(!alive()||!navigator.onLine)throw new CopyError('ineligible');
  const filter=saleCopyFilters(business,id);
  // Bounded reads on explicit open only, never a per-row request or a cached image.

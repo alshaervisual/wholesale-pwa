@@ -313,7 +313,18 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     }else{m.close();editLegacySaleInvoice(inv,onChange,{biz,locale:scope?.classicLocale||currentLanguage(),allowed:()=>mayReturn()&&can(permissions(),'documents.edit')});}
   }},mkText('تعديل الفاتورة','Edit invoice',scope?.classicLocale||scope?.lang||currentLanguage())):null;
   const printLang=scope?.classicLocale||scope?.lang||currentLanguage();
-  const printControl=h('button',{class:'btn',id:'inv-open-doc',onclick:()=>showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||'',lang:printLang,isCurrent:same})},mkText('طباعة / مشاركة / تصدير','Print / share / export',printLang));
+  const cashierSale=kind==='sale'&&permissions().includes('cashier.workspace');
+  const printControl=cashierSale&&isOld?null:h('button',{class:'btn',id:'inv-open-doc',onclick:async e=>{
+    if(!cashierSale)return showInvoiceDoc(inv,kind,{phone:cat.parties.find(x=>x.id===inv.party_id)?.phone||'',lang:printLang,isCurrent:same});
+    if(!same()||!m?.el?.isConnected)return;
+    const button=e.currentTarget;clearActionIssue(button);const finish=actionBusy(button);
+    try{
+      const {openVerifiedSaleCopy,copyErrorText}=await import('./mikyal-copy.js');
+      try{if(same())await openVerifiedSaleCopy({business:biz,id:inv.id,host:m.el,lang:printLang,signal:scope?.signal});}
+      catch(err){if(same()&&button.isConnected)actionIssue(button,copyErrorText(err,printLang));}
+    }catch{if(button.isConnected)actionIssue(button,mkText('ما قدرنا نفتح نسخة الفاتورة.','Could not open the invoice copy.',printLang));}
+    finally{finish?.();}
+  }},mkText('طباعة / مشاركة / تصدير','Print / share / export',printLang));
   if(scope?.present){m=scope.present({payControl,returnControl,oldNote,editControl,printControl,canPay,isOld,inv,history:()=>revisionsBox(inv,kind,scope)});return;}
   const lang=scope?.classicLocale==='en'?'en':'ar',T=(ar,en)=>mkText(ar,en,lang);
   const legacy=el=>el?h('div',{lang:'ar',dir:'rtl'},el):null;
@@ -327,6 +338,7 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     scope?.classicLocale?payControl:legacy(payControl),returnControl,reverseControl,isOld?h('p',{class:'muted',id:'inv-old-note'},T('نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).','Older version: this invoice was replaced by another with the same number. See revision history.')):null,editControl?h('div',{class:'row noprint'},editControl):null,
     h('div',{id:'rev-slot'}),h('div',{class:'row noprint'},printControl,h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},T('إغلاق','Close')))),{className:'mk-retained-invoice-backdrop'});
   const revScope=scope?.classicLocale?{biz,signal:scope.signal,lang,classic:true}:null;
+  if(cashierSale)return;
   revisionsBox(inv,kind,revScope).then(b=>{if(b&&m.el.isConnected&&same())m.el.querySelector('#rev-slot')?.replaceChildren(b);}).catch(()=>{
     if(m.el.isConnected&&same()&&!scope?.signal?.aborted)m.el.querySelector('#rev-slot')?.replaceChildren(h('p',{role:'status',class:'muted'},T('ما قدرنا نقرأ سجل التعديلات.','Could not read revision history.')));
   });
@@ -2479,7 +2491,7 @@ async function invoices(ctx){
     const canFinance=()=>scope()&&can(permissions(),'finance.manage')&&can(permissions(),'documents.reverse');
     const canAllocation=()=>scope()&&['finance.manage','reports.view','reports.view_cost'].some(x=>can(permissions(),x));
     const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.actor_id===actor&&o.device_id===SY.state.device&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
-    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-correction')),applyTheme:()=>document.getElementById('themebtn')?.click()});
+    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,isCashier:()=>permissions().includes('cashier.workspace'),mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-correction')),applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   return mountInvoiceFinder({onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-finder')),ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }

@@ -1,3 +1,4 @@
+import {actionBusy,actionIssue,clearActionIssue} from './mikyal-action-feedback.js';
 import {h,uuid,loadingSkeleton} from './util.js';
 import {currentLanguage,mkText,useLanguage} from './mikyal-more.js';
 import {iconEl as icon} from './icons.js';
@@ -24,7 +25,7 @@ const billRow=(title,label,total,glyph='package')=>h('div',{class:'mp-archive-ro
 const backSafe=(path,kind)=>typeof path==='string'&&new RegExp('^#/invoices/'+kind+'(?:\\?[^#]{0,420})?$').test(path)?path:findPath(kind);
 const changeError=code=>({HAS_RETURNS:'return',PURCHASE_CONSUMED:'consumed',ALREADY_EDITED:'stale',EDIT_CONFLICT:'changed',INVALID_INVOICE:'changed',FORBIDDEN:'permission',BACKDATE_PERMISSION_REQUIRED:'permission'})[code];
 const listSelect=(tbl,filters,select,opts)=>select(tbl,new URLSearchParams(filters).toString(),opts);
-export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,mayEdit,canFinance,canCost,canAllocation,applyTheme,read,select,submit,existing,onLanguage}){
+export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,isCashier=()=>false,mayEdit,canFinance,canCost,canAllocation,applyTheme,read,select,submit,existing,onLanguage}){
   const language=currentLanguage(),T=(ar,en)=>mkText(ar,en,language),words=why(T),en=language==='en',dir=en?'ltr':'rtl';
   const displayDate=x=>new Intl.DateTimeFormat(en?'en-GB':'ar-PS',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC',numberingSystem:'latn'}).format(new Date(x+'T12:00:00Z'));
   const {frame,header,body,dock,more}=correctionsShell({ctx,business,applyTheme,modifier:'mk-invoice-correction-page',currentKind:kind,language,
@@ -58,11 +59,27 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
     if(!here())return;clearDirty();awaiting=false;sending=false;sticky.replaceChildren();if(review.open)review.close();const msg=words[reason]||words.source;title(msg[0],docText()||T('صلاحية أو اتصال',"Check your access or connection"));
     content.replaceChildren(...[note(msg[1],'warn'),h('p',{class:'muted'},msg[2]),inv?.meta?.superseded_by?go(T('افتح النسخة الحالية',"Open current version"),invoiceLink('current',inv.meta.superseded_by),'receipt'):null,inv?go(T('عرض تفاصيل الفاتورة',"View invoice details"),classic(inv.id),'file-text'):null,reason==='changed'||reason==='source'||reason==='permission'?action(T('أعد التحقق',"Check again"),load):null].filter(Boolean));
   }
+  function invoiceCopy(){
+    const key=inv.id;
+    return action(T('نسخة الفاتورة','Invoice copy'),async ev=>{
+      const button=ev.currentTarget;clearActionIssue(button);
+      if(!here()||inv?.id!==key)return;
+      const finish=actionBusy(button,{label:T('جارٍ تجهيز النسخة…','Preparing invoice copy…')});
+      try{
+        const {openVerifiedSaleCopy,copyErrorText}=await import('./mikyal-copy.js');
+        try{if(here()&&inv?.id===key)await openVerifiedSaleCopy({business:business.id,id:key,host:frame,lang:language,signal,read,readRows:select});}
+        catch(e){if(here()&&button.isConnected)actionIssue(button,copyErrorText(e,language),T('اتصل بالإنترنت وافتح الفاتورة من جديد.','Connect and reopen the invoice.'));}
+      }catch{if(here())actionIssue(button,T('ما قدرنا نفتح نسخة الفاتورة.','Could not open the invoice copy.'));}
+      finally{finish?.();}
+    },'receipt',{id:'current-sale-copy'});
+  }
   function renderCurrent(){
     const sale=kind==='sale',state=restriction(inv),old=state==='stale';title([sale?T('فاتورة بيع ',"Sales invoice "):T('فاتورة شراء ',"Purchase invoice "),bdi(inv.doc_no)],[inv.party??T('بيع نقدي',"Cash sale"),' · ',displayDate(inv.date),' · ',old?T('نسخة سابقة',"Previous version"):state==='inactive'?T('فاتورة غير منشورة',"Unposted invoice"):T('النسخة الحالية',"Current version")]);
     const groups=[totals(val(old?T('إجمالي النسخة المحفوظة',"Previous version total"):T('إجمالي الفاتورة',"Invoice total"),money(inv.total)),val(T('المتبقي حسب السجل',"Recorded balance"),money(inv.outstanding))),tiles(inv.items.map(r=>billRow(r.name,[qty(r.qty),' ',r.unit,T(' · سعر الوحدة '," · Unit price "),money(r.price)],money(r.total)))),inset(T('تصحيح موثّق',"Invoice correction"),state?null:h('a',{class:'btn mp-primary mp-current-primary',href:invoiceLink('edit')},icon('file-text'),T('تعديل السعر والكمية والوحدة',"Edit prices, quantities and units")),h('p',{class:'muted'},old?T('النسخة الأصلية محفوظة للقراءة فقط.',"The original version is read-only."):T('التعديل حسب الصلاحية. تبقى النسخة الأصلية محفوظة في السجل.',"Editing depends on your permissions. The original version stays in the invoice history.")),old?go(T('افتح النسخة الحالية',"Open current version"),invoiceLink('current',inv.meta.superseded_by),'receipt'):null),inset(T('سجل الفاتورة',"Invoice history"),go(T('سجل التعديلات',"Revision history"),invoiceLink('history'),'file-text'),go(T('تفاصيل الفاتورة والطباعة والعمليات',"Invoice details, print and actions"),classic(id),'receipt'))];
+    if(isCashier())groups.splice(2,2,old?inset(T('النسخة الحالية','Current version'),go(T('افتح النسخة الحالية','Open current version'),invoiceLink('current',inv.meta.superseded_by),'receipt')):null);
+    if(sale&&!old&&inv.meta.status==='posted')groups.splice(2,0,inset(T('نسخة للزبون','Customer copy'),invoiceCopy(),h('p',{class:'muted'},T('نزّل PDF، اطبع، أو اختَر تطبيق المشاركة من جهازك.','Download a PDF, print, or choose a sharing app on your device.'))));
     if(kind==='purchase'&&stringOk(inv.supplier_invoice_no))groups.splice(1,0,ledger(val(T('مرجع المورد',"Supplier reference"),bdi(inv.supplier_invoice_no))));
-    content.replaceChildren(...groups);
+    content.replaceChildren(...groups.filter(Boolean));
   }
   function validLog(r){return r&&Number.isInteger(r.revision_no)&&r.revision_no>0&&typeof r.edited_at==='string'&&Number.isFinite(Date.parse(r.edited_at))&&stringOk(r.reason)&&goodId(r.original_invoice_id)&&goodId(r.replacement_invoice_id)&&amountOk(r.old_total)&&amountOk(r.new_total);}
   async function renderHistory(){
