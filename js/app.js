@@ -1,3 +1,4 @@
+import { installPageHeaders } from './mikyal-page-header.js';
 import { h, $, toast, errText } from './util.js';
 import * as D from './idb.js';
 import * as API from './api.js';
@@ -445,4 +446,5 @@ async function renderRoute(epoch) {
 export const refresh = route;
 export async function switchBusiness(id) { await D.kvSet('business_id', id); location.reload(); }
 export async function doLogout() { await API.logout(); await D.kvSet('business', null); location.hash = ''; location.reload(); }
+installPageHeaders($('#app'));
 coreStylesReady().then(boot,()=>window.dispatchEvent(new Event('mikyal:startup-error')));

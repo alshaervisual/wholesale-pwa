@@ -28,12 +28,14 @@ export function sharedMore({items=()=>[],canChangeLanguage,onLanguage,footer,onO
   const heading=h('h2',{class:'mk-more-title'});
   const links=h('div',{class:'mk-dock-menu-links mk-more-grid'});
   const close=h('button',{type:'button',class:'mk-entry-theme mk-more-close',onclick:()=>sheet.close()},icon('x'));
-  const language=h('button',{type:'button',class:'mk-more-language',onclick:()=>{
-    const next=lang==='en'?'ar':'en';
-    if(canChangeLanguage?.(next)===false)return;
+  function changeLanguage(){
+    const next=currentLanguage()==='en'?'ar':'en';
+    if(canChangeLanguage?.(next)===false)return false;
     useLanguage(next);lang=next;onLanguage?.(next,sheet);
     if(sheet.isConnected){paint();if(sheet.open)language.focus({preventScroll:true});}
-  }});
+    return true;
+  }
+  const language=h('button',{type:'button',class:'mk-more-language',onclick:changeLanguage});
   const sheet=h('dialog',{class:'mk-dock-menu mk-shared-more'},h('div',{class:'mk-dock-menu-head'},heading,h('div',{class:'mk-more-header-controls'},language,close)),links,footer);
   const updateBadge=async()=>{
     const token=++opening;const spot=badge;
@@ -68,6 +70,7 @@ export function sharedMore({items=()=>[],canChangeLanguage,onLanguage,footer,onO
   const reconcile=()=>{if(!sheet.open)return;lang=currentLanguage();paint();};
   sheet.openMore=(trigger)=>{if(sheet.open)return;invoker=trigger||document.activeElement;lang=currentLanguage();paint();sheet.showModal();paint();onOpen?.();window.addEventListener('syncstate',updateBadge);};
   sheet.refreshMore=paint;
+  sheet.changeLanguage=changeLanguage;
   sheet.addEventListener('close',()=>{opening++;window.removeEventListener('syncstate',updateBadge);if(invoker?.isConnected)invoker.focus({preventScroll:true});invoker=null;});
   sheet.addEventListener('click',e=>{
     if(e.target.closest('.mk-more-grid a[href]'))sheet.close();

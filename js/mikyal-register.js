@@ -39,7 +39,7 @@ export function mountRegister(container,ctx,{detail=null,applyTheme,focus=false,
  const nav=pilotNav('sales',root.lang,e=>show(more,e.currentTarget));
  const theme=button('',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme?.(next);try{localStorage.setItem('theme',next)}catch{}theme.replaceChildren(icon(next==='dark'?'sun':'moon'));theme.setAttribute('aria-label',themeLabel(next));},'mk-reg-secondary mk-reg-icon',document.documentElement.dataset.theme==='dark'?'sun':'moon');
  const themeLabel=mode=>mode==='dark'?t('عرض النمط الفاتح','Light theme'):t('عرض النمط الداكن','Dark theme');theme.setAttribute('aria-label',themeLabel(document.documentElement.dataset.theme));
- const brand=h('div',{class:'mk-reg-brand'},h('span',{class:'mk-reg-mark'},mikyalMark()),h('div',{},t('مكيال','Mikyal'),h('small',{},biz?.name)));
+ const brand=h('div',{class:'mk-reg-brand'},h('span',{class:'mk-reg-mark'},mikyalMark()),h('div',{},h('strong',{},t('مكيال','Mikyal')),h('small',{},biz?.name)));
  const header=h('header',{class:'mk-reg-header'},brand,theme);
  const from=h('input',{type:'date',required:true,value:state.from}),to=h('input',{type:'date',required:true,value:state.to});
  const error=h('p',{class:'mk-reg-note',role:'alert'}),dateSheet=registerDialog(h('dialog',{class:'mk-register-dialog mk-reg-board-sheet','aria-label':t('فترة السجل','Invoice period')},
