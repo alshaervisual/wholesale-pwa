@@ -41,5 +41,5 @@ export function classicFinderRows({rows,T,money,state,labels,open}){
       return h('tr',{role:'row'},h('th',{scope:'row',role:'rowheader'},h('span',{class:'mcf-number'},h('span',{class:'mcf-mark','aria-hidden':'true'},icon('receipt')),h('bdi',{dir:'ltr'},r.doc_no))),values.map((value,i)=>h('td',{role:'cell'},h('span',{class:'mcf-cell-label','aria-hidden':'true'},cols[i]),value)),h('td',{role:'cell',class:'mcf-open-cell'},finderAction(T('فتح','Open'),{click:()=>open(r),kind:'mcf-outline',open:r.id})));})))));
 }
 export function finderNotice(msg,phase,detail){
-  return h('p',{class:'mcf-notice',role:phase==='denied'?'alert':'status',dataset:{phase}},h('span',{class:'mcf-mark','aria-hidden':'true'},icon(['denied','error'].includes(phase)?'triangle-alert':'info')),h('span',{},msg,detail));
+  return h('p',{class:'mcf-notice',role:phase==='denied'?'alert':'status',dataset:{phase}},h('span',{class:'mcf-mark','aria-hidden':'true'},icon(phase==='offline'?'triangle-alert':['denied','error'].includes(phase)?'circle-x':'info')),h('span',{},msg,detail));
 }

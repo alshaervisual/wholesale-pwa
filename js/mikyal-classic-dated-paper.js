@@ -73,7 +73,7 @@ function classicEntityPicker({N,bind,input,kind}){
   bind(()=>{refresh();close.setAttribute('aria-label',currentText('إغلاق','Close'));if(sheet.open)draw();});
   return h('div',{class:'rdp-picker'},h('div',{class:'rdp-field rdp-report-field'},label,trigger),input,sheet);
 }
-export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(['failed','denied'].includes(phase)?'triangle-alert':'info'),h('span',{},text));}
+export function datedNotice(text,phase){return h('p',{class:'rdp-notice',dataset:{phase},role:['failed','denied'].includes(phase)?'alert':'status'},icon(phase==='offline'?'triangle-alert':['failed','denied'].includes(phase)?'circle-x':'info'),h('span',{},text));}
 export function classicReportExportMenu({N,exportRows,print}){
   const caption=()=>N('تصدير التقرير','Export report');
   const closeMenu=()=>{if(sheet.open)sheet.close();};
