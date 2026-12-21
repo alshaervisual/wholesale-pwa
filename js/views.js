@@ -3,7 +3,7 @@ import {classicStatementExportPaper,statementIdentity,issuerDetails} from './mik
 import {classicFinderPaper,classicFinderTotals,classicFinderRows,finderAction,finderNotice} from './mikyal-classic-finder-paper.js';
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
 import {datedClassicShell,datedActions,datedNotice,datedRecordTable,datedLineDetails,datedPerformanceMetrics,datedFinanceResults,classicSnapshotActions,classicReportExportMenu,classicIntegrityResult,datedPaperAction,classicStatementControls} from './mikyal-classic-dated-paper.js';
-import {currentLanguage,mkText} from './mikyal-more.js';
+import {currentLanguage,mkText,useLanguage} from './mikyal-more.js';
 import { workspaceHeading, sectionHead, workspace, workPanel, controls, workActions, workSheet, workConfirm, warning, metricRows, catalogSheet } from './mikyal-workspace-ui.js';
 import { warehouseLabel, h, num, money, fmt, today, monthStart, toast, errText, uuid, norm, loadingSkeleton} from './util.js';
 import {invoiceProductBlock,invoiceProductNotice,invoiceProductStatusText} from './mikyal-product-status.js';
@@ -2401,8 +2401,15 @@ async function settings(ctx){
   const logScope=()=>!!self&&self===getSession()?.user?.id&&biz===B()&&start===location.hash;
   const mayServerLog=()=>logScope()&&can(logAccess(),'users.manage');
   const mayAuditLog=()=>logScope()&&(can(logAccess(),'users.manage')||can(logAccess(),'reports.view_cost'));
+  const language=h('button',{type:'button',class:'btn sec mk-settings-language-switch',id:'settings-language',onclick:()=>useLanguage(currentLanguage()==='en'?'ar':'en')});
+  copy.bind(()=>{
+    language.lang=T('en','ar');language.textContent=T('EN','ع');
+    language.setAttribute('aria-label',T('تبديل لغة التطبيق إلى الإنجليزية','Switch app language to Arabic'));
+  });
+  const languagePanel=h('section',{class:'mk-work-panel mk-settings-language','aria-labelledby':'mk-settings-language-title'},
+    h('div',{class:'mk-settings-language-copy'},h('h2',{id:'mk-settings-language-title'},N('لغة التطبيق','App language')),h('p',{class:'muted'},N('العربية','English'))),language);
   const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading(N('مساحة العمل','Workspace'),N('الإعدادات','Settings'),N('المستخدمون، بيانات الفاتورة وأدوات المنشأة.','Users, invoice details and business tools.'),'settings'),
-    h('div',{class:'mk-settings-grid'},membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
+    h('div',{class:'mk-settings-grid'},languagePanel,membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
       canU?serverLogCard(copy,biz,mayServerLog):null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard(copy,biz,mayAuditLog):null,
       (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard(copy):null,
       h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),
