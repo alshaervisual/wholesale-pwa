@@ -33,6 +33,15 @@ export async function clear(store) { const t = (await db()).transaction(store, '
 export async function replaceAll(store, vals) { const t = (await db()).transaction(store, 'readwrite'); const s = t.objectStore(store); s.clear(); vals.forEach(v => s.put(v)); return new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); }); }
 export const kvGet = async k => (await get('kv', k))?.value;
 export const kvSet = (k, value) => put('kv', { key: k, value });
+// Session replacement from a delayed network response must still match the shared browser state.
+export async function replaceIf(key,value,test){
+  const t=(await db()).transaction('kv','readwrite'),store=t.objectStore('kv');let changed=false;
+  return new Promise((resolve,reject)=>{
+    const current=store.get(key);
+    current.onsuccess=()=>{if(test(current.result?.value)){store.put({key,value});changed=true;}};
+    t.oncomplete=()=>resolve(changed);t.onabort=()=>reject(t.error);t.onerror=()=>reject(t.error);
+  });
+}
 
 // Remove cost fields left by older releases from this cashier's own saved sale results.
 export async function redactCashierSaleResults(business,actor,active){

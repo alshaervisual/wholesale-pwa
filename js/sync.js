@@ -5,7 +5,7 @@ import * as D from './idb.js';
 import { rpc, ApiError, getSession } from './api.js';
 import { uuid } from './util.js';
 
-const S = { business: null, device: null, flushing: false, again: false, timer: null, backoff: 0, online: navigator.onLine, lastError: null, lastSync: null, pullAccess: null };
+const S = { business: null, device: null, flushing: false, again: false, timer: null, backoff: 0, online: navigator.onLine, lastError: null, lastSync: null, pullAccess: null, deviceBlocked:false };
 export const state = S;
 const at = () => ({ business: S.business, actor: getSession()?.user?.id, device: S.device });
 const same = a => !!a.actor && a.actor === getSession()?.user?.id && a.business === S.business && a.device === S.device;
@@ -13,7 +13,7 @@ const belongs = (r, a) => !!a.business && !!a.actor && !!a.device && r?.business
 let installed = false;
 const emit = () => window.dispatchEvent(new CustomEvent('syncstate'));
 
-export async function init(business, device) { S.business = business; S.device = device; S.pullAccess = null;
+export async function init(business, device) { S.business = business; S.device = device; S.pullAccess = null; S.deviceBlocked=false;
   // Do not recover, display, or resend work under a different account or device.
   await recoverSending();
   if (!installed) {
@@ -30,6 +30,7 @@ export async function recoverSending() {
 let seqc = 0;
 export async function enqueue(type, payload, label = '') {
   const a = at();
+  if(S.deviceBlocked)throw new ApiError('الجهاز موقوف للمزامنة',403,'DEVICE_REVOKED');
   if (!a.business || !a.actor || !a.device) throw new ApiError('الجهاز غير مسجّل لهذا الحساب', 403, 'DEVICE_NOT_REGISTERED');
   const op = { op_id: uuid(), seq: Date.now() * 1000 + (seqc++ % 1000), type, payload: { ...payload, id: payload.id || uuid() }, status: 'pending', created_at: new Date().toISOString(),
     business_id: a.business, actor_id: a.actor, device_id: a.device, label, attempts: 0, error: null, result: null };
@@ -52,7 +53,7 @@ export async function submit(type, payload, label) {
 
 export async function flush() {
   const a = at();
-  if (!a.business || !a.actor || !a.device || !navigator.onLine) return;
+  if (!a.business || !a.actor || !a.device || S.deviceBlocked || !navigator.onLine) return;
   // طلب إرسال أثناء إرسال جارٍ: لا يُهمل، بل تُعاد الدورة فور انتهاء الحالية (وإلا بقيت العملية معلّقة حتى الفحص الدوري)
   if (S.flushing) { S.again = true; return; }
   const run = async () => {
@@ -70,6 +71,7 @@ export async function flush() {
         catch (e) {
           for (const o of pending) { o.status = 'pending'; await D.put('outbox', o); }
           if (!same(a)) return;
+          if(['DEVICE_NOT_REGISTERED','DEVICE_REVOKED'].includes(e.message)) {S.deviceBlocked=true;S.lastError=e.message;emit();return;}
           S.lastError = e.offline ? 'لا يوجد اتصال' : (e.message || 'خطأ'); S.backoff = Math.min((S.backoff || 1000) * 2, 60000);
           if (e.status >= 400 && e.status < 500 && e.status !== 401 && !e.offline) {
             // خطأ دائم على الدفعة كلها (مثل جهاز غير مسجل): نعلّم العمليات مرفوضة لتظهر ولا تدور للأبد

@@ -63,6 +63,15 @@ function coreStylesReady() {
 }
 async function boot() {
   beginLaunch();
+  const entry=new URL(location.href);
+  if(entry.searchParams.has('recovery')||entry.searchParams.has('code')){
+    const recovery=entry.searchParams.get('recovery')==='1',code=entry.searchParams.get('code');
+    history.replaceState(null,'',entry.pathname);
+    if(recovery){
+      try{await API.loadSession();if(API.getSession())throw Error('SIGN_OUT_FIRST');return renderPasswordReset(await API.beginRecovery(code));}
+      catch{renderLogin();return authToast(mkText('رابط الاسترجاع ما اشتغل. سجّل خروجك إذا لزم، واطلب رابط جديد وافتحه بنفس المتصفح.','The reset link could not be used. Sign out if needed, then request a new link and open it in the same browser.'),'error');}
+    }
+  }
   try { await API.loadSession(); }
   catch { renderLogin(); return authToast('تعذّر استرجاع تسجيل الدخول. جرّب تسجّل من جديد.', 'error'); }
   if (!API.getSession()) return renderLogin();
@@ -156,13 +165,13 @@ function entryTheme(lang = currentLanguage()) {
   draw();return button;
 }
 function entryShell(mode, form, lang, switchLanguage) {
-  const login=mode==='login', t=(ar,en)=>mkText(ar,en,lang);
+  const login=mode==='login', reset=mode==='reset', t=(ar,en)=>mkText(ar,en,lang);
   const l=h('button',{type:'button',class:'mk-more-language mk-entry-language',lang:lang==='ar'?'en':'ar',onclick:switchLanguage},t('English','العربية'));
   return h('main',{class:'mk-entry',lang,dir:lang==='ar'?'rtl':'ltr','aria-labelledby':'mk-entry-title'},
     h('div',{class:'mk-entry-wrap'},
       h('header',{class:'mk-entry-top'},h('div',{class:'mk-entry-brand'},h('span',{class:'mk-entry-logo','aria-hidden':'true'},mikyalMark()),h('strong',{},t('مكيال','Mikyal'))),h('div',{class:'mk-entry-top-actions'},l,entryTheme(lang))),
       h('div',{class:'mk-entry-grid'},
-        h('section',{class:'mk-entry-hero'},h('span',{class:'mk-entry-kicker'},t('مساحة العمل','Workspace')),h('h1',{id:'mk-entry-title'},login?t('تسجيل الدخول','Sign in'):t('إنشاء حساب','Create an account')),h('p',{},login?t('ارجع لفواتيرك ومخزونك وحساباتك.','Open your invoices, stock and accounts.'):t('أنشئ حسابك وبعدها جهّز منشأتك.','Create an account, then set up your business.')),h('div',{class:'mk-entry-scope','aria-hidden':'true'},[['receipt',t('الفواتير','Invoices')],['package',t('المخزون','Inventory')],['wallet',t('الحسابات','Accounts')]].map(([glyph,label])=>h('span',{},icon(glyph),label)))),
+        h('section',{class:'mk-entry-hero'},h('span',{class:'mk-entry-kicker'},t('مساحة العمل','Workspace')),h('h1',{id:'mk-entry-title'},login?t('تسجيل الدخول','Sign in'):reset?t('تعيين كلمة مرور جديدة','Set a new password'):t('إنشاء حساب','Create an account')),h('p',{},login?t('ارجع لفواتيرك ومخزونك وحساباتك.','Open your invoices, stock and accounts.'):reset?t('بعد تغيير كلمة المرور، منطلب إنهاء جلسات الحساب على كل الأجهزة.','After the password changes, we’ll request sign-out on all devices.'):t('أنشئ حسابك وبعدها جهّز منشأتك.','Create an account, then set up your business.')),h('div',{class:'mk-entry-scope','aria-hidden':'true'},[['receipt',t('الفواتير','Invoices')],['package',t('المخزون','Inventory')],['wallet',t('الحسابات','Accounts')]].map(([glyph,label])=>h('span',{},icon(glyph),label)))),
         h('div',{class:'mk-entry-body'},form,h('p',{class:'mk-entry-foot'},icon('info'),t('أول تسجيل دخول يحتاج إنترنت. بعدها بتقدر تشتغل محلياً عهالجهاز.','The first sign-in needs an internet connection. You can work offline on this device afterward.'))))));
 }
 function renderLogin(mode='login', preserved=null) {
@@ -194,7 +203,7 @@ function renderLogin(mode='login', preserved=null) {
     mode==='login'?h('button',{type:'button',class:'mk-entry-link',id:'forgot','data-action-progress':t('جارٍ إرسال الرابط…','Sending the link…'),onclick:async ev=>{
       const button=ev.currentTarget;
       if(!em.value.trim())return actionIssue(button,t('ما في عنوان بريد.','No email address entered.'),t('اكتب بريدك أولاً وبعدين اطلب الرابط.','Enter your email address, then request the link.'));
-      try{await API.recover(em.value.trim());authToast(t('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور','If this email has an account, we’ll send a password reset link.'),'ok');}catch(e){authIssue(button,e);}
+      try{await API.recover(em.value.trim());authToast(t('إذا البريد مسجّل بيوصلك رابط تغيير كلمة المرور. افتحه بنفس المتصفح.','If this email has an account, we’ll send a reset link. Open it in this same browser.'),'ok');}catch(e){authIssue(button,e);}
     }},t('نسيت كلمة المرور؟','Forgot your password?')):null,
     h('button',{type:'submit',class:'mk-entry-submit'+(mode==='login'?' mk-entry-login-submit':''),id:'loginbtn'},label,icon('left')),
     h('div',{class:'mk-entry-switch'},h('span',{},mode==='login'?t('أول مرة على مكيال؟','New to Mikyal?'):t('عندك حساب؟','Already have an account?')),h('button',{type:'button',class:'mk-entry-link',id:'authswitch',onclick:()=>{
@@ -204,6 +213,26 @@ function renderLogin(mode='login', preserved=null) {
     if(waiting)return;useLanguage(lang==='ar'?'en':'ar');clearAuthNotices();renderLogin(mode,{email:em.value,password:pw.value});$('.mk-entry-language')?.focus();
   }));
   finishLaunch();
+}
+function renderPasswordReset(change){
+  const lang=currentLanguage(),t=(ar,en)=>mkText(ar,en,lang);
+  const input=id=>h('input',{id,type:'password',autocomplete:'new-password',minlength:8,required:true,dir:'ltr'});
+  const pw=input('reset-password'),again=input('reset-repeat');let waiting=false;
+  const submit=h('button',{type:'submit',class:'mk-entry-submit'},t('احفظ كلمة المرور الجديدة','Save new password'));
+  const f=h('form',{class:'mk-entry-form',onsubmit:async ev=>{
+    ev.preventDefault();if(waiting)return;clearActionIssue(submit);
+    if(pw.value!==again.value)return actionIssue(submit,t('كلمتا المرور مش متطابقتين.','The passwords do not match.'));
+    waiting=true;const finish=actionBusy(submit,{label:t('جارٍ حفظ كلمة المرور…','Saving password…'),mode:'brand'});
+    try{
+      const {revoked}=await change(pw.value);pw.value=again.value='';renderLogin();
+      authToast(revoked?t('تم تغيير كلمة المرور وإنهاء الجلسات. سجّل دخولك من جديد.','Password updated and sessions signed out. Sign in again.'):t('تم تغيير كلمة المرور، بس ما قدرنا نأكد إنهاء الجلسات الثانية.','Password updated. We could not confirm sign-out on other devices.'),revoked?'ok':'error');
+    }catch{actionIssue(submit,t('ما قدرنا نحفظ كلمة المرور.','Could not save the new password.'),t('جرّب كلمة مرور أقوى أو اطلب رابط جديد.','Try a stronger password or request a new link.'));}
+    finally{waiting=false;finish?.();}
+  }},h('div',{class:'mk-entry-field'},h('label',{for:pw.id},t('كلمة المرور الجديدة','New password')),h('div',{class:'mk-entry-input'},icon('lock'),pw)),
+  h('div',{class:'mk-entry-field'},h('label',{for:again.id},t('أعد كتابة كلمة المرور','Confirm password')),h('div',{class:'mk-entry-input'},icon('lock'),again)),submit,
+  h('button',{type:'button',class:'mk-entry-link',onclick:()=>{if(!waiting)renderLogin();}},t('رجوع لتسجيل الدخول','Back to sign in')));
+  $('#app').replaceChildren(entryShell('reset',f,lang,()=>{if(waiting)return;useLanguage(lang==='ar'?'en':'ar');renderPasswordReset(change);}));
+  finishLaunch();pw.focus();
 }
 function renderSetup() {
   const nm=h('input',{id:'bname',required:true,placeholder:'مثال: متجر الساحة',autocomplete:'organization'});
@@ -460,6 +489,13 @@ async function renderRoute(epoch) {
 }
 export const refresh = route;
 export async function switchBusiness(id) { await D.kvSet('business_id', id); location.reload(); }
-export async function doLogout() { await API.logout(); await D.kvSet('business', null); location.hash = ''; location.reload(); }
+function retireSession(){routed=false;++navigation;location.hash='';retireToStandalone();renderLogin();}
+addEventListener('mikyal:session-ended',retireSession);
+export async function doLogout() {
+  const ending=API.logout();retireSession();
+  const {revoked,localCleared}=await ending;
+  if(localCleared===false&&!API.getSession())return authToast(mkText('ما تأكّدنا من مسح تسجيل الدخول المحفوظ على هالجهاز.','We could not confirm this device cleared the saved sign-in.'),'error');
+  if(!revoked&&!API.getSession())authToast(mkText('سجّلنا خروجك من التطبيق. ما قدرنا نأكد إنهاء الجلسة على الخادم.','You signed out of the app. We could not confirm that the server session ended.'),'error');
+}
 installPageHeaders($('#app'));
 coreStylesReady().then(boot,()=>window.dispatchEvent(new Event('mikyal:startup-error')));

@@ -1,5 +1,5 @@
 import {ownerMarginPanel} from './mikyal-margin-review.js';
-import {actionIssue} from './mikyal-action-feedback.js';
+import {actionBusy,actionIssue,clearActionIssue} from './mikyal-action-feedback.js';
 import {classicStatementExportPaper,statementIdentity,issuerDetails} from './mikyal-statement-export-paper.js';
 import {classicFinderPaper,classicFinderTotals,classicFinderRows,finderAction,finderNotice} from './mikyal-classic-finder-paper.js';
 import {postedAverageBaseCost,readCountDamageUnits} from './mikyal-classic-count-details.js';
@@ -2284,9 +2284,10 @@ async function syncView(ctx) {
   const perms=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms;
   const mayServer=()=>active()&&can(perms(),'users.manage');
   const mayAudit=()=>active()&&(can(perms(),'reports.view_cost')||mayServer());
+  const mayTeam=()=>active()&&business?.roles?.includes('owner')===true;
   const mayInvoice=kind=>active()&&['sale','purchase'].includes(kind)&&(can(perms(),kind==='sale'?'sales.create':'purchases.create')||can(perms(),'reports.view')||can(perms(),'reports.view_cost'));
   if(!business||!active())return h('div',{},top(mkText('المزامنة','Sync')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من المنشأة والسجل.','Could not verify the business and log.')));
-  return mountOperationLogs({onLanguage:(_lang,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-logs'));},ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,retry:SY.retry,applyTheme:()=>document.getElementById('themebtn')?.click()});
+  return mountOperationLogs({onLanguage:(_lang,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-logs'));},ctx,business,actor,device:()=>SY.state.device,deviceBlocked:()=>SY.state.deviceBlocked,mode:['local','server','audit','personal','team','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayTeam,mayInvoice,read:rpc,select:dbSelect,local:SY.list,retry:SY.retry,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }
 const logDate=(s,language)=>Number.isFinite(Date.parse(s))?new Date(s).toLocaleString(language==='en'?'en-GB':'ar'):'—';
 const logDirection=s=>s?h('bdi',{dir:'auto'},s):'';
@@ -2412,11 +2413,50 @@ async function settings(ctx){
   const shopOwner=canU&&ctx.businesses.find(x=>x.id===biz)?.roles?.includes('owner')===true;
   const marginPanel=shopOwner?ownerMarginPanel({business:biz,lang:currentLanguage,read:rpc,active:logScope}):null;
   if(marginPanel)copy.bind(marginPanel.localize);
+  const deviceRows=h('div',{class:'mk-work-device-rows','aria-live':'polite'});
+  const deviceZone=ctx.businesses.find(x=>x.id===biz)?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const lastDeviceTime=value=>{
+    if(!value||!Number.isFinite(Date.parse(value)))return T('غير متوفر','Unavailable');
+    const fmt=zone=>new Date(value).toLocaleString(T('ar','en-GB'),{timeZone:zone,timeZoneName:'short'});
+    try{return fmt(deviceZone);}catch{return fmt('UTC');}
+  };
+  let busyDevices=false;
+  const showDevices=h('button',{type:'button',class:'btn sec',onclick:()=>loadDevices()},N('اعرض الأجهزة المسجّلة','Show registered devices'));
+  async function loadDevices(){
+    if(!logScope()||busyDevices)return;busyDevices=true;const finish=actionBusy(showDevices);
+    deviceRows.replaceChildren(h('p',{role:'status'},T('جارٍ قراءة الأجهزة…','Loading devices…')));
+    try{
+      const rows=await rpc('list_mikyal_devices_v1',{p_business:biz,p_team:shopOwner});
+      if(!logScope())return;
+      if(!Array.isArray(rows)||rows.length>100||rows.some(x=>!x||!validPartyAccountId(x.id)||typeof x.active!=='boolean'))throw Error('DEVICE_LIST_UNVERIFIED');
+      if(!rows.length)return deviceRows.replaceChildren(h('p',{role:'status'},T('ما في أجهزة مسجّلة.','No registered devices.')));
+      deviceRows.replaceChildren(...rows.map(row=>{
+        const identity=row.name||T('جهاز بلا اسم','Unnamed device');
+        const current=row.id===SY.state.device;
+        const stop=h('button',{type:'button',class:'btn sec bad',onclick:async ev=>{
+          const b=ev.currentTarget;clearActionIssue(b);
+          if(!logScope()||!(await ask(T('توقف مزامنة هذا الجهاز؟ العمليات المحفوظة عليه بتظل موجودة، بس ما بتنبعت. هاد مش تسجيل خروج عن بعد.','Stop this device from syncing? Saved work stays on it but will not send. This does not sign out the device.')))||!logScope())return;
+          const end=actionBusy(b);
+          try{
+            const done=await rpc('revoke_mikyal_device_v1',{p_business:biz,p_device:row.id,p_current:SY.state.device||null});
+            if(!logScope())return;
+            if(done?.id!==row.id||!done.revoked_at||!Number.isFinite(Date.parse(done.revoked_at)))throw Error('DEVICE_STATUS_UNVERIFIED');
+            if(current){SY.state.deviceBlocked=true;window.dispatchEvent(new CustomEvent('syncstate'));}
+            await loadDevices();
+          }catch{if(logScope())actionIssue(b,T('ما تأكّدنا من إيقاف الجهاز.','Could not confirm the device was disabled.'),T('حدّث القائمة قبل ما تعيد المحاولة.','Refresh the list before retrying.'));}
+          finally{end?.();}
+        }},T('أوقف المزامنة','Stop syncing'));
+        return h('div',{class:'mk-work-member'},h('div',{},h('strong',{},identity),h('p',{class:'muted'},[current?T('هالجهاز','This device'):null,row.account||null,row.active?T('مسجّل','Registered'):T('موقوف','Disabled')].filter(Boolean).join(' · ')),h('p',{class:'muted'},T('آخر ظهور: ','Last seen: '),h('bdi',{},lastDeviceTime(row.last_seen)))),row.active?stop:null);
+      }));
+    }catch{if(logScope())deviceRows.replaceChildren(h('p',{role:'status'},T('ما قدرنا نتحقق من الأجهزة.','Could not verify the devices.')));}
+    finally{busyDevices=false;finish?.();}
+  }
   const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading(N('مساحة العمل','Workspace'),N('الإعدادات','Settings'),N('المستخدمون، بيانات الفاتورة وأدوات المنشأة.','Users, invoice details and business tools.'),'settings'),
     h('div',{class:'mk-settings-grid'},languagePanel,marginPanel?.panel,membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
       canU?serverLogCard(copy,biz,mayServerLog):null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard(copy,biz,mayAuditLog):null,
       (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard(copy):null,
       h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),
+        showDevices,deviceRows,
         h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await ask(T(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`,`${waiting} ${waiting===1?'operation has':'operations have'} not been sent yet. If this device’s data is cleared after you sign out, they could be lost. Continue?`))))return;doLogout();}},N('تسجيل الخروج','Sign out')))));
   copy.mount(work);return work;
 }

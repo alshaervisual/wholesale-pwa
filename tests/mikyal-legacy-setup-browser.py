@@ -40,9 +40,10 @@ def suite(chrome,origin,theme):
         calls.append((name,actor,raw)); perms=P if actor==A else ['sales.create','sync.use']; perms=[x for x in perms if x!='inventory.adjust' or not st['remove_adjust']]
         if name=='token':
             who={EMAIL:A,OTHER:B}.get(raw.get('email'))
-            if not who or raw.get('password')!='synthetic-password':r.fulfill(status=400,json={'message':'بيانات الدخول غير صحيحة'});return
+            if not who or raw.get('password')!='synthetic-password':r.fulfill(status=400,json={'message':'بيانات الدخول غير صحيحة','code':'invalid_credentials'});return
             result={'user':{'id':who},'access_token':who,'refresh_token':who,'expires_in':3600}
         elif name=='recover':result={}
+        elif name=='logout':assert actor and parse_qs(u.query)=={'scope':['local']};r.fulfill(status=204,body='');return
         elif name=='signup':
             if not st['signup']:r.fulfill(status=422,json={'message':'إنشاء الحساب غير متاح الآن'});return
             result={'user':{'id':'signup-fixture'}}
@@ -112,12 +113,12 @@ def suite(chrome,origin,theme):
     p.set_viewport_size({'width':320,'height':640});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');expect(p.locator('#loginbtn')).to_be_in_viewport();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'entry-narrow-{theme}.png',animations='disabled')
     p.set_viewport_size({'width':1180,'height':840});expect(p.locator('#loginbtn')).to_be_in_viewport();p.screenshot(path=out/f'entry-wide-{theme}.png',animations='disabled');p.set_viewport_size({'width':390,'height':880})
     p.locator('#pw-eye').click();expect(p.locator('#pw')).to_have_attribute('type','text');p.locator('#pw-eye').click();expect(p.locator('#pw')).to_have_attribute('type','password')
-    p.locator('#forgot').click();assert not [x for x in calls if x[0]=='recover'];p.locator('#email').fill(EMAIL);p.locator('#forgot').click();expect(p.get_by_text('إن كان البريد مسجّلاً',exact=False)).to_be_visible()
-    p.locator('#authswitch').click();expect(p.locator('#pw')).to_have_attribute('autocomplete','new-password');p.locator('#email').fill(NEW);p.locator('#pw').fill('synthetic-password');p.locator('#loginbtn').click();expect(p.get_by_text('إنشاء الحساب غير متاح الآن')).to_be_visible()
+    p.locator('#forgot').click();assert not [x for x in calls if x[0]=='recover'];p.locator('#email').fill(EMAIL);p.locator('#forgot').click();expect(p.get_by_text('إذا البريد مسجّل',exact=False)).to_be_visible()
+    p.locator('#authswitch').click();expect(p.locator('#pw')).to_have_attribute('autocomplete','new-password');p.locator('#email').fill(NEW);p.locator('#pw').fill('synthetic-password');p.locator('#loginbtn').click();expect(p.get_by_text('ما قدرنا نكمل الطلب.',exact=False)).to_be_visible()
     st['signup']=True;p.locator('#loginbtn').click();expect(p.get_by_role('heading',name='تسجيل الدخول')).to_be_visible();expect(p.get_by_text('تم إنشاء الحساب.',exact=False)).to_be_visible()
     def login(em,pw='synthetic-password'):
         p.locator('#email').fill(em);p.locator('#pw').fill(pw);p.locator('#loginbtn').click()
-    login(EMAIL,'wrong-password');expect(p.get_by_text('بيانات الدخول غير صحيحة')).to_be_visible();login(EMAIL)
+    login(EMAIL,'wrong-password');expect(p.get_by_text('البريد أو كلمة المرور غير صحيحة.',exact=False)).to_be_visible();login(EMAIL)
     expect(p.get_by_role('heading',name='إعداد منشأتك')).to_be_visible();expect(p.locator('.mk-entry-setup')).to_be_visible();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'legacy-setup-{theme}.png',animations='disabled');p.locator('#bname').fill('   ');p.locator('#createbiz').click();assert not [x for x in calls if x[0]=='create_business'];p.locator('#bname').fill('محل تجريبي');p.locator('#createbiz').click()
     expect(p.locator('#store-card')).to_be_visible();expect(p.locator('.mk-settings-workspace')).to_be_visible();expect(p.get_by_text('الجهاز: '+DEV)).to_be_visible();p.evaluate('document.fonts.ready');p.screenshot(path=out/f'legacy-settings-{theme}.png',animations='disabled')
     nav=p.get_by_role('navigation',name='التنقل الرئيسي');expect(nav).to_be_visible();expect(nav.locator(':scope > *')).to_have_count(4)
