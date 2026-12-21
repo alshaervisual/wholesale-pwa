@@ -1,3 +1,4 @@
+import {ownerMarginPanel} from './mikyal-margin-review.js';
 import {actionIssue} from './mikyal-action-feedback.js';
 import {classicStatementExportPaper,statementIdentity,issuerDetails} from './mikyal-statement-export-paper.js';
 import {classicFinderPaper,classicFinderTotals,classicFinderRows,finderAction,finderNotice} from './mikyal-classic-finder-paper.js';
@@ -2285,7 +2286,7 @@ async function syncView(ctx) {
   const mayAudit=()=>active()&&(can(perms(),'reports.view_cost')||mayServer());
   const mayInvoice=kind=>active()&&['sale','purchase'].includes(kind)&&(can(perms(),kind==='sale'?'sales.create':'purchases.create')||can(perms(),'reports.view')||can(perms(),'reports.view_cost'));
   if(!business||!active())return h('div',{},top(mkText('المزامنة','Sync')),h('p',{role:'alert'},mkText('ما قدرنا نتحقق من المنشأة والسجل.','Could not verify the business and log.')));
-  return mountOperationLogs({onLanguage:(_lang,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-logs'));},ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,applyTheme:()=>document.getElementById('themebtn')?.click()});
+  return mountOperationLogs({onLanguage:(_lang,sheet)=>{sheet.close();window.dispatchEvent(new Event('mikyal:refresh-logs'));},ctx,business,actor,device:()=>SY.state.device,mode:['local','server','audit','revisions'].includes(path)?path:'history',kind,id,active,mayAudit,mayServer,mayInvoice,read:rpc,select:dbSelect,local:SY.list,retry:SY.retry,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }
 const logDate=(s,language)=>Number.isFinite(Date.parse(s))?new Date(s).toLocaleString(language==='en'?'en-GB':'ar'):'—';
 const logDirection=s=>s?h('bdi',{dir:'auto'},s):'';
@@ -2408,8 +2409,11 @@ async function settings(ctx){
   });
   const languagePanel=h('section',{class:'mk-work-panel mk-settings-language','aria-labelledby':'mk-settings-language-title'},
     h('div',{class:'mk-settings-language-copy'},h('h2',{id:'mk-settings-language-title'},N('لغة التطبيق','App language')),h('p',{class:'muted'},N('العربية','English'))),language);
+  const shopOwner=canU&&ctx.businesses.find(x=>x.id===biz)?.roles?.includes('owner')===true;
+  const marginPanel=shopOwner?ownerMarginPanel({business:biz,lang:currentLanguage,read:rpc,active:logScope}):null;
+  if(marginPanel)copy.bind(marginPanel.localize);
   const work=h('div',{class:'mk-workspace mk-settings-workspace'},workspaceHeading(N('مساحة العمل','Workspace'),N('الإعدادات','Settings'),N('المستخدمون، بيانات الفاتورة وأدوات المنشأة.','Users, invoice details and business tools.'),'settings'),
-    h('div',{class:'mk-settings-grid'},languagePanel,membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
+    h('div',{class:'mk-settings-grid'},languagePanel,marginPanel?.panel,membersPanel,canU?await storeCard(copy,run):null,canU?saleSignatureCard(B(),copy):null,
       canU?serverLogCard(copy,biz,mayServerLog):null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard(copy,biz,mayAuditLog):null,
       (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard(copy):null,
       h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),

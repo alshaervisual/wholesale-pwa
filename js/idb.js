@@ -34,6 +34,18 @@ export async function replaceAll(store, vals) { const t = (await db()).transacti
 export const kvGet = async k => (await get('kv', k))?.value;
 export const kvSet = (k, value) => put('kv', { key: k, value });
 
+// Remove cost fields left by older releases from this cashier's own saved sale results.
+export async function redactCashierSaleResults(business,actor,active){
+  const d=await db();if(!active())return false;
+  const t=d.transaction('outbox','readwrite'),r=t.objectStore('outbox').openCursor();
+  r.onsuccess=()=>{const c=r.result;if(!c)return;if(!active()){t.abort();return;}
+    const x=c.value;if(x.type==='sale'&&x.business_id===business&&x.actor_id===actor&&x.result&&typeof x.result==='object'){
+      const {cogs,profit,reallocated,manual_override,...result}=x.result;
+      if([cogs,profit,reallocated,manual_override].some(v=>v!==undefined))c.update({...x,result});
+    }c.continue();};
+  return await new Promise((resolve,reject)=>{t.oncomplete=()=>resolve(true);t.onabort=()=>resolve(false);t.onerror=()=>reject(t.error);});
+}
+
 export const CATALOG_STORES = STORES.slice(2);
 // A catalog and its authorization marker are one snapshot, including across tabs.
 export async function replaceCatalog(rows, metadata, active) {

@@ -1,3 +1,4 @@
+import {needsMarginReview,marginReviewControls} from './mikyal-margin-review.js';
 import {currentLanguage,mkText} from './mikyal-more.js';
 import {h, loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
@@ -94,7 +95,7 @@ export function localLogRows(rows,scope){
 export function serverLogRows(rows){
   if(!Array.isArray(rows)||rows.length>100||rows.some(x=>!x||!presentTime(x.received_at)||!stringOk(x.type)||!Object.hasOwn(serverStatus,x.status)))throw Error('SERVER_LOG_UNVERIFIED');return rows;
 }
-export function mountOperationLogs({onLanguage,ctx,business,actor,device,mode,kind,id,active,mayAudit,mayServer,mayInvoice,read,select,local,applyTheme}){
+export function mountOperationLogs({onLanguage,ctx,business,actor,device,mode,kind,id,active,mayAudit,mayServer,mayInvoice,read,select,local,retry,applyTheme}){
   const language=currentLanguage(),T=(ar,en)=>mkText(ar,en,language),L=ar=>T(ar,english[ar]??ar),status=pair=>[L(pair[0]),pair[1]];
   const {frame,header,body,more}=reportFrame({ctx,business,applyTheme,language,onLanguage,modifier:'mk-operation-logs'});
   const lifetime=new AbortController(),signal=lifetime.signal;let request;const here=r=>active()&&!signal.aborted&&(!r||r===request&&!r.signal.aborted);
@@ -105,7 +106,14 @@ export function mountOperationLogs({onLanguage,ctx,business,actor,device,mode,ki
   if(mode!=='revisions')body.append(h('nav',{class:'mp-tabs mp-profile-tabs mp-log-tabs','aria-label':T("مصادر السجل","Log sources")},sections.map(([key,label])=>h('a',{href:url(key),'aria-current':mode===key?'page':null},label))));body.append(area);
   const detail=h('dialog',{class:'mp-picker-sheet mp-register-period mp-inv-report-sheet mp-profile-period',dir:frame.dir,'aria-labelledby':'mp-log-dialog-title'});frame.append(detail);
   const reasonText=x=>(Object.hasOwn(reasons,x.error_code)?L(reasons[x.error_code]):'')||(stringOk(x.error)?x.error:T("ما وصل سبب مفصّل لهالعملية.","No detailed reason was provided."));
-  function showReason(x){detail.replaceChildren(h('header',{},h('h2',{id:'mp-log-dialog-title'},T("مراجعة عملية محلية","Review a local operation")),action(T("إغلاق","Close"),()=>detail.close(),'x')),h('p',{},reasonText(x)),note(T("قراءة السبب ما بتعيد إرسال العملية.","Viewing the reason does not send the operation again.")));detail.showModal();}
+  function showReason(x){
+    detail.replaceChildren(h('header',{},h('h2',{id:'mp-log-dialog-title'},T('مراجعة عملية محلية','Review a local operation')),action(T('إغلاق','Close'),()=>detail.close(),'x')),
+      needsMarginReview(x)?marginReviewControls({op:x,lang:()=>language,read,business:business.id,active:()=>here()&&detail.open,retry:async op=>{
+        const latest=(await local()).find(row=>row.op_id===op.op_id&&needsMarginReview(row));if(!latest||!here()||!detail.open)throw Error('OPERATION_CHANGED');
+        if(!await retry?.(latest))throw Error('OPERATION_CHANGED');detail.close();
+      }}):h('p',{},reasonText(x)),note(T('قراءة السبب ما بتعيد إرسال العملية.','Viewing the reason does not send the operation again.')));
+    detail.showModal();
+  }
   const dashboard=()=>area.replaceChildren(list(card(T("هذا الجهاز","This device"),T("عمليات هذا الجهاز للمنشأة المختارة","Operations on this device for the selected business"),'package',null,url('local')),mayServer()?card(T("وصل لمكيال","Received by Mikyal"),T("آخر العمليات الواردة من الأجهزة","Latest operations received from devices"),'file-text',null,url('server')):null,mayAudit()?card(T("سجل التدقيق","Audit log"),T("التعديلات والأحداث المسموح بقراءتها","Changes and events you have permission to see"),'check',null,url('audit')):null,mayInvoice('sale')||mayInvoice('purchase')?card(T("تاريخ نسخة الفاتورة","Invoice revision history"),T("قراءة النسخ المتعاقبة فقط","Read-only revision history"),'receipt',null,url('revisions')):null),note(T("وصول العملية مش معناه إنها تسجّلت. مجموع الحسابات بتلاقيه بالتقارير.","A received operation may not have been recorded yet. See Reports for account totals.")));
   function picker(){area.replaceChildren(list(mayInvoice('sale')?card(T("اختَر فاتورة بيع","Choose a sales invoice"),T("افتح الفاتورة وبعدين سجل التعديلات","Open the invoice, then view its revision history"),'receipt',null,findPath('sale')):null,mayInvoice('purchase')?card(T("اختَر فاتورة شراء","Choose a purchase invoice"),T("افتح الفاتورة وبعدين سجل التعديلات","Open the invoice, then view its revision history"),'receipt',null,findPath('purchase')):null),note(T("ما في فاتورة محددة للعرض. اختَر الفاتورة من سجلها أولاً.","No invoice selected. Choose one in the invoice register first.")));}
   async function load(){

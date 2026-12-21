@@ -1,4 +1,5 @@
 import {actionIssue} from './mikyal-action-feedback.js';
+import {needsMarginReview,marginReviewControls} from './mikyal-margin-review.js';
 import {mikyalMark,pilotNav,pilotMore,salesRoute} from './mikyal-pilot-ui.js';
 import { warehouseLabel,h,today, norm, errText } from './util.js';
 import { iconEl as icon } from './icons.js';
@@ -357,12 +358,21 @@ export function mountSale(container, ctx, {
     const kind = op.status;
     const confirmed=kind==='processed' && !!op.result?.id;
     const key = confirmed ? 'posted' : kind==='conflict' ? 'review' : kind==='rejected' ? 'rejected' : kind==='discarded' ? 'discarded' : statusError || kind==='processed' ? 'storedUnknown' : kind==='sending' ? 'sending' : 'queued';
-    if (node.receipt.dataset.state !== key || node.receipt.dataset.doc !== (op.result?.doc_no || '') || node.receipt.dataset.network !== String(network())) {
+    const margin=needsMarginReview(op)&&access()?.includes('cashier.workspace');
+    if (node.receipt.dataset.state !== key || node.receipt.dataset.doc !== (op.result?.doc_no || '') || node.receipt.dataset.network !== String(network()) || node.receipt.dataset.operation !== op.op_id) {
+      node.receipt.dataset.operation=op.op_id;
       node.receipt.dataset.state=key; node.receipt.dataset.doc=op.result?.doc_no || ''; node.receipt.dataset.network=String(network());
-      node.statusTitle.replaceChildren(...[icon(confirmed ? 'circle-check' : ['review','rejected','discarded'].includes(key) ? 'triangle-alert' : 'info'),t[key],confirmed && op.result.doc_no ? h('bdi',{},`#${op.result.doc_no}`) : null].filter(x=>x!=null));
+      node.statusTitle.replaceChildren(...[icon(confirmed ? 'circle-check' : ['review','rejected','discarded'].includes(key) ? 'triangle-alert' : 'info'),margin?(lang==='ar'?'موافقة المالك مطلوبة':'Owner approval needed'):t[key],confirmed && op.result.doc_no ? h('bdi',{},`#${op.result.doc_no}`) : null].filter(x=>x!=null));
       node.resultNote.replaceChildren(...[confirmed && typeof op.result.total === 'number' ? amount(op.result.total,currency) : null,
         confirmed && op.result.reallocated?.length ? h('span',{},lang==='ar' ? 'أعاد الخادم احتساب كلفة فواتير لاحقة بسبب تاريخ هذه الفاتورة.' : 'The server recalculated later invoice costs because of this sale’s date.') : null,
-        ['review','rejected'].includes(key) && lang==='ar' && op.error_code ? h('span',{},errText({message:op.error_code})) : null].filter(Boolean));
+        !margin && ['review','rejected'].includes(key) && lang==='ar' && op.error_code ? h('span',{},errText({message:op.error_code})) : null].filter(Boolean));
+      if(margin){
+        const source=op;
+        node.resultNote.append(marginReviewControls({op:source,lang:()=>lang,read,business:biz,active:()=>!dead&&op?.op_id===source.op_id&&!guard(),retry:async old=>{
+          const next=await sync.retry(old);if(!next||dead||op?.op_id!==old.op_id)return;
+          op=next;updateResult();Promise.resolve().then(()=>sync.flush()).then(refreshResult,refreshResult);
+        }}));
+      }
       node.resultActions.replaceChildren(...[
         confirmed && network() ? button(t.output, e=>openPosted(e.currentTarget),'mk-secondary',{},'receipt') : null,
         !confirmed ? link(t.sync,'#/sync','mk-secondary','refresh-cw') : null,

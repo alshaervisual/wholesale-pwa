@@ -640,3 +640,9 @@ input[type="search"]::-webkit-search-cancel-button{
 .mk-settings-language .mk-settings-language-copy h2{font-size:1rem;line-height:1.4}
 .mk-settings-language .mk-settings-language-copy p{font-size:.8125rem}
 .mk-settings-language .mk-settings-language-switch{flex:none;min-inline-size:44px;min-block-size:44px;font-weight:750}
+
+.mk-margin-owner{grid-column:1/-1}
+.mk-margin-owner .mk-margin-request{margin-block:10px}
+.mk-margin-request .mk-margin-lines{padding-inline-start:18px}
+.mk-margin-request .mk-margin-lines li>div{display:flex;flex-wrap:wrap;gap:4px 12px}
+.mk-margin-cashier>.mk-work-actions{margin-block:8px}

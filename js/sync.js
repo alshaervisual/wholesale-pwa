@@ -126,6 +126,8 @@ export async function pull() {
   }
   const written=await D.replaceCatalog(rows,{permissions:p.permissions,last_pull:p.server_time,mikyal_sale_access:{business,user,permissions:Array.isArray(p.permissions)?p.permissions:[]}},()=>same(a));
   if(!written||!same(a))return;
+  if(p.permissions?.includes('cashier.workspace'))await D.redactCashierSaleResults(business,user,()=>same(a));
+  if(!same(a))return;
   // Keep the in-memory authorization identity stable when a periodic pull changes nothing.
   const nextAccess = Array.isArray(p.permissions) ? [...new Set(p.permissions)].sort() : null;
   if (!nextAccess) S.pullAccess = null;
