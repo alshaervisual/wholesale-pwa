@@ -1,0 +1,67 @@
+/* Notices guide the next step without becoming another card. Keep status semantics and actions. */
+:root{
+  --mk-notice-ink:var(--ink,var(--text-primary));
+  --mk-notice-info:var(--info,var(--text-secondary));
+  --mk-notice-error:var(--neg,var(--error-fg));
+  --mk-notice-warn:var(--warn,var(--warning-fg));
+  --mk-notice-ok:var(--pos,var(--success-fg));
+}
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,p[role=alert]),
+:root :is(.mcf-notice,.rdp-notice,.mp-info,.mp-offline,.mk-reg-info,.ms-board-info,.ms-warning,.pricing-notice,.mk-ops-warning,.mk-work-notice,.alert,.mk-copy-notice,.mse-art-status,.mse-share-note,.mp-report-export-note,.mk-ops-info,.mp-detail-status,.mk-count-estimate-note,#lk-info),
+:root :is(.mp-status,.ms-result):is([data-state=rejected],[data-state=conflict],[data-state=review],[data-state=unknown]){
+  background:transparent;
+  box-shadow:none;
+  border:0;
+  border-inline-start:2px solid var(--mk-notice-accent,var(--mk-notice-info));
+  border-radius:0;
+  padding-block:4px;
+  padding-inline:9px 2px;
+  color:var(--mk-notice-ink);
+  font-weight:500;
+  line-height:1.6;
+}
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,p[role=alert],.alert.err,.pricing-notice[data-tone=error],.mp-status[data-state=rejected],.ms-result[data-state=rejected],.mse-art-status[data-phase=failed],.mcf-notice[data-phase=error],.rdp-notice[data-phase=failed]){
+  --mk-notice-accent:var(--mk-notice-error);
+}
+:root :is(.mp-correction-warning,.ms-warning,.mk-ops-warning,.alert.warn,.mp-offline,.mcf-notice[data-phase=offline],.rdp-notice[data-phase=offline],.mp-status[data-state=unknown],.ms-result:is([data-state=conflict],[data-state=review])){
+  --mk-notice-accent:var(--mk-notice-warn);
+}
+:root .mk-work-notice{--mk-notice-accent:var(--mk-notice-ok)}
+:root :is(.rdp-notice,.mcf-notice,.mp-info,.mp-offline,.pricing-notice,.mk-ops-warning,.mk-work-notice,.alert,.mk-reg-info)>svg{
+  color:var(--mk-notice-accent,var(--mk-notice-info));
+  flex:none;
+}
+:root .mcf-notice .mcf-mark{
+  background:none;
+  border:0;
+  inline-size:18px;
+  block-size:18px;
+  color:var(--mk-notice-accent,var(--mk-notice-info));
+}
+:root :is(.mk-action-error,.mk-catalog-error,.mk-link-error,.mk-board-error,.mp-register-error,.mp-validation,.ms-error,.mk-copy-notice,.mse-art-status,.mse-share-note,.mp-report-export-note):empty{display:none}
+/* Floating messages need an opaque, neutral surface for legibility over any page. */
+:root .toast:is(.error,.warn,.info,.ok){
+  color:var(--mk-notice-ink);
+  background:var(--paper,var(--bg-surface));
+  border:1px solid var(--rule,var(--border-default));
+  border-inline-start:2px solid var(--mk-notice-accent,var(--mk-notice-info));
+  box-shadow:var(--shadow-sm);
+}
+:root .toast.error{--mk-notice-accent:var(--mk-notice-error)}
+:root .toast.warn{--mk-notice-accent:var(--mk-notice-warn)}
+:root .toast.ok{--mk-notice-accent:var(--mk-notice-ok)}
+:root .toast:is(.error,.warn,.info,.ok)>.ic{color:var(--mk-notice-accent,var(--mk-notice-info))}
+/* Keep receipt and queue links usable without painting the entire status in red or amber. */
+:root .ms-result:is([data-state=review],[data-state=rejected],[data-state=discarded])>.ms-result-title,
+:root .mk-home-board .mk-board-queue-banner:is(.warn,.pending),
+:root .mk-admin-sheet .mk-admin-form>.u-hint:not(:empty),
+:root .hint.err{
+  background:transparent;
+  color:var(--mk-notice-ink);
+  border:0;
+  border-inline-start:2px solid var(--mk-notice-accent,var(--mk-notice-info));
+  border-radius:0;
+  padding-inline-start:9px;
+}
+:root .ms-result:is([data-state=review],[data-state=rejected],[data-state=discarded])>.ms-result-title{--mk-notice-accent:var(--mk-notice-error);font-weight:600}
+:root :is(.mk-board-queue-banner.warn,.hint.err){--mk-notice-accent:var(--mk-notice-warn)}

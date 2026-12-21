@@ -73,5 +73,5 @@
 .mk-action-spinner{display:inline-block;flex:none;inline-size:13px;block-size:13px;border:1.5px solid currentColor;border-inline-end-color:transparent;border-radius:50%}
 @media(prefers-reduced-motion:no-preference){.mk-action-spinner{animation:mk-action-rotate .86s linear infinite}}
 @keyframes mk-action-rotate{to{transform:rotate(1turn)}}
-.mk-action-error{display:block;flex:0 0 100%;grid-column:1/-1;max-inline-size:100%;margin:.35rem 0 0;padding:.6rem .75rem;border-inline-start:2px solid currentColor;border-radius:var(--r-control,10px);background:var(--neg-soft,var(--bg-subtle));color:var(--neg,var(--error-fg));font-size:.875rem;line-height:1.5;overflow-wrap:anywhere;text-align:start}
+.mk-action-error{display:block;flex:0 0 100%;grid-column:1/-1;max-inline-size:100%;margin:.35rem 0 0;font-size:.875rem;line-height:1.5;overflow-wrap:anywhere;text-align:start}
 :where(.row,.mk-ops-actions,.mp-review-actions,.ms-pilot-dialog-actions,.mk-action-row,.inv-downloads,.inv-local-share,.inv-recipients):has(>.mk-action-error){flex-wrap:wrap}

@@ -2,7 +2,10 @@
 const pending = new WeakMap(), problems = new WeakMap();
 let nextId = 0;
 const element = (tag, css) => Object.assign(document.createElement(tag),{className:css});
-const english = button => (button.closest('[lang]')?.lang||document.documentElement.lang).toLowerCase().startsWith('en');
+const english = button => {
+  const local=button.closest('[lang],[dir=ltr],[dir=rtl]');
+  return local?.lang?local.lang.toLowerCase().startsWith('en'):local?.dir==='ltr';
+};
 const choice = (button,ar,en) => english(button)?en:ar;
 function describe(button,id,add){
   const existing=(button.getAttribute('aria-describedby')||'').trim().split(/\s+/).filter(Boolean);
