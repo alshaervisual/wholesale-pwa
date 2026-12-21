@@ -1,4 +1,4 @@
-import {ownerMarginPanel} from './mikyal-margin-review.js';
+import {ownerMarginPanel,needsMarginReview} from './mikyal-margin-review.js';
 import {actionBusy,actionIssue,clearActionIssue} from './mikyal-action-feedback.js';
 import {classicStatementExportPaper,statementIdentity,issuerDetails} from './mikyal-statement-export-paper.js';
 import {classicFinderPaper,classicFinderTotals,classicFinderRows,finderAction,finderNotice} from './mikyal-classic-finder-paper.js';
@@ -176,7 +176,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
   if(!inv||inv.id!==id||inv.kind!==kind||!Array.isArray(inv.items)){if(scope?.onError)return scope.onError();throw Error('ما قدرنا نتحقق من تفاصيل الفاتورة.');}
   const permissions=()=>SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:appCtx.perms;
   const mayReturn=()=>same()&&!!device&&SY.state.device===device&&can(permissions(),kind==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
-  const canReverse=()=>mayReturn()&&kind==='sale'&&can(permissions(),'documents.reverse'); const canEditDoc=mayReturn()&&can(permissions(),'documents.edit'); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
+  const cashierOwnActions=()=>kind==='sale'&&can(permissions(),'cashier.sales_actions');
+  const canReverse=()=>mayReturn()&&kind==='sale'&&(cashierOwnActions()||can(permissions(),'documents.reverse')); const canEditDoc=mayReturn()&&(cashierOwnActions()||can(permissions(),'documents.edit')); const isOld = scope?.present ? !!inv.superseded_by : String(inv.doc_no).includes('~'); const canPay = can(appCtx.perms, 'finance.manage') && inv.party_id && Number(inv.outstanding) > 0.005; const paidAmt = Math.max(0, Number(inv.total) - Number(inv.outstanding));
   let m;
   const returnLocale=(scope?.classicLocale||scope?.lang)==='en'?'en':'ar',R=(ar,en)=>mkText(ar,en,returnLocale);
   const legacyPayControl = canPay && !scope?.classicLocale ? (() => { const amt = numInput({ kind: 'money', value: String(Number(inv.outstanding)), attrs: { id: 'inv-pay-amount' } }); const cash = sel(cat.cash.map(c => [c.id, c.name]), '', { id: 'inv-pay-cash' }); const dt = dateField(today(),'doc-date',{todayLabel:R('اليوم','Today'),yesterdayLabel:R('أمس','Yesterday')});
@@ -306,7 +307,8 @@ const showInvoice = guardOnline(async (id, kind, onChange, scope) => {
     }},R('عكس الفاتورة','Review reversal'))):null;
   const oldNote=isOld ? h('p',{class:'muted',id:'inv-old-note'},'نسخة قديمة: عُدّلت هذه الفاتورة وحلّت محلها فاتورة بنفس الرقم (انظر سجل التعديلات).') : null;
   const editControl=canEditDoc&&!isOld&&validPartyAccountId(inv.id)?h('button',{class:'btn sec',id:'inv-edit',onclick:()=>{
-    if(!mayReturn()||!can(permissions(),'documents.edit'))return;
+    if(!mayReturn()||!cashierOwnActions()&&!can(permissions(),'documents.edit'))return;
+    if(cashierOwnActions()){m.close();location.hash=invoicePath('edit','sale',inv.id,findPath('sale'));return;}
     if(kind==='purchase'){
       if(!scope?.present)m.close();
       location.hash=invoicePath('edit','purchase',inv.id,findPath('purchase'))+'&origin=purchase-detail';
@@ -1630,6 +1632,23 @@ async function finance(ctx) {
   }
   if(financeView==='customer-receipt'||(financeView==='receive'&&financeOrigin==='statement')){
     const biz=B(),actor=getSession()?.user?.id,business=ctx.businesses.find(b=>b.id===biz),parties=cat.parties.filter(row=>['customer','both'].includes(row.party_type));
+    const cashier=(SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:ctx.perms).includes('cashier.workspace');
+    if(cashier){
+      const route=location.hash,back='#/dashboard',allowed=()=>{
+        const p=SY.state.pullAccess?.business===biz?SY.state.pullAccess.permissions:[];
+        return !!actor&&getSession()?.user?.id===actor&&B()===biz&&location.hash===route&&!!SY.state.device&&!SY.state.deviceBlocked&&['sales.create','sync.use','cashier.sales_actions'].every(k=>can(p,k));
+      };
+      const blocked=()=>paymentBlocked(T('قبض من عميل','Customer receipt'),T('ما قدرنا نتحقق من العملاء أو الصناديق المسموحة.','Could not verify your available customers or cash accounts.'),back,T('رجوع للرئيسية','Back to Home'));
+      if(!business||!allowed()||!navigator.onLine||financeOrigin&&financeOrigin!=='sale')return blocked();
+      try{
+        const o={signal:AbortSignal.timeout(12000)};
+        const [people,accounts]=await Promise.all([rpc('list_cashier_receipt_customers_v1',{p_business:biz},o),rpc('list_cashier_receipt_cash_accounts_v1',{p_business:biz},o)]);
+        const valid=x=>saleId(x?.id)&&x.business_id===biz&&typeof x.name==='string'&&!!x.name.trim();
+        if(!allowed()||!Array.isArray(people)||!Array.isArray(accounts)||!people.every(x=>valid(x)&&['customer','both'].includes(x.party_type))||!accounts.every(x=>valid(x)&&x.is_active===true))return blocked();
+        const start={party:saleId(financeParty)?financeParty:'',invoice:financeOrigin==='sale'&&saleId(financeFrom)?financeFrom:''};
+        return mountSupplierPayment({ledger:'customer',ctx,business,active:allowed,canPost:allowed,parties:people,cashAccounts:accounts,read:rpc,submit:SY.submit,readOp:id=>D.get('outbox',id),start,backHref:back,backLabel:['الرئيسية','Home'],applyTheme:()=>document.getElementById('themebtn')?.click()});
+      }catch{return blocked();}
+    }
     if(financeOrigin==='sale'){
       const id=financeFrom,party=financeParty,route=location.hash,back=saleId(id)?'#/sales/detail/'+id:'#/sales/list';
       const denied=(ar,eng)=>paymentBlocked(T('قبض لهذه الفاتورة','Receipt for this invoice'),T(ar,eng),back,T('رجوع للفاتورة','Back to invoice'));
@@ -2468,7 +2487,7 @@ async function settings(ctx){
       canU?serverLogCard(copy,biz,mayServerLog):null,(canU||can(ctx.perms,'reports.view_cost'))?auditCard(copy,biz,mayAuditLog):null,
       (can(ctx.perms,'catalog.manage')&&can(ctx.perms,'finance.manage')&&can(ctx.perms,'inventory.adjust'))?importCard(copy):null,
       h('section',{class:'mk-work-panel'},sectionHead(N('هالجهاز','This device'),null,'lock'),h('p',{},N('الجهاز: ','Device: '),h('bdi',{dir:'ltr'},SY.state.device||'—')),
-        showDevices,deviceRows,
+        shopOwner?showDevices:null,shopOwner?deviceRows:null,
         h('button',{type:'button',class:'btn sec bad',id:'logout',onclick:async()=>{const c=await SY.counts(),waiting=c.pending+c.sending;if(waiting&&!(await ask(T(`توجد ${waiting} عملية لم تُرسل بعد؛ الخروج قد يفقدها إن مُسحت بيانات الجهاز. متابعة؟`,`${waiting} ${waiting===1?'operation has':'operations have'} not been sent yet. If this device’s data is cleared after you sign out, they could be lost. Continue?`))))return;doLogout();}},N('تسجيل الخروج','Sign out')))));
   copy.mount(work);return work;
 }
@@ -2486,12 +2505,13 @@ async function invoices(ctx){
   if(!/^[A-Z]{3}$/.test(business.currency||''))return h('div',{},top(mkText("كاشف الفواتير","Invoice finder")),h('p',{role:'alert'},mkText("ما قدرنا نتحقق من عملة الفواتير.","Could not verify the invoice currency.")));
   if(correction){
     if(!validPartyAccountId(id))return h('div',{},top(mkText('كاشف الفواتير','Invoice finder')),h('p',{role:'alert'},mkText('معرّف الفاتورة مش صحيح.','The invoice ID is invalid.')),h('a',{href:findPath(kind)},mkText('رجوع للفواتير','Back to invoices')));
-    const mayEdit=k=>allowed(k)&&can(permissions(),'documents.edit')&&can(permissions(),k==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
+    const ownSalesActions=k=>k==='sale'&&allowed(k)&&can(permissions(),'cashier.sales_actions')&&can(permissions(),'sync.use');
+    const mayEdit=k=>ownSalesActions(k)||allowed(k)&&can(permissions(),'documents.edit')&&can(permissions(),k==='sale'?'sales.create':'purchases.create')&&can(permissions(),'sync.use');
     const canCost=()=>scope()&&can(permissions(),'reports.view_cost');
     const canFinance=()=>scope()&&can(permissions(),'finance.manage')&&can(permissions(),'documents.reverse');
     const canAllocation=()=>scope()&&['finance.manage','reports.view','reports.view_cost'].some(x=>can(permissions(),x));
-    const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.actor_id===actor&&o.device_id===SY.state.device&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)))||null:null;};
-    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,isCashier:()=>permissions().includes('cashier.workspace'),mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-correction')),applyTheme:()=>document.getElementById('themebtn')?.click()});
+    const existing=async (original,opId)=>{if(!scope())return null;const rows=await SY.list();return scope()?rows.find(o=>o.type===(kind==='sale'?'sale_edit':'purchase_edit')&&o.actor_id===actor&&o.device_id===SY.state.device&&o.payload?.invoice===original&&(opId?o.op_id===opId:['pending','sending','processed'].includes(o.status)||needsMarginReview(o)))||null:null;};
+    return mountInvoiceCorrection({ctx,business,kind,id,mode,params,active:allowed,isCashier:()=>permissions().includes('cashier.workspace'),ownSalesActions:()=>ownSalesActions(kind),openOwnActions:(active,signal,refresh)=>showInvoice(id,'sale',refresh,{biz,classicLocale:currentLanguage(),active,signal}),retry:SY.retry,discard:SY.discard,device:()=>SY.state.device,mayEdit,canFinance,canCost,canAllocation,read:rpc,select:dbSelect,existing,submit:SY.submit,onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-correction')),applyTheme:()=>document.getElementById('themebtn')?.click()});
   }
   return mountInvoiceFinder({onLanguage:()=>window.dispatchEvent(new Event('mikyal:refresh-finder')),ctx,business,active:allowed,allowed,kind,params,read:rpc,select:dbSelect,applyTheme:()=>document.getElementById('themebtn')?.click()});
 }

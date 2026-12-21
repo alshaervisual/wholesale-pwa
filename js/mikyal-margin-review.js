@@ -5,36 +5,40 @@ import {actionIssue} from './mikyal-action-feedback.js';
 const idOk=v=>typeof v==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v);
 const amountOk=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 const text=(lang,ar,en)=>lang()==='en'?en:ar;
-const stateKeys=['needs_request','pending','approved','declined','consumed','expired','unavailable'];
-export const needsMarginReview=op=>op?.type==='sale'&&op.status==='rejected'&&op.error_code==='BELOW_COST_APPROVAL_REQUIRED'&&idOk(op.payload?.id);
+const stateKeys=['needs_request','pending','approved','declined','consumed','expired','cancelled','unavailable'];
+const reviewId=op=>op?.type==='sale_edit'?op.payload?.doc?.id:op?.type==='sale'?op.payload?.id:null;
+export const needsMarginReview=op=>op?.status==='rejected'&&op.error_code==='BELOW_COST_APPROVAL_REQUIRED'&&idOk(reviewId(op));
 
 export function marginReviewControls({op,lang,read,business,active,retry}){
   if(!needsMarginReview(op))return null;
   const T=(ar,en)=>text(lang,ar,en), p=h('p',{role:'status',class:'muted'}), slot=h('div',{class:'mk-work-actions'});
   const panel=h('div',{class:'mk-margin-cashier'},p,slot);
-  let current='needs_request';
-  const hints={needs_request:()=>T('الفاتورة ما تسجّلت. هالخصم بده موافقة صاحب المحل.','The invoice is not posted. This discount needs the shop owner’s approval.'),
-    pending:()=>T('الطلب عند صاحب المحل. الفاتورة لسه ما تسجّلت.','The request is with the shop owner. The invoice is still not posted.'),
-    approved:()=>T('صاحب المحل وافق على هالفاتورة. بتقدر تعيد إرسالها متل ما هي.','The shop owner approved this invoice. You can resend it without changes.'),
-    declined:()=>T('صاحب المحل رفض الطلب. الفاتورة ما تسجّلت.','The shop owner declined. The invoice is not posted.'),
+  const edit=op.type==='sale_edit';let current='needs_request',busy=false;
+  const hints={needs_request:()=>edit?T('التعديل ما تسجّل. السعر بعد الخصم بده موافقة صاحب المحل.','The edit is not posted. This price after discount needs the shop owner’s approval.'):T('الفاتورة ما تسجّلت. هالخصم بده موافقة صاحب المحل.','The invoice is not posted. This discount needs the shop owner’s approval.'),
+    pending:()=>edit?T('الطلب عند صاحب المحل. النسخة الحالية ما تغيّرت.','The request is with the shop owner. The current invoice has not changed.'):T('الطلب عند صاحب المحل. الفاتورة لسه ما تسجّلت.','The request is with the shop owner. The invoice is still not posted.'),
+    approved:()=>edit?T('صاحب المحل وافق على هالتعديل. بتقدر تعيد إرساله متل ما هو.','The shop owner approved this edit. You can resend it without changes.'):T('صاحب المحل وافق على هالفاتورة. بتقدر تعيد إرسالها متل ما هي.','The shop owner approved this invoice. You can resend it without changes.'),
+    declined:()=>edit?T('صاحب المحل رفض التعديل. النسخة الحالية ما تغيّرت.','The shop owner declined the edit. The current invoice has not changed.'):T('صاحب المحل رفض الطلب. الفاتورة ما تسجّلت.','The shop owner declined. The invoice is not posted.'),
     expired:()=>T('انتهت الموافقة. أعد التحقق من نفس الفاتورة إذا بدك ترسل طلب جديد.','Approval expired. Recheck this invoice if you need another request.'),
     consumed:()=>T('هالموافقة استُخدمت. راجع نتيجة الفاتورة من السجل.','This approval was used. Check the invoice result in Device activity.'),
+    cancelled:()=>T('هالطلب انلغى.','This request was cancelled.'),
     unavailable:()=>T('ما قدرنا نلاقي طلب مرتبط بهالفاتورة.','No review is available for this invoice.')};
   const request=async(send)=>{
-    const result=await read('cashier_margin_status_v1',{p_business:business,p_sale:op.payload.id,p_request:send});
+    const result=await read('cashier_margin_status_v1',{p_business:business,p_sale:reviewId(op),p_request:send});
     if(!stateKeys.includes(result?.state))throw Error('MARGIN_UNVERIFIED');
     return result.state;
   };
   const btn=(label,fn)=>h('button',{class:'btn sec',type:'button',onclick:async ev=>{
-    if(!active()||!panel.isConnected)return;const button=ev.currentTarget;
+    if(!active()||!panel.isConnected||busy)return;const button=ev.currentTarget;
     if(!navigator.onLine)return actionIssue(button,T('بتحتاج إنترنت للموافقة.','Connect to the internet for approval.'),T('ارجع جرّب لما يرجع الاتصال.','Try after reconnecting.'));
+    busy=true;button.disabled=true;
     try{await fn();}catch{if(active()&&panel.isConnected)actionIssue(button,T('ما قدرنا نتحقق من الطلب.','Could not verify the request.'),T('افتح سجل الجهاز وتحقق مرة ثانية.','Open Device activity and check again.'));}
+    finally{busy=false;button.disabled=false;}
   }},label);
   function paint(){
     p.textContent=hints[current]();
     const check=btn(T('تحقّق من الموافقة','Check approval'),async()=>{const next=await request(false);if(active()&&panel.isConnected){current=next;paint();}});
     const send=btn(T('اطلب موافقة صاحب المحل','Request owner approval'),async()=>{const next=await request(true);if(active()&&panel.isConnected){current=next;paint();}});
-    const again=btn(current==='expired'?T('أعد التحقق من الفاتورة','Recheck invoice'):T('أعد إرسال نفس الفاتورة','Resend this invoice'),async()=>{
+    const again=btn(current==='expired'?T('أعد التحقق من الفاتورة','Recheck invoice'):edit?T('أعد إرسال نفس التعديل','Resend this edit'):T('أعد إرسال نفس الفاتورة','Resend this invoice'),async()=>{
       const next=await request(false);if(!active()||!panel.isConnected)return;
       if(!['approved','expired'].includes(next)){current=next;paint();return;}
       await retry?.(op);
@@ -72,12 +76,14 @@ export function ownerMarginPanel({business,lang,read,active}){
         await load();
       }catch{if(active()&&panel.isConnected)actionIssue(button,T('ما قدرنا نثبت قرارك.','Could not confirm the decision.'),T('حدّث قائمة الطلبات قبل إعادة المحاولة.','Refresh requests before retrying.'));}
       finally{busy=false;for(const b of controls.children)b.disabled=false;}
-    }},ok?T('وافق على هالفاتورة','Approve this invoice'):T('ارفض الطلب','Decline request'));
+    }},ok?(x.kind==='sale_edit'?T('وافق على هالتعديل','Approve this edit'):T('وافق على هالفاتورة','Approve this invoice')):T('ارفض الطلب','Decline request'));
     controls.append(choice(true),choice(false));
     const metric=(label,value)=>h('span',{},label,': ',format(value,x.currency));
     return h('article',{class:'card mk-margin-request'},h('h3',{},x.cashier),h('p',{class:'muted'},x.device?x.device+' · ':null,h('time',{datetime:x.requested_at},displayTime(x.requested_at,x.shop_timezone))),
+      x.kind==='sale_edit'?h('p',{},T('تعديل فاتورة ','Invoice edit '),h('bdi',{},x.original_doc_no),' · ',x.edit_reason):null,
       h('ul',{class:'mk-margin-lines'},x.lines.map(line=>h('li',{},h('strong',{},line.product,' · ',line.quantity,' ',line.unit),h('div',{},metric(T('بعد الخصم','After discount'),line.net),metric(T('التكلفة','Cost'),line.cost),metric(T('الخصم','Discount'),line.discount))))),
-      h('p',{},metric(T('المدفوع في المسودة','Payment in draft'),x.payment_total)),h('label',{},T('سبب القرار','Reason for decision'),reason),controls);
+      x.kind==='sale_edit'&&amountOk(x.original_total)&&amountOk(x.previous_paid)?h('p',{},metric(T('إجمالي الفاتورة قبل التعديل','Original total'),x.original_total),' · ',metric(T('المقبوض سابقاً','Previously received'),x.previous_paid)):null,
+      h('p',{},metric(x.kind==='sale_edit'?T('دفعة جديدة في المسودة','New payment in draft'):T('المدفوع في المسودة','Payment in draft'),x.payment_total)),h('label',{},T('سبب القرار','Reason for decision'),reason),controls);
   }
   async function load(){
     const token=++requestToken;if(!active()||!panel.isConnected)return;

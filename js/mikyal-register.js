@@ -94,6 +94,7 @@ export function mountRegister(container,ctx,{detail=null,applyTheme,focus=false,
    finally{btn.disabled=false;}
   };
   choice.append(...[current?button(t('نسخة الفاتورة','Invoice copy'),output,'mk-reg-secondary','receipt'):h('p',{class:'mk-reg-note'},t('النسخة الرسمية تحتاج فاتورة مسجّلة وحالية.','An official copy needs a verified current posted invoice.')),
+    current&&permissions().includes('cashier.sales_actions')?anchor(t('تعديل، مرتجع أو عكس','Edit, return or reverse'),'#/invoices/current/sale/'+encodeURIComponent(inv.id),'mk-reg-secondary','undo-2'):null,
     meta?.superseded_by?anchor(t('افتح النسخة التالية','Open next revision'),salesRoute('detail/'+meta.superseded_by),'mk-reg-secondary','receipt'):null,
     anchor(t('فتح كاشف الفواتير','Open invoice finder'),'#/invoices','mk-reg-secondary','search')].filter(Boolean));
   const acts=button(t('إجراءات','Actions'),e=>show(drawer,e.currentTarget),'mk-reg-secondary','chevron-down',{'aria-haspopup':'dialog'});

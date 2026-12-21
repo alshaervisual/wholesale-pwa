@@ -1,3 +1,4 @@
+import {marginReviewControls,needsMarginReview} from './mikyal-margin-review.js';
 import {actionBusy,actionIssue,clearActionIssue} from './mikyal-action-feedback.js';
 import {h,uuid,loadingSkeleton} from './util.js';
 import {currentLanguage,mkText,useLanguage} from './mikyal-more.js';
@@ -9,6 +10,8 @@ const why=T=>({
  consumed:[T('لا يمكن تعديل فاتورة الشراء',"This purchase invoice cannot be edited"),T('جزء من بضاعة الفاتورة انباع أو طلع من المخزون، فما في تعديل مباشر، حتى للسعر.',"Some items from this invoice have already been sold or moved out of stock. Even the price cannot be edited directly."),T('اعرض تفاصيل الفاتورة وراجع الحركة المرتبطة دون تغيير السجل.',"Open the invoice details to review the stock movement without changing the record.")],
  return:[T('التعديل متوقف بسبب مرتجع',"A return blocks this edit"),T('في مرتجع مسجّل على الفاتورة. طلب التعديل ما بيلغي المرتجع.',"A return is already recorded on this invoice. Editing the invoice does not undo that return."),T('راجع المرتجع قبل ما تكمل.',"Review the return before continuing.")],
  stale:[T('هذه ليست النسخة الحالية',"This is not the current version"),T('الفاتورة تغيّرت. افتح آخر نسخة عشان ما تعدّل النسخة القديمة.',"The invoice changed. Open the latest version so you do not edit an older one."),T('النسخة الأصلية محفوظة للقراءة.',"The original version remains available to read.")],
+ tender:[T('صندوق الدفعة يحتاج مراجعة المالك','The cash account needs owner review'),T('التعديل ما بغيّر صندوق الدفعة. إذا في أكثر من صندوق أو الصندوق توقف، راجع صاحب المحل.','This edit keeps the original cash account. Ask the owner if several accounts were used or the account is disabled.'),T('النسخة الحالية ما تغيّرت.','The current invoice has not changed.')],
+ otherPayment:[T('الدفعة تحتاج مراجعة المالك','The previous payment needs owner review'),T('هالتعديل بغيّر مبلغ دفعة سجّلها شخص ثاني. ما تغيّرت الفاتورة.','This would change a payment recorded by someone else. The invoice has not changed.'),T('راجع صاحب المحل قبل تعديل المبلغ.','Ask the shop owner before changing the amount.')],
  permission:[T('التعديل غير متاح',"Editing is unavailable"),T('عشان تفتح آخر نسخة وتعدّلها، بدك إنترنت وصلاحية التعديل والتسجيل.',"To open and edit the current version, you need an internet connection and permission to edit and post invoices."),T('غياب الاتصال أو الصلاحية لا يغيّر الفاتورة ولن يظهر كنجاح.',"Without the connection or permission, the invoice is not changed or marked as edited.")],
  inactive:[T('التعديل غير متاح',"Editing is unavailable"),T('هاي الفاتورة مش منشورة بنسخة حالية.',"This invoice is not a current posted version."),T('افتح الفاتورة الحالية أو راجع السجل.',"Open the current invoice or review its history.")],
  adjustment:[T('التعديل يحتاج مراجعة',"Review required before editing"),T('على فاتورة الشراء خصم مورد مستقل أو مصاريف توريد موزّعة.',"This purchase invoice has a separate supplier credit or allocated landed costs."),T('التعديل ما بنقل هالقيود تلقائياً. راجعها قبل ما تغيّر الفاتورة.',"Editing does not carry those entries over automatically. Review them before changing the invoice.")],
@@ -23,9 +26,9 @@ const ledger=(...items)=>h('dl',{class:'mp-detail-rows'},items);
 const tiles=(...items)=>h('div',{class:'mp-archive-list'},items);
 const billRow=(title,label,total,glyph='package')=>h('div',{class:'mp-archive-row mp-inv-report-row'},h('span',{class:'mp-bill-mark'},icon(glyph)),h('span',{class:'mp-bill-who'},h('strong',{},title),h('small',{},label)),h('span',{class:'mp-archive-amount'},h('strong',{},total)));
 const backSafe=(path,kind)=>typeof path==='string'&&new RegExp('^#/invoices/'+kind+'(?:\\?[^#]{0,420})?$').test(path)?path:findPath(kind);
-const changeError=code=>({HAS_RETURNS:'return',PURCHASE_CONSUMED:'consumed',ALREADY_EDITED:'stale',EDIT_CONFLICT:'changed',INVALID_INVOICE:'changed',FORBIDDEN:'permission',BACKDATE_PERMISSION_REQUIRED:'permission'})[code];
+const changeError=code=>({HAS_RETURNS:'return',PURCHASE_CONSUMED:'consumed',ALREADY_EDITED:'stale',EDIT_CONFLICT:'changed',EDIT_TENDER_REVIEW_REQUIRED:'tender',EDIT_OTHER_PAYMENT:'otherPayment',INVALID_INVOICE:'changed',FORBIDDEN:'permission',BACKDATE_PERMISSION_REQUIRED:'permission'})[code];
 const listSelect=(tbl,filters,select,opts)=>select(tbl,new URLSearchParams(filters).toString(),opts);
-export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,isCashier=()=>false,mayEdit,canFinance,canCost,canAllocation,applyTheme,read,select,submit,existing,onLanguage}){
+export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,isCashier=()=>false,ownSalesActions=()=>false,openOwnActions,retry,discard,device=()=>null,mayEdit,canFinance,canCost,canAllocation,applyTheme,read,select,submit,existing,onLanguage}){
   const language=currentLanguage(),T=(ar,en)=>mkText(ar,en,language),words=why(T),en=language==='en',dir=en?'ltr':'rtl';
   const displayDate=x=>new Intl.DateTimeFormat(en?'en-GB':'ar-PS',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC',numberingSystem:'latn'}).format(new Date(x+'T12:00:00Z'));
   const {frame,header,body,dock,more}=correctionsShell({ctx,business,applyTheme,modifier:'mk-invoice-correction-page',currentKind:kind,language,
@@ -76,7 +79,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
   function renderCurrent(){
     const sale=kind==='sale',state=restriction(inv),old=state==='stale';title([sale?T('فاتورة بيع ',"Sales invoice "):T('فاتورة شراء ',"Purchase invoice "),bdi(inv.doc_no)],[inv.party??T('بيع نقدي',"Cash sale"),' · ',displayDate(inv.date),' · ',old?T('نسخة سابقة',"Previous version"):state==='inactive'?T('فاتورة غير منشورة',"Unposted invoice"):T('النسخة الحالية',"Current version")]);
     const groups=[totals(val(old?T('إجمالي النسخة المحفوظة',"Previous version total"):T('إجمالي الفاتورة',"Invoice total"),money(inv.total)),val(T('المتبقي حسب السجل',"Recorded balance"),money(inv.outstanding))),tiles(inv.items.map(r=>billRow(r.name,[qty(r.qty),' ',r.unit,T(' · سعر الوحدة '," · Unit price "),money(r.price)],money(r.total)))),inset(T('تصحيح موثّق',"Invoice correction"),state?null:h('a',{class:'btn mp-primary mp-current-primary',href:invoiceLink('edit')},icon('file-text'),T('تعديل السعر والكمية والوحدة',"Edit prices, quantities and units")),h('p',{class:'muted'},old?T('النسخة الأصلية محفوظة للقراءة فقط.',"The original version is read-only."):T('التعديل حسب الصلاحية. تبقى النسخة الأصلية محفوظة في السجل.',"Editing depends on your permissions. The original version stays in the invoice history.")),old?go(T('افتح النسخة الحالية',"Open current version"),invoiceLink('current',inv.meta.superseded_by),'receipt'):null),inset(T('سجل الفاتورة',"Invoice history"),go(T('سجل التعديلات',"Revision history"),invoiceLink('history'),'file-text'),go(T('تفاصيل الفاتورة والطباعة والعمليات',"Invoice details, print and actions"),classic(id),'receipt'))];
-    if(isCashier())groups.splice(2,2,old?inset(T('النسخة الحالية','Current version'),go(T('افتح النسخة الحالية','Open current version'),invoiceLink('current',inv.meta.superseded_by),'receipt')):null);
+    if(isCashier())groups.splice(2,2,old?inset(T('النسخة الحالية','Current version'),go(T('افتح النسخة الحالية','Open current version'),invoiceLink('current',inv.meta.superseded_by),'receipt')):ownSalesActions()&&inv.meta.status==='posted'?inset(T('إجراءات الفاتورة','Invoice actions'),go(T('تعديل الفاتورة','Edit invoice'),invoiceLink('edit'),'file-text'),action(T('مرتجع أو عكس','Return or reverse'),()=>openOwnActions?.(()=>here()&&ownSalesActions(),signal,load),'undo-2'),inv.party_id?go(T('قبض من هالعميل','Record a customer receipt'),'#/finance/customer-receipt/'+encodeURIComponent(inv.party_id),'wallet'):null):null);
     if(sale&&!old&&inv.meta.status==='posted')groups.splice(2,0,inset(T('نسخة للزبون','Customer copy'),invoiceCopy(),h('p',{class:'muted'},T('نزّل PDF، اطبع، أو اختَر تطبيق المشاركة من جهازك.','Download a PDF, print, or choose a sharing app on your device.'))));
     if(kind==='purchase'&&stringOk(inv.supplier_invoice_no))groups.splice(1,0,ledger(val(T('مرجع المورد',"Supplier reference"),bdi(inv.supplier_invoice_no))));
     content.replaceChildren(...groups.filter(Boolean));
@@ -116,7 +119,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
     const entity=catalog.warehouses.find(x=>x.id===source.warehouse_id);if(!entity)throw Error('EDIT_WAREHOUSE');
     const walkin=kind==='sale'&&source.party_id===null,col=kind==='sale'?'sales_invoice_id':'purchase_invoice_id';
     let paid=null,previousQty=new Map(),cash=[];
-    if(walkin){if(!canFinance())throw Error('EDIT_CASH_PRIVILEGE');if(!Array.isArray(all.cash_accounts))throw Error('EDIT_CASH_SOURCE');cash=all.cash_accounts.filter(x=>x.business_id===business.id&&x.is_active&&goodId(x.id)&&stringOk(x.name));if(!cash.length)throw Error('EDIT_CASH_SOURCE');}
+    if(walkin){if(!canFinance()&&!ownSalesActions())throw Error('EDIT_CASH_PRIVILEGE');const accounts=ownSalesActions()?await read('list_cashier_receipt_cash_accounts_v1',{p_business:business.id},limit):all.cash_accounts;if(!Array.isArray(accounts))throw Error('EDIT_CASH_SOURCE');cash=accounts.filter(x=>x.business_id===business.id&&x.is_active&&goodId(x.id)&&stringOk(x.name));if(ownSalesActions()){if(!Array.isArray(source.cash_account_ids)||source.cash_account_ids.length!==1)throw Error('EDIT_TENDER_REVIEW_REQUIRED');cash=cash.filter(x=>x.id===source.cash_account_ids[0]);}if(!cash.length)throw Error(ownSalesActions()?'EDIT_TENDER_REVIEW_REQUIRED':'EDIT_CASH_SOURCE');}
     else if(canAllocation()){
       const rows=await listSelect('payment_allocations',{select:'id,business_id,allocated_amount,payment_id,'+col+',payments!payment_allocations_payment_id_business_id_fkey(id,business_id,status)',business_id:'eq.'+business.id,[col]:'eq.'+invoice.id,limit:'1000'},select,limit);paid=allocationRows(rows,invoice,business.id);
       if(kind==='sale'&&(!amountOk(invoice.paid)||Math.abs(paid-Number(invoice.paid))>.000001))throw Error('EDIT_ALLOCATIONS_CHANGED');
@@ -216,6 +219,23 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
   async function track(op,replacement){
     if(!here())return;tracked=op?.op_id||tracked;
     if(op?.status==='pending'||op?.status==='sending'){waitState(T('طلب التعديل محفوظ بانتظار الإرسال. ما تأكّد تغيير الفاتورة.',"The edit request is saved and waiting to be sent. No invoice change is confirmed."));return;}
+    if(ownSalesActions()&&needsMarginReview(op)){
+      awaiting=false;sticky.replaceChildren();title(T('موافقة المالك مطلوبة','Owner approval needed'),docText());
+      content.replaceChildren(inset(T('التعديل ما تسجّل','Edit not posted'),marginReviewControls({op,lang:()=>language,read,business:business.id,active:()=>here()&&ownSalesActions()&&tracked===op.op_id,retry:async old=>{
+        const next=await retry?.(old);if(!next||!here()||tracked!==old.op_id)return;
+        await track(next,replacement);
+      }}),action(T('ابدأ تعديل جديد','Start a new edit'),async ev=>{
+        const b=ev.currentTarget;if(!here()||tracked!==op.op_id||!discard)return;
+        const finish=actionBusy(b);clearActionIssue(b);
+        try{
+          const result=await read('cancel_cashier_edit_margin_v1',{p_business:business.id,p_sale:replacement,p_device:device()},opts());
+          if(result?.state!=='cancelled')throw Error('CANCELLATION_UNVERIFIED');
+          if(!here())return;await discard(op);tracked='';await load();
+        }catch{if(here())actionIssue(b,T('ما قدرنا نأكد إلغاء الطلب القديم.','Could not confirm that the old request was cancelled.'));}
+        finally{finish?.();}
+      },'plus')),go(T('رجوع للفاتورة','Back to invoice'),invoiceLink('current'),'receipt'));
+      return;
+    }
     if(['conflict','rejected'].includes(op?.status)){const key=changeError(op.error_code||String(op.error||'').split(':')[0]);if(key){if(key==='stale')try{inv=await readInvoice();}catch{}showBlock(key);}else{awaiting=false;sticky.replaceChildren();title(T('التعديل ما تسجّل',"Edit not posted"),docText());content.replaceChildren(note(T('مكيال رفض طلب التعديل. راجع السبب في سجل المزامنة.',"Mikyal rejected the edit request. Check the Sync log for the reason."),'warn'),go(T('افتح سجل المزامنة',"Open Sync log"),'#/sync','refresh-cw'),go(T('رجوع للفاتورة',"Back to invoice"),invoiceLink('current'),'receipt'));}return;}
     if(op?.status!=='processed'||!goodId(replacement)){waitState(T('ما قدرنا نثبت تسجيل التعديل. راجع سجل المزامنة.',"Could not verify that the edit was posted. Check the Sync log."));return;}
     try{
@@ -223,9 +243,9 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
       if(!confirmedRevision(op.result,inv,newInvoice)||oldInvoice.meta.superseded_by!==newInvoice.id)throw Error('RESULT_UNVERIFIED');
       done=true;awaiting=false;sticky.replaceChildren();title(T('تم تأكيد التعديل',"Edit confirmed"),T('تسجّلت النسخة المعدّلة في مكيال.',"The edited version is posted in Mikyal."),invoiceLink('current',newInvoice.id),T('النسخة الحالية',"Current version"));
       const payments=Array.isArray(op.result.payments)?op.result.payments:null;
-      const amountTransferred=payments?.every(x=>goodId(x.payment_id)&&amountOk(x.moved))?payments.reduce((sum,x)=>sum+Number(x.moved),0):null;
+      const amountTransferred=ownSalesActions()&&amountOk(op.result.payment_applied)?Number(op.result.payment_applied):payments?.every(x=>goodId(x.payment_id)&&amountOk(x.moved))?payments.reduce((sum,x)=>sum+Number(x.moved),0):null;
       const moneyNew=n=>money(n,newInvoice.meta.currency_code);
-      content.replaceChildren(h('span',{class:'mp-bill-state ok mp-edit-success'},icon('check'),T('النسخة الحالية · مراجعة ',"Current version · Revision ")+newInvoice.meta.edit_revision),totals(val(T('الإجمالي الجديد',"New total"),moneyNew(newInvoice.total)),val(T('باقي الفاتورة',"Balance remaining"),moneyNew(newInvoice.outstanding))),ledger(val(T('رقم الفاتورة',"Invoice number"),bdi(newInvoice.doc_no)),verified?.basis?.walkin?null:val(T('من الدفعة السابقة لهذه الفاتورة',"Previous payment applied to this invoice"),amountTransferred===null?T('غير مثبت في النتيجة',"Not confirmed in the result"):moneyNew(amountTransferred))),tiles(newInvoice.items.map(r=>billRow(r.name,[qty(r.qty),' ',r.unit],moneyNew(r.total)))),go(T('عرض سجل التعديلات',"View revision history"),invoiceLink('history',newInvoice.id),'file-text'),note(T('الفاتورة الظاهرة هون هي النسخة المسجّلة. العمليات المحلية المعلّقة ما بتظهر كتأكيد.',"This is the posted invoice version. Unsent changes are never shown here as confirmed.")));
+      content.replaceChildren(h('span',{class:'mp-bill-state ok mp-edit-success'},icon('check'),T('النسخة الحالية · مراجعة ',"Current version · Revision ")+newInvoice.meta.edit_revision),totals(val(T('الإجمالي الجديد',"New total"),moneyNew(newInvoice.total)),val(T('باقي الفاتورة',"Balance remaining"),moneyNew(newInvoice.outstanding))),ledger(val(T('رقم الفاتورة',"Invoice number"),bdi(newInvoice.doc_no)),verified?.basis?.walkin?null:val(T('من الدفعة السابقة لهذه الفاتورة',"Previous payment applied to this invoice"),amountTransferred===null?T('غير مثبت في النتيجة',"Not confirmed in the result"):moneyNew(amountTransferred))),tiles(newInvoice.items.map(r=>billRow(r.name,[qty(r.qty),' ',r.unit],moneyNew(r.total)))),ownSalesActions()?go(T('افتح الفاتورة الحالية','Open current invoice'),invoiceLink('current',newInvoice.id),'receipt'):go(T('عرض سجل التعديلات',"View revision history"),invoiceLink('history',newInvoice.id),'file-text'),note(T('الفاتورة الظاهرة هون هي النسخة المسجّلة. العمليات المحلية المعلّقة ما بتظهر كتأكيد.',"This is the posted invoice version. Unsent changes are never shown here as confirmed.")));
     }catch{if(here())waitState(T('وصل رد، لكن النسخة الجديدة لسه ما أمكن التحقق منها. راجع المزامنة أو افحص الفاتورة مجدداً.',"A response arrived, but the new version could not be verified yet. Check Sync or reopen the invoice."));}
   }
   async function load(){
@@ -242,7 +262,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
       const prior=await existing(inv.id);if(!here())return;if(prior){await track(prior,prior.payload?.doc?.id);return;}
       const src=editSource(await getEdit(),inv,business.id,kind),blocked=restriction(inv,src);if(!here())return;if(blocked){showBlock(blocked);return;}
       const basis=await getBasis(inv,src,opts());if(!mutable())return;verified={source:src,basis};renderEditor();
-    }catch(e){if(here()&&ticket===check)showBlock(e?.message==='EDIT_PURCHASE_ADJUSTMENT'?'adjustment':e?.message==='EDIT_PURCHASE_COST_SCOPE'||mode==='edit'&&!mutable()?'permission':'source');}
+    }catch(e){if(here()&&ticket===check)showBlock(e?.message==='EDIT_TENDER_REVIEW_REQUIRED'?'tender':e?.message==='EDIT_PURCHASE_ADJUSTMENT'?'adjustment':e?.message==='EDIT_PURCHASE_COST_SCOPE'||mode==='edit'&&!mutable()?'permission':'source');}
   }
   window.addEventListener('syncstate',()=>{if(!here()||!awaiting||!tracked||done||serviceRefresh)return;serviceRefresh=existing(id,tracked).then(op=>{if(op&&op.status!=='pending'&&op.status!=='sending')return track(op,op.payload?.doc?.id);}).catch(()=>{}).finally(()=>{serviceRefresh=null;});},{signal});
   window.addEventListener('beforeunload',e=>{if(dirty||sending){e.preventDefault();e.returnValue='';}},{signal});

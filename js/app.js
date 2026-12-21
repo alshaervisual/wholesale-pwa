@@ -412,8 +412,10 @@ async function renderRoute(epoch) {
     await readyForCatalog;if(epoch!==navigation)return;
     const verified=SY.state.pullAccess?.business===ctx.business?SY.state.pullAccess.permissions:ctx.perms;
     const section=(sub||'').split('?')[0];
-    if(verified.includes('cashier.workspace')&&(!['invoices','sync'].includes(current)||
-       current==='invoices'&&['edit','history','purchase'].includes(section)||
+    const ownActions=verified.includes('cashier.sales_actions');
+    const allowedReceipt=ownActions&&current==='finance'&&section==='customer-receipt';
+    if(verified.includes('cashier.workspace')&&(!['invoices','sync'].includes(current)&&!allowedReceipt||
+       current==='invoices'&&(['history','purchase'].includes(section)||section==='edit'&&(!ownActions||docId!=='sale'))||
        current==='invoices'&&section==='classic'&&(docId||'').split('?')[0]==='purchase'||
        current==='sync'&&['server','audit','revisions','classic'].includes(section))){
       commitLegacy(h('section',{class:'card',role:'status'},h('h1',{},mkText('هالقسم مش ضمن صلاحيتك','This page is outside your access')),

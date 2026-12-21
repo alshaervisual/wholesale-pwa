@@ -11,6 +11,9 @@ const url=(v='history')=>'#/sync'+paths[v];
 const revisionPath=(kind,id)=>url('revisions')+'/'+kind+'/'+encodeURIComponent(id);
 const english = {
  'إيقاف مزامنة جهاز': 'Device sync disabled',
+ 'قبض من عميل': 'Customer receipt',
+ 'مرتجع مبيعات': 'Sales return',
+ 'إلغاء طلب تعديل بخصم': 'Edit discount request cancelled',
  "سجلات العمليات": "Operation logs",
  "اعرف وين تسجّلت العملية قبل ما تقرأ حالتها.": "Check where each operation was recorded and what its status means.",
  "إرسال هذا الجهاز": "This device's outbox",
@@ -73,7 +76,7 @@ const english = {
 const labels={history:['سجلات العمليات','اعرف وين تسجّلت العملية قبل ما تقرأ حالتها.'],local:['إرسال هذا الجهاز','المنشأة المختارة · عمليات هذا الجهاز فقط.'],server:['وصل لمكيال','آخر 100 عملية واردة للمنشأة · كل الأجهزة.'],audit:['سجل التدقيق','الأحداث الحساسة المسموح بقراءتها · الأحدث أولاً.'],revisions:['تاريخ الفاتورة','قراءة النسخ المتعاقبة فقط.']};
 const localTypes={sale:'فاتورة بيع',purchase:'فاتورة شراء',sale_edit:'تعديل فاتورة بيع',purchase_edit:'تعديل فاتورة شراء',stock_count:'تعديل جرد',stock_count_approve:'اعتماد جرد',damage:'تالف',sales_return:'مرتجع بيع',purchase_return:'مرتجع شراء',payment:'دفعة',expense:'مصروف',cash_transfer:'نقل بين صناديق',upsert:'تحديث بيانات',barcode_add:'إضافة باركود'};
 const tables={sales_invoices:'فواتير البيع',purchase_invoices:'فواتير الشراء',stock_counts:'الجرد',stock_count_drafts:'مسودات الجرد',damage_events:'التالف',payments:'الدفعات',cash_transfers:'نقل الصناديق',expenses:'المصروفات',sync_operations:'المزامنة',operations:'عمليات أخرى'};
-const actions={revoke_device:'إيقاف مزامنة جهاز',edit_sale:'تعديل فاتورة بيع',edit_purchase:'تعديل فاتورة شراء',manual_batch_override:'اختيار دفعة من المخزون يدوياً',override_batch:'اختيار دفعة من المخزون يدوياً',deactivate_member:'إيقاف مستخدم',add_member:'إضافة مستخدم',sale_signature_activate:'تفعيل توقيع المحل',sale_signature_disable:'إيقاف توقيع المحل',import_opening_data:'استيراد بيانات',reverse_document:'عكس مستند',reverse_sale:'عكس فاتورة بيع',settle_unitemized_sale:'تسوية بيع غير مفصّل'};
+const actions={cashier_receipt:'قبض من عميل',cashier_return:'مرتجع مبيعات',cashier_edit_margin_cancelled:'إلغاء طلب تعديل بخصم',revoke_device:'إيقاف مزامنة جهاز',edit_sale:'تعديل فاتورة بيع',edit_purchase:'تعديل فاتورة شراء',manual_batch_override:'اختيار دفعة من المخزون يدوياً',override_batch:'اختيار دفعة من المخزون يدوياً',deactivate_member:'إيقاف مستخدم',add_member:'إضافة مستخدم',sale_signature_activate:'تفعيل توقيع المحل',sale_signature_disable:'إيقاف توقيع المحل',import_opening_data:'استيراد بيانات',reverse_document:'عكس مستند',reverse_sale:'عكس فاتورة بيع',settle_unitemized_sale:'تسوية بيع غير مفصّل'};
 const localStatus={pending:['بانتظار الإرسال','info'],sending:['قيد الإرسال','info'],processed:['سجّلها مكيال','ok'],rejected:['مرفوضة','warn'],conflict:['راجع التعارض','warn'],discarded:['ملغاة محلياً','neutral']};
 const serverStatus={queued:['وصلت، لم تُسجّل','info'],accepted:['مقبولة للإجراء','info'],processed:['سجّلها مكيال','ok'],rejected:['مرفوضة','warn'],conflict:['تعارض','warn']};
 const reasons={EDIT_CONFLICT:'الفاتورة تغيّرت قبل التسجيل.',INSUFFICIENT_STOCK:'رصيد الصنف ما بكفّي للعملية.',OVER_ALLOCATION:'توزيع الدفعة صار أكبر من المتبقي.',STOCK_COUNT_STALE:'رصيد الصنف تغيّر قبل التسجيل، فما تسجّل العدّ.',HAS_RETURNS:'على الفاتورة مرتجع مسجّل.',PURCHASE_CONSUMED:'طلع جزء من بضاعة فاتورة الشراء من المخزون.'};
