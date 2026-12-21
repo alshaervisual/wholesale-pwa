@@ -61,20 +61,22 @@ function coreStylesReady() {
     link.addEventListener('load',done,{once:true});link.addEventListener('error',done,{once:true});
   })));
 }
+let entryRecoveryEnabled=false;
 async function boot() {
   beginLaunch();
+  const recoverySetting=API.passwordRecoveryEnabled().catch(()=>false).then(enabled=>entryRecoveryEnabled=enabled);
   const entry=new URL(location.href);
   if(entry.searchParams.has('recovery')||entry.searchParams.has('code')){
     const recovery=entry.searchParams.get('recovery')==='1',code=entry.searchParams.get('code');
     history.replaceState(null,'',entry.pathname);
-    if(recovery){
+    if(recovery&&await recoverySetting){
       try{await API.loadSession();if(API.getSession())throw Error('SIGN_OUT_FIRST');return renderPasswordReset(await API.beginRecovery(code));}
       catch{renderLogin();return authToast(mkText('رابط الاسترجاع ما اشتغل. سجّل خروجك إذا لزم، واطلب رابط جديد وافتحه بنفس المتصفح.','The reset link could not be used. Sign out if needed, then request a new link and open it in the same browser.'),'error');}
     }
   }
   try { await API.loadSession(); }
   catch { renderLogin(); return authToast('تعذّر استرجاع تسجيل الدخول. جرّب تسجّل من جديد.', 'error'); }
-  if (!API.getSession()) return renderLogin();
+  if (!API.getSession()) {await recoverySetting;return renderLogin();}
   // Fetch the Home module in parallel with business selection, without mounting or reading until the scope is ready.
   if (!location.hash || location.hash === '#/dashboard' || location.hash === '#/') homeModule().catch(() => {});
   else routeStyles().catch(() => {});
@@ -183,7 +185,7 @@ function renderLogin(mode='login', preserved=null) {
   const label=h('span',{class:'mk-entry-submit-label'},buttonText);
   const authIssue=(button,e)=>{
     if(e.offline||!navigator.onLine)return actionIssue(button,t('ما في اتصال بالإنترنت.','No internet connection.'),t('اتصل بالإنترنت وجرّب مرة ثانية.','Reconnect and try again.'));
-    if(e.code==='invalid_credentials')return actionIssue(button,t('البريد أو كلمة المرور غير صحيحة.','The email or password is incorrect.'),t('تأكّد منهم أو اضغط «نسيت كلمة المرور؟».','Check both, or choose Forgot your password?'));
+    if(e.code==='invalid_credentials')return actionIssue(button,t('البريد أو كلمة المرور غير صحيحة.','The email or password is incorrect.'),entryRecoveryEnabled?t('تأكّد منهم أو اضغط «نسيت كلمة المرور؟».','Check both, or choose Forgot your password?'):t('تأكّد من البريد وكلمة المرور وحاول مرة ثانية.','Check your email and password and try again.'));
     if(e.code==='email_not_confirmed')return actionIssue(button,t('البريد لسه ما تأكّد.','The email address is not confirmed.'),t('افتح رسالة التأكيد ببريدك، وبعدين جرّب الدخول.','Open the confirmation email, then try signing in.'));
     actionIssue(button,t('ما قدرنا نكمل الطلب.','Could not complete the request.'),t('تأكّد من البيانات وحاول مرة ثانية.','Check the details and try again.'));
   };
@@ -200,11 +202,11 @@ function renderLogin(mode='login', preserved=null) {
   }},
     h('div',{class:'mk-entry-field'},h('label',{for:'email'},t('البريد الإلكتروني','Email address')),h('div',{class:'mk-entry-input'},icon('mail'),em)),
     h('div',{class:'mk-entry-field'},h('label',{for:'pw'},t('كلمة المرور','Password')),h('div',{class:'mk-entry-input'},icon('lock'),pw,eye)),
-    mode==='login'?h('button',{type:'button',class:'mk-entry-link',id:'forgot','data-action-progress':t('جارٍ إرسال الرابط…','Sending the link…'),onclick:async ev=>{
+    mode==='login'&&entryRecoveryEnabled?h('button',{type:'button',class:'mk-entry-link',id:'forgot','data-action-progress':t('جارٍ إرسال الرابط…','Sending the link…'),onclick:async ev=>{
       const button=ev.currentTarget;
       if(!em.value.trim())return actionIssue(button,t('ما في عنوان بريد.','No email address entered.'),t('اكتب بريدك أولاً وبعدين اطلب الرابط.','Enter your email address, then request the link.'));
       try{await API.recover(em.value.trim());authToast(t('إذا البريد مسجّل بيوصلك رابط تغيير كلمة المرور. افتحه بنفس المتصفح.','If this email has an account, we’ll send a reset link. Open it in this same browser.'),'ok');}catch(e){authIssue(button,e);}
-    }},t('نسيت كلمة المرور؟','Forgot your password?')):null,
+    }},t('نسيت كلمة المرور؟','Forgot your password?')):mode==='login'?h('p',{class:'muted',id:'mk-recovery-hold'},t('استعادة كلمة المرور بالبريد مش مفعّلة حالياً.','Password recovery by email is not available yet.')):null,
     h('button',{type:'submit',class:'mk-entry-submit'+(mode==='login'?' mk-entry-login-submit':''),id:'loginbtn'},label,icon('left')),
     h('div',{class:'mk-entry-switch'},h('span',{},mode==='login'?t('أول مرة على مكيال؟','New to Mikyal?'):t('عندك حساب؟','Already have an account?')),h('button',{type:'button',class:'mk-entry-link',id:'authswitch',onclick:()=>{
       clearAuthNotices();renderLogin(mode==='login'?'signup':'login');$('#email')?.focus();

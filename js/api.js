@@ -66,9 +66,11 @@ async function refresh(version) {
     .finally(()=>{if(refreshing?.task===task)refreshing=null;});
   refreshing={version,task};return task;
 }
+export const passwordRecoveryEnabled=async()=> (await config()).passwordRecoveryEnabled===true;
 const recoverSlot='mikyal:pending-password-recovery:v1';
 const base64url=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 export async function recover(email) {
+  if(!await passwordRecoveryEnabled())throw new ApiError('Password recovery unavailable',403,'RECOVERY_DISABLED');
   const callback=new URL(location.pathname,location.origin);callback.searchParams.set('recovery','1');
   const verifier=base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
@@ -77,6 +79,7 @@ export async function recover(email) {
   catch(e){await replaceIf(recoverSlot,null,x=>x?.verifier===verifier).catch(()=>{});throw e;}
 }
 export async function beginRecovery(code){
+  if(!await passwordRecoveryEnabled())throw new ApiError('Password recovery unavailable',403,'RECOVERY_DISABLED');
   const pending=await kvGet(recoverSlot);
   if(typeof code!=='string'||!/^[a-zA-Z0-9_-]{6,256}$/.test(code)||!pending?.verifier||Date.now()>=pending.expires||!await replaceIf(recoverSlot,null,x=>x?.verifier===pending.verifier))throw new ApiError('Recovery link expired',400,'RECOVERY_LINK_INVALID');
   const reply=await raw('/auth/v1/token?grant_type=pkce',{method:'POST',body:JSON.stringify({auth_code:code,code_verifier:pending.verifier})});

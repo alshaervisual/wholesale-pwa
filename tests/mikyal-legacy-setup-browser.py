@@ -34,7 +34,7 @@ def suite(chrome,origin,theme):
     def handle(r):
         u=urlsplit(r.request.url)
         if not r.request.url.startswith(origin+'/'):errors.append('non-loopback');r.abort();return
-        if u.path=='/config.json': r.fulfill(json={'supabaseUrl':origin+'/mock','supabaseAnonKey':'fixture-only'});return
+        if u.path=='/config.json': r.fulfill(json={'supabaseUrl':origin+'/mock','supabaseAnonKey':'fixture-only','passwordRecoveryEnabled':True});return
         if not u.path.startswith('/mock/'):r.continue_();return
         name=u.path.rsplit('/',1)[-1]; raw=r.request.post_data_json or {}; key=r.request.headers.get('authorization',''); actor=A if key=='Bearer '+A else B if key=='Bearer '+B else None
         calls.append((name,actor,raw)); perms=P if actor==A else ['sales.create','sync.use']; perms=[x for x in perms if x!='inventory.adjust' or not st['remove_adjust']]

@@ -9,10 +9,10 @@ server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(m.Handler,directory
 out=Path('/downloads/Mikyal-Activity');out.mkdir(exist_ok=True)
 async def main():
  async with async_playwright() as pw:
-  b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);c=await b.new_context(service_workers='block');held=asyncio.Event();release=asyncio.Event();calls=[];recovery={}
+  b=await pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']);c=await b.new_context(service_workers='block');held=asyncio.Event();release=asyncio.Event();calls=[];recovery={};enable_recovery=False
   async def route(r):
    u=urlsplit(r.request.url);qs=parse_qs(u.query);data=r.request.post_data_json or {};auth=r.request.headers.get('authorization');calls.append((u.path,qs,auth))
-   if u.path=='/config.json':return await r.fulfill(json=dict(supabaseUrl=origin+'/mock',supabaseAnonKey='fixture-only'))
+   if u.path=='/config.json':return await r.fulfill(json=dict(supabaseUrl=origin+'/mock',supabaseAnonKey='fixture-only',passwordRecoveryEnabled=enable_recovery))
    if u.path=='/mock/auth/v1/recover':
     assert data['email']=='r@fixture.invalid' and data['code_challenge_method']=='s256' and qs=={'redirect_to':[origin+'/index.html?recovery=1']};recovery['challenge']=data['code_challenge'];return await r.fulfill(json={})
    if u.path=='/mock/auth/v1/user':
@@ -42,7 +42,11 @@ async def main():
   assert await same.evaluate("async()=>{const d=await import('/js/idb.js');return (await d.kvGet('session')).user.id}")=='B'
   assert [auth for path,_,auth in calls if path.endswith('/who')]==['Bearer activeB']
   await a.evaluate("async()=>await(await import('/js/api.js')).logout()")
-  await a.set_viewport_size({'width':390,'height':844});await a.goto(origin+'/index.html');await a.locator('#email').fill('r@fixture.invalid');await a.locator('#forgot').click();await a.get_by_text('إذا البريد مسجّل',exact=False).wait_for()
+  await a.set_viewport_size({'width':390,'height':844});await a.goto(origin+'/index.html');await a.locator('#mk-recovery-hold').wait_for();assert await a.locator('#forgot').count()==0
+  assert await a.evaluate("async()=>{try{await(await import('/js/api.js')).recover('r@fixture.invalid');return false;}catch(e){return e.code==='RECOVERY_DISABLED';}}")
+  assert not [x for x in calls if x[0].endswith('/recover')]
+  await a.locator('#mk-launch').wait_for(state='hidden');await a.evaluate('document.fonts.ready');await a.screenshot(path=Path('/downloads/Mikyal-Security-Live/Password-Recovery-Held-ar.png'),animations='disabled')
+  enable_recovery=True;await a.reload();await a.locator('#email').fill('r@fixture.invalid');await a.locator('#forgot').click();await a.get_by_text('إذا البريد مسجّل',exact=False).wait_for()
   await a.goto(origin+'/index.html?recovery=1&code=fixture-code');await a.get_by_role('heading',name='تعيين كلمة مرور جديدة').wait_for();assert a.url==origin+'/index.html'
   assert await a.evaluate("async()=>!(await (await import('/js/idb.js')).kvGet('session'))")
   await a.locator('#mk-launch').wait_for(state='hidden');await a.evaluate('document.fonts.ready');await a.screenshot(path=out/'Mikyal-Password-Reset-ar.png',animations='disabled')
