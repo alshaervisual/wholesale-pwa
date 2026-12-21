@@ -58,14 +58,14 @@ try:
    expect(p.locator('.mk-launch-static')).to_be_visible();expect(launch.locator('.mk-brand-progress')).to_be_visible();expect(launch.locator('.mk-content-skeleton')).to_have_count(0);expect(p.locator('.mk-intro-full')).to_be_visible();assert p.locator('#mk-intro-verse').get_attribute('data-playing') is None;capture(p,f'00-first-paint-{lang}-{theme}.png')
    held.pop(origin+'/css/app.css').continue_();held.pop(origin+'/js/app.js').continue_();expect(p.locator('.mk-entry')).to_be_visible();expect(launch).to_be_hidden()
    p.locator('#email').fill('test@example.invalid');p.locator('#pw').fill('fixture-only-password');p.locator('#loginbtn').click()
-   wait=p.locator('#mk-entry-progress');expect(wait).to_be_visible();expect(wait).to_contain_text('Checking your sign-in' if lang=='en' else 'التحقق من تسجيل الدخول');expect(p.locator('.mk-entry-form')).to_have_attribute('aria-busy','true');expect(p.locator('#loginbtn')).to_be_disabled()
-   expect(wait.locator('.mk-entry-loading-glyph')).to_be_visible();expect(wait.locator('.mk-brand-progress')).to_be_visible();expect(wait.locator('.mk-content-skeleton,.mk-route-mark')).to_have_count(0)
+   confirm=p.locator('#loginbtn');wait=confirm.locator('.mk-action-state');expect(wait).to_be_visible();expect(wait).to_contain_text('Checking your sign-in' if lang=='en' else 'التحقق من تسجيل الدخول');expect(p.locator('.mk-entry-form')).to_have_attribute('aria-busy','true');expect(confirm).to_be_disabled()
+   expect(wait.locator('.mk-entry-loading-glyph')).to_be_visible();expect(p.locator('#mk-entry-progress,.mk-entry .mk-content-skeleton')).to_have_count(0)
    capture(p,f'05-signing-in-{lang}-{theme}.png')
    for _ in range(30):
     if origin+'/stub/auth/v1/token' in held:break
     p.wait_for_timeout(30)
    assert origin+'/stub/auth/v1/token' in held, 'sign-in request never reached the local fixture'
-   held.pop(origin+'/stub/auth/v1/token').fulfill(status=400,content_type='application/json',body=json.dumps({'error_code':'invalid_credentials','msg':'synthetic sign-in failure'}));expect(wait).to_be_hidden();expect(p.locator('#loginbtn')).to_be_enabled();assert not err and not outside,(err,outside);c.close()
+   held.pop(origin+'/stub/auth/v1/token').fulfill(status=400,content_type='application/json',body=json.dumps({'error_code':'invalid_credentials','msg':'synthetic sign-in failure'}));expect(wait).to_have_count(0);expect(confirm).to_be_enabled();issue=p.locator('#loginbtn + .mk-action-error');expect(issue).to_contain_text('The email or password is incorrect' if lang=='en' else 'البريد أو كلمة المرور غير صحيحة');expect(issue).to_contain_text('Forgot your password?' if lang=='en' else 'نسيت كلمة المرور؟');capture(p,f'06-signin-error-{lang}-{theme}.png');assert not err and not outside,(err,outside);c.close()
   for theme,lang in [('light','ar'),('dark','ar'),('light','en'),('dark','en')]:
    flags.clear();flags.update({'my_businesses':1.9,'/js/mikyal-register.js':1.1,'/js/views.js':.9})
    c,p,err,outside=make(b,theme,lang);p.goto(origin+'/index.html',wait_until='commit');launch=p.locator('#mk-launch');expect(launch).to_be_visible();expect(launch).to_contain_text('جارٍ التحميل' if lang=='ar' else 'Loading');assert p.locator('html').get_attribute('dir')==('rtl' if lang=='ar' else 'ltr')

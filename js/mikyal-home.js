@@ -164,11 +164,11 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     }},icon('calendar'),rangeTitle);
     rangeDialog=h('dialog',{class:'mk-dialog mk-board-sheet',dir:root.dir,'aria-labelledby':'mk-board-range-title'});
     const rangeClose=h('button',{type:'button',class:'mk-secondary',onclick:()=>rangeDialog.close()},t('close'));
-    const changeRange=r=>{selected=r;period=selected||monthRange();rangeTitle.textContent=selected?t('selected'):t('month');rangeDialog.close();refreshHome(true);};
+    const changeRange=r=>{selected=r;period=selected||monthRange();rangeTitle.textContent=selected?t('selected'):t('month');rangeDialog.close();return refreshHome(true);};
     const lastMonth=()=>{const now=new Date(),end=new Date(now.getFullYear(),now.getMonth(),0);return monthRange(end);};
     rangeDialog.append(h('header',{class:'mk-board-sheet-head'},h('h2',{id:'mk-board-range-title'},t('selected')),rangeClose),
       h('div',{class:'mk-board-period-chips'},h('button',{type:'button',class:'mk-secondary',onclick:()=>changeRange(null)},t('month')),h('button',{type:'button',class:'mk-secondary',onclick:()=>changeRange(lastMonth())},t('prevMonth'))),
-      h('form',{class:'mk-board-period-form',onsubmit:e=>{e.preventDefault();const r=statementRange(start.value,finish.value);if(!r||r.to>monthRange().to){rangeError.textContent=t('invalidDate');return;}changeRange(r);}},h('p',{},t('periodIntro')),h('div',{class:'mk-board-period-fields'},h('label',{for:start.id},t('from'),start),h('label',{for:finish.id},t('to'),finish)),rangeError,h('button',{class:'mk-primary',type:'submit'},t('apply'))));
+      h('form',{class:'mk-board-period-form',onsubmit:e=>{e.preventDefault();const r=statementRange(start.value,finish.value);if(!r||r.to>monthRange().to){rangeError.textContent=t('invalidDate');return;}return changeRange(r);}},h('p',{},t('periodIntro')),h('div',{class:'mk-board-period-fields'},h('label',{for:start.id},t('from'),start),h('label',{for:finish.id},t('to'),finish)),rangeError,h('button',{class:'mk-primary',type:'submit'},t('apply'))));
     rangeDialog.addEventListener('close',()=>openRange.focus({preventScroll:true}));
     const dock=h('div',{class:'mk-board-dock'},h('div',{class:'mk-board-dock-actions'},primary,openOther),bottom);
     main = h('main', { class: 'mk-content', id: 'mk-main', 'aria-labelledby': 'mk-view-title' },
@@ -202,7 +202,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const refresh = summaryControls.querySelector('button');
     if (kind === 'ok') {
       if (refresh) refresh.removeAttribute('aria-disabled');
-      else summaryControls.append(control(t('refresh'), 'refresh-cw', () => { if (report.kind !== 'loading') refreshHome(true); }, { 'data-refresh-summary': '1' }));
+      else summaryControls.append(control(t('refresh'), 'refresh-cw', () => { if (report.kind !== 'loading') return refreshHome(true); }, { 'data-refresh-summary': '1' }));
     } else if (refresh && kind === 'loading') refresh.setAttribute('aria-disabled', 'true');
     else if (refresh) {if (refresh === document.activeElement) heading.focus({ preventScroll: true });refresh.remove();}
     if (kind === 'ok') {
@@ -218,7 +218,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const pending=kind==='idle'||kind==='loading';
     const stateCopy=bodyStatus(t(fallback[0]), fallback[1]);if(pending)stateCopy.classList.add('mk-wireframe-status');
     summaryBody.replaceChildren(n('state-panel', stateCopy,
-      kind==='error'?h('button',{type:'button',class:'mk-secondary',onclick:()=>{heading.focus({preventScroll:true});refreshHome(true);}},t('retry')):null,
+      kind==='error'?h('button',{type:'button',class:'mk-secondary',onclick:()=>{heading.focus({preventScroll:true});return refreshHome(true);}},t('retry')):null,
       kind==='unknown'?linkTo('sync/local',{class:'mk-text-link'},t('openQueue'),arrow()):null,kind==='idle'||kind==='loading'?loadingSkeleton('dashboard'):null));
   }
   function paintQueue() {
@@ -284,7 +284,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     for(const k of ['sale','purchase'])if(canDocuments(k))schedule(x=>{docs[k]=x;},source=>source.latestPostedDocument(select,business,k,limit),data=>({kind:'ok',document:data}));
     paintReport();paintSupplements();
   }
-  function refreshHome(force=false){loadReport(force);loadSupplements(force);}
+  function refreshHome(force=false){const summary=loadReport(force);loadSupplements(force);return summary;}
   async function loadQueue() {
     const epoch = ++queueEpoch;
     try {

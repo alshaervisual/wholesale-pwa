@@ -1,9 +1,10 @@
-import { h, $, toast, errText, loadingSkeleton } from './util.js';
+import { h, $, toast, errText } from './util.js';
 import * as D from './idb.js';
 import * as API from './api.js';
 import * as SY from './sync.js';
 import { loadCatalog, can } from './data.js';
 import { beginLaunch, finishLaunch, beginRouteLoading, finishRouteLoading } from './mikyal-loading.js';
+import { actionBusy, actionIssue, clearActionIssue } from './mikyal-action-feedback.js';
 
 export const ctx = { business: null, businesses: [], perms: [], user: null };
 import { iconEl as icon } from './icons.js';
@@ -170,24 +171,29 @@ function renderLogin(mode='login', preserved=null) {
   const eye=h('button',{type:'button',class:'eye',id:'pw-eye','aria-label':t('إظهار كلمة المرور','Show password'),'aria-pressed':'false',onclick:()=>{const show=pw.type==='password';pw.type=show?'text':'password';eye.setAttribute('aria-pressed',String(show));eye.setAttribute('aria-label',show?t('إخفاء كلمة المرور','Hide password'):t('إظهار كلمة المرور','Show password'));eye.replaceChildren(icon(show?'eye-off':'eye'));}},icon('eye'));
   const buttonText=mode==='login'?t('دخول','Sign in'):t('إنشاء الحساب','Create account');
   const label=h('span',{class:'mk-entry-submit-label'},buttonText);
-  const glyph=$('#mk-launch .mk-launch-static')?.cloneNode(true);glyph?.setAttribute('class','mk-entry-loading-glyph');
-  const pending=h('div',{class:'mk-entry-progress',role:'status',id:'mk-entry-progress',hidden:true},glyph,h('div',{class:'mk-entry-progress-copy'},h('span',{},t('جارٍ التحقق من تسجيل الدخول…','Checking your sign-in…')),h('div',{class:'mk-brand-progress','aria-hidden':'true'})));
-  const failure=e=>e.offline?t('يلزم اتصال بالإنترنت لتسجيل الدخول','Sign-in requires an internet connection.'):lang==='en'?(e.code==='invalid_credentials'?'Wrong email or password.':'Could not complete the request. Check your details and try again.'):errText(e);
+  const authIssue=(button,e)=>{
+    if(e.offline||!navigator.onLine)return actionIssue(button,t('ما في اتصال بالإنترنت.','No internet connection.'),t('اتصل بالإنترنت وجرّب مرة ثانية.','Reconnect and try again.'));
+    if(e.code==='invalid_credentials')return actionIssue(button,t('البريد أو كلمة المرور غير صحيحة.','The email or password is incorrect.'),t('تأكّد منهم أو اضغط «نسيت كلمة المرور؟».','Check both, or choose Forgot your password?'));
+    if(e.code==='email_not_confirmed')return actionIssue(button,t('البريد لسه ما تأكّد.','The email address is not confirmed.'),t('افتح رسالة التأكيد ببريدك، وبعدين جرّب الدخول.','Open the confirmation email, then try signing in.'));
+    actionIssue(button,t('ما قدرنا نكمل الطلب.','Could not complete the request.'),t('تأكّد من البيانات وحاول مرة ثانية.','Check the details and try again.'));
+  };
   let waiting=false;
   const f=h('form',{class:'mk-entry-form',onsubmit:async ev=>{
-    ev.preventDefault();if(waiting)return;waiting=true;f.setAttribute('aria-busy','true');f.querySelectorAll('button').forEach(x=>x.disabled=true);
-    if(mode==='login'){label.textContent=t('جارٍ تسجيل الدخول…','Signing in…');pending.hidden=false;}
+    ev.preventDefault();if(waiting)return;waiting=true;const btn=ev.submitter||f.querySelector('#loginbtn');clearActionIssue(btn);
+    const finish=actionBusy(btn,{label:mode==='login'?t('جارٍ التحقق من تسجيل الدخول…','Checking your sign-in…'):t('جارٍ إنشاء الحساب…','Creating the account…'),mode:'brand'});
+    f.setAttribute('aria-busy','true');f.querySelectorAll('button').forEach(x=>x.disabled=true);
     try {
       if(mode==='signup'){await API.signup(em.value,pw.value);renderLogin();return authToast(t('تم إنشاء الحساب. إن طُلب تأكيد البريد فأكّده ثم سجّل الدخول','Account created. If asked to confirm your email, do that before signing in.'),'ok');}
       await API.login(em.value,pw.value);clearAuthNotices();await boot();
-    }catch(e){authToast(failure(e),'error');}
-    finally{waiting=false;pending.hidden=true;label.textContent=buttonText;f.removeAttribute('aria-busy');f.querySelectorAll('button').forEach(x=>x.disabled=false);}
+    }catch(e){authIssue(btn,e);}
+    finally{finish?.();waiting=false;f.removeAttribute('aria-busy');f.querySelectorAll('button').forEach(x=>x.disabled=false);}
   }},
     h('div',{class:'mk-entry-field'},h('label',{for:'email'},t('البريد الإلكتروني','Email address')),h('div',{class:'mk-entry-input'},icon('mail'),em)),
     h('div',{class:'mk-entry-field'},h('label',{for:'pw'},t('كلمة المرور','Password')),h('div',{class:'mk-entry-input'},icon('lock'),pw,eye)),
-    mode==='login'?h('button',{type:'button',class:'mk-entry-link',id:'forgot',onclick:async()=>{
-      if(!em.value.trim())return authToast(t('اكتب بريدك أولاً ثم اضغط «نسيت كلمة المرور»','Enter your email address first.'),'error');
-      try{await API.recover(em.value.trim());authToast(t('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور','If this email has an account, we’ll send a password reset link.'),'ok');}catch(e){authToast(failure(e),'error');}
+    mode==='login'?h('button',{type:'button',class:'mk-entry-link',id:'forgot','data-action-progress':t('جارٍ إرسال الرابط…','Sending the link…'),onclick:async ev=>{
+      const button=ev.currentTarget;
+      if(!em.value.trim())return actionIssue(button,t('ما في عنوان بريد.','No email address entered.'),t('اكتب بريدك أولاً وبعدين اطلب الرابط.','Enter your email address, then request the link.'));
+      try{await API.recover(em.value.trim());authToast(t('إن كان البريد مسجّلاً فسيصلك رابط إعادة تعيين كلمة المرور','If this email has an account, we’ll send a password reset link.'),'ok');}catch(e){authIssue(button,e);}
     }},t('نسيت كلمة المرور؟','Forgot your password?')):null,
     h('button',{type:'submit',class:'mk-entry-submit'+(mode==='login'?' mk-entry-login-submit':''),id:'loginbtn'},label,icon('left')),
     h('div',{class:'mk-entry-switch'},h('span',{},mode==='login'?t('أول مرة على مكيال؟','New to Mikyal?'):t('عندك حساب؟','Already have an account?')),h('button',{type:'button',class:'mk-entry-link',id:'authswitch',onclick:()=>{
@@ -196,15 +202,14 @@ function renderLogin(mode='login', preserved=null) {
   $('#app').replaceChildren(entryShell(mode,f,lang,()=>{
     if(waiting)return;useLanguage(lang==='ar'?'en':'ar');clearAuthNotices();renderLogin(mode,{email:em.value,password:pw.value});$('.mk-entry-language')?.focus();
   }));
-  if(mode==='login') f.after(pending);
   finishLaunch();
 }
 function renderSetup() {
   const nm=h('input',{id:'bname',required:true,placeholder:'مثال: متجر الساحة',autocomplete:'organization'});
   const form=h('form',{class:'mk-entry-form mk-entry-setup-form',onsubmit:async ev=>{
     ev.preventDefault();const btn=ev.currentTarget.querySelector('button');if(btn.disabled)return;
-    const name=nm.value.trim();if(!name){authToast('اكتب اسم المحل أولاً','error');return;}
-    btn.disabled=true;try{await API.rpc('create_business',{p_name:name});clearAuthNotices();await boot();}catch(e){authToast(errText(e),'error');}finally{btn.disabled=false;}
+    clearActionIssue(btn);const name=nm.value.trim();if(!name){actionIssue(btn,'اسم المحل ناقص.','اكتب الاسم قبل إنشاء المنشأة.');return;}
+    const finish=actionBusy(btn,{label:'جارٍ إنشاء المنشأة…'});btn.disabled=true;try{await API.rpc('create_business',{p_name:name});clearAuthNotices();await boot();}catch(e){actionIssue(btn,e.offline?'ما في اتصال بالإنترنت.':'ما قدرنا نتأكد من إنشاء المنشأة.','تأكّد من الاتصال ومن قائمة المنشآت قبل ما تعيد الطلب.');}finally{finish?.();btn.disabled=false;}
   }},h('h2',{},'اسم المنشأة'),h('p',{class:'mk-entry-setup-copy'},'اختَر الاسم اللي بدك يظهر في مساحة العمل.'),
      h('div',{class:'mk-entry-field'},h('label',{for:'bname'},'اسم المحل'),h('div',{class:'mk-entry-input'},icon('store'),nm)),
      h('button',{type:'submit',class:'mk-entry-submit',id:'createbiz'},'إنشاء المنشأة',icon('left')));
@@ -218,7 +223,7 @@ function renderSetup() {
 
 let current = 'dashboard';
 let register = null;
-let navigation = 0, initialRoute = true, legacyListeners = null, home = null, sale = null, routed = false;
+let navigation = 0, initialRoute = true, legacyListeners = null, home = null, sale = null, routed = false, mountedHash = null;
 addEventListener('hashchange', () => { if (routed) route(); });
 addEventListener('mikyal:refresh-register',()=>{if(routed&&current==='sales'&&location.hash.split('/')[2]&&location.hash.split('/')[2]!=='new')route();});
 addEventListener('mikyal:refresh-finder',()=>{if(routed&&current==='invoices'&&document.querySelector('.mk-invoice-finder'))route();});
@@ -288,10 +293,25 @@ async function updateBar() {
       S.lastSync?h('span',{class:'muted'},T(' آخر مزامنة ',' Last sync ')+new Date(S.lastSync).toLocaleTimeString(en?'en-GB':'ar')):'',
       h('button',{class:'iconbtn',id:'themebtn',title:T('الوضع الداكن/الفاتح','Light or dark mode'),'aria-label':T('تبديل الوضع الداكن','Toggle dark mode'),onclick:()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';applyTheme(t);try{localStorage.setItem('theme',t);}catch{}}},icon('moon'))));
 }
+function retireStandalone(){
+  home?.dispose();home=null;
+  sale?.dispose();sale=null;
+  register?.dispose();register=null;
+}
+function retireToStandalone(){retireStandalone();legacyListeners?.abort();legacyListeners=null;}
+function commitLegacy(content){
+  if(!$('#main')){retireStandalone();renderShell();}
+  $('#main').replaceChildren(content);markNavCurrent();
+}
 async function route() {
-  const epoch = ++navigation;
-  try { await renderRoute(epoch); }
-  finally { if (epoch === navigation) { finishRouteLoading(); finishLaunch(); } }
+  const epoch=++navigation,app=$('#app'),previous=app.querySelector('#main > *')||app.firstElementChild;
+  try {await renderRoute(epoch);}
+  finally {if(epoch===navigation){
+    const next=app.querySelector('#main > *')||app.firstElementChild,hash=location.hash;
+    // Reset once, on the finished destination. Never clamp the old scroll to a temporary shell.
+    if(previous!==next&&mountedHash!==null&&mountedHash!==hash&&!app.querySelector('.mk-register[data-view=list]'))window.scrollTo({top:0,left:0,behavior:'instant'});
+    mountedHash=hash;finishRouteLoading();finishLaunch();
+  }}
 }
 async function renderRoute(epoch) {
   const wasLocalizedShell=localizeLegacyShell();
@@ -332,27 +352,25 @@ async function renderRoute(epoch) {
   }
   current = (name==='pricing'||NAV.some(([route]) => route === name)) ? name : 'dashboard';
   if(wasLocalizedShell!==localizeLegacyShell())void updateBar();
-  beginRouteLoading(current === 'sales' && sub && sub !== 'new' ? 'register' : current);
-  if (current !== 'sales' || (sub && sub !== 'new')) { sale?.dispose(); sale = null; }
-  if (current !== 'sales' || !sub || sub === 'new') { register?.dispose(); register = null; }
+  const routeKind=current==='sales'&&sub&&sub!=='new'?'register':current;
+  const routeWireframe={dashboard:'dashboard',register:'list',sales:'detail',purchases:sub==='list'?'list':'detail',items:'catalog',inventory:'catalog',reports:'report',finance:'form',invoices:'list',sync:'table',settings:'form'};
+  beginRouteLoading(routeKind,routeWireframe[routeKind]||'list');
   if (current === 'dashboard') {
     if (home) return;
-    legacyListeners?.abort(); legacyListeners = null;
     try {
       // Load only the home module on this route, without loading catalog rows for a summary.
       const { mountHome } = await homeModule();
       if (epoch !== navigation) return;
-      home = mountHome($('#app'), ctx, { applyTheme, focus: !initialRoute });
+      retireToStandalone();home = mountHome($('#app'), ctx, { applyTheme, focus: !initialRoute });
     } catch {
-      if (epoch === navigation) $('#app').replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح الرئيسية. حدّث الصفحة وحاول مجددًا.'));
+      if(epoch===navigation){retireToStandalone();$('#app').replaceChildren(h('p',{role:'alert'},'تعذّر فتح الرئيسية. حدّث الصفحة وحاول مجددًا.'));}
     } finally { if (epoch === navigation) initialRoute = false; }
     return;
   }
   try { await routeStyles(); }
   catch {
     if (epoch === navigation) {
-      home?.dispose(); home = null;
-      $('#app').replaceChildren(h('p',{role:'alert'},'تعذّر تحميل شكل الصفحة. حدّث الصفحة وحاول مجددًا.'));
+      retireToStandalone();$('#app').replaceChildren(h('p',{role:'alert'},'تعذّر تحميل شكل الصفحة. حدّث الصفحة وحاول مجددًا.'));
     }
     return;
   }
@@ -362,10 +380,9 @@ async function renderRoute(epoch) {
     try {
       const {mountPricing}=await import('./mikyal-pricing.js');
       if(epoch!==navigation)return;
-      home?.dispose();home=null;legacyListeners?.abort();legacyListeners=null;
-      app.replaceChildren(mountPricing(ctx,{applyTheme,focus:!initialRoute}));
+      retireToStandalone();app.replaceChildren(mountPricing(ctx,{applyTheme,focus:!initialRoute}));
     } catch {
-      if(epoch===navigation)app.replaceChildren(h('p',{role:'alert'},mkText('تعذّر فتح التسعير. حدّث الصفحة وحاول مجدداً.','Could not open Pricing. Reload and try again.')));
+      if(epoch===navigation){retireToStandalone();app.replaceChildren(h('p',{role:'alert'},mkText('تعذّر فتح التسعير. حدّث الصفحة وحاول مجدداً.','Could not open Pricing. Reload and try again.')));}
     } finally {if(epoch===navigation)initialRoute=false;}
     return;
   }
@@ -376,9 +393,8 @@ async function renderRoute(epoch) {
       const needsCatalog=classicPath==='statement-classic'||['statement','item'].includes(classicKey)||!classicKey;
       const [{classicDatedDestination}]=await Promise.all([import('./views.js'),needsCatalog?readyForCatalog.then(loadCatalog):null]);if(epoch!==navigation)return;
       const content=await classicDatedDestination(ctx,applyTheme);if(epoch!==navigation)return;
-      home?.dispose();home=null;legacyListeners?.abort();legacyListeners=null;
-      if(content)app.replaceChildren(content);
-    }catch{if(epoch===navigation)app.replaceChildren(h('p',{class:'rdp-notice',role:'alert'},mkText('تعذّر فتح التقارير القديمة. حدّث الصفحة وحاول مرة ثانية.','Could not open Classic reports. Reload and try again.')));}
+      if(content){retireToStandalone();app.replaceChildren(content);}
+    }catch{if(epoch===navigation){retireToStandalone();app.replaceChildren(h('p',{class:'rdp-notice',role:'alert'},mkText('تعذّر فتح التقارير القديمة. حدّث الصفحة وحاول مرة ثانية.','Could not open Classic reports. Reload and try again.')));}}
     finally{if(epoch===navigation)initialRoute=false;}
     return;
   }
@@ -387,11 +403,9 @@ async function renderRoute(epoch) {
     try {
       const {mountRegister} = await import('./mikyal-register.js');
       if (epoch !== navigation) return;
-      home?.dispose(); home = null;
-      legacyListeners?.abort(); legacyListeners = null;
-      register?.dispose();
+      retireToStandalone();
       register = mountRegister(app, ctx, {detail:sub==='detail' ? docId : null, applyTheme, focus:!initialRoute});
-    } catch {if (epoch === navigation) {home?.dispose();home=null;app.replaceChildren(h('p', {role:'alert'}, 'تعذّر فتح الفواتير. حاول مجددًا.'));}}
+    } catch {if (epoch === navigation) {retireToStandalone();app.replaceChildren(h('p', {role:'alert'}, 'تعذّر فتح الفواتير. حاول مجددًا.'));}}
     finally {if (epoch === navigation) initialRoute = false;}
     return;
   }
@@ -411,27 +425,21 @@ async function renderRoute(epoch) {
         const {saleCatalogEditor}=await import('./views.js');
         if(canWrite())await saleCatalogEditor(request,{active:canWrite,changed,signal,scope:{actor,business,active:canWrite}});
       };
-      home?.dispose(); home = null;
-      legacyListeners?.abort(); legacyListeners = null;
-      sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute, manageCatalog });
+      retireToStandalone();sale = mountSale(app, ctx, { catalog, scope: actor && scope?.user === actor ? scope : null, applyTheme, focus: !initialRoute, manageCatalog });
     } catch {
-      if (epoch === navigation) {home?.dispose();home=null;app.replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح فاتورة البيع. حدّث الصفحة وحاول مجددًا.'));}
+      if (epoch === navigation) {retireToStandalone();app.replaceChildren(h('p', { role: 'alert' }, 'تعذّر فتح فاتورة البيع. حدّث الصفحة وحاول مجددًا.'));}
     } finally { if (epoch === navigation) initialRoute = false; }
     return;
   }
-  home?.dispose(); home = null; initialRoute = false;
-  if (!$('#main')) renderShell();
-  markNavCurrent();
-  const main = $('#main'); const routeName = current;
-  const routeWireframe={dashboard:'dashboard',register:'list',sales:'detail',purchases:sub==='list'?'list':'detail',items:'catalog',inventory:'catalog',reports:'report',finance:'form',invoices:'list',sync:'table',settings:'form'};
-  main.replaceChildren(h('div',{class:'mk-route-placeholder','aria-hidden':'true'},loadingSkeleton(routeWireframe[routeName]||'list')));
+  initialRoute=false;
+  const routeName=current;
   try {
-    const [{ views }] = await Promise.all([import('./views.js'), readyForCatalog.then(loadCatalog)]);
-    if (epoch !== navigation) return;
-    const content = await views[routeName](ctx);
-    if (epoch === navigation) main.replaceChildren(content);
-  } catch (e) {
-    if (epoch === navigation) main.replaceChildren(h('div', { class: 'card bad' }, 'تعذّر التحميل: ' + errText(e)));
+    const [{views}]=await Promise.all([import('./views.js'),readyForCatalog.then(loadCatalog)]);
+    if(epoch!==navigation)return;
+    const content=await views[routeName](ctx);
+    if(epoch===navigation)commitLegacy(content);
+  }catch(e){
+    if(epoch===navigation)commitLegacy(h('div',{class:'card bad',role:'alert'},'تعذّر التحميل: '+errText(e)));
   }
 }
 export const refresh = route;

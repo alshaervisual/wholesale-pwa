@@ -31,14 +31,14 @@
 :is(.mk-dock-menu,.mp-picker-sheet)[open]{animation:mk-sheet-in var(--motion-duration-overlay) var(--motion-ease-enter)}
 
 /* Move only controls that respond to a gesture. Read-only cards remain still. */
-:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):not(:disabled,[aria-disabled=true]){transition:scale 150ms ease-out}
-:is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):not(:disabled,[aria-disabled=true]):active{scale:.97}
+:is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):not(:disabled,[aria-disabled=true]){transition:scale 150ms ease-out}
+:is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):not(:disabled,[aria-disabled=true]):active{scale:.97}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
   :is(.mk-more-grid>a,.mk-quick-link){transition:translate 150ms ease-out,box-shadow 150ms ease-out}
   :is(.mk-more-grid>a,.mk-quick-link):not([aria-disabled=true]):hover{translate:0 -8px;box-shadow:var(--shadow-md);position:relative;z-index:1}
 }
 @media(prefers-reduced-motion:reduce){
-  :is(#app,.modal,.mk-dock-menu,.mp-picker-sheet,.mk-copy-dialog,.mp-review,.ms-dialog) :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):active{scale:none;transition:none!important}
+  :is(button,a[role=button],a.mk-primary,a.mp-primary,a.mk-reg-primary):active{scale:none;transition:none!important}
 }
 /* Wireframes show region geometry, never substitute visible text, icons or values. */
 :root{--mk-wireframe-fill:#efefef;--mk-wireframe-border:#dcdcdc;--mk-wireframe-line:#dadada}
@@ -64,3 +64,14 @@
 .mk-content-skeleton[data-kind=detail]>i:last-child{min-block-size:42px;inline-size:52%;justify-self:end}
 .mk-content-skeleton[data-kind=compact]{max-inline-size:18rem;margin-block:.35rem;gap:0}
 .mk-content-skeleton[data-kind=compact]>i:first-child{inline-size:65%;min-block-size:12px}
+
+/* Action progress stays on the triggering button; a failure follows it in reading order. */
+:is(button,[role=button])[data-action-busy]{position:relative;cursor:progress;opacity:1}
+:is(button,[role=button])[data-action-busy]>.mk-action-idle{display:contents;visibility:hidden}
+:is(button,[role=button])[data-action-busy]>.mk-action-state{visibility:visible;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;padding-inline:5px;pointer-events:none;font-size:min(.9em,1rem)}
+.mk-action-progress-text{max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-action-spinner{display:inline-block;flex:none;inline-size:13px;block-size:13px;border:1.5px solid currentColor;border-inline-end-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.mk-action-spinner{animation:mk-action-rotate .86s linear infinite}}
+@keyframes mk-action-rotate{to{transform:rotate(1turn)}}
+.mk-action-error{display:block;flex:0 0 100%;grid-column:1/-1;max-inline-size:100%;margin:.35rem 0 0;padding:.6rem .75rem;border-inline-start:2px solid currentColor;border-radius:var(--r-control,10px);background:var(--neg-soft,var(--bg-subtle));color:var(--neg,var(--error-fg));font-size:.875rem;line-height:1.5;overflow-wrap:anywhere;text-align:start}
+:where(.row,.mk-ops-actions,.mp-review-actions,.ms-pilot-dialog-actions,.mk-action-row,.inv-downloads,.inv-local-share,.inv-recipients):has(>.mk-action-error){flex-wrap:wrap}

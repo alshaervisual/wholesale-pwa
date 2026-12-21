@@ -109,7 +109,7 @@ export function mountPricing(ctx,{applyTheme,focus=false}={}){
   }
   function lookup(){
     const q=h('input',{id:'price-query',type:'search',value:query,dir:'auto',autocomplete:'off',placeholder:T('الاسم أو الرمز أو الباركود','Name, SKU or barcode'),oninput:e=>{query=e.target.value;scanId=null;scanUnit=null;scanFeedback='';cameraError='';paintLookup();},onpaste:e=>{const code=e.clipboardData?.getData('text')?.trim();if(!code||!catalog||catalog.scan(code).state==='missing')return;e.preventDefault();setScan(code);}});
-    const scan=button('outline',T('امسح الباركود','Scan barcode'),'scan-barcode',{onclick:()=>{closeCamera();camera=new AbortController();void scanWithCamera(setScan,{signal:AbortSignal.any([signal,camera.signal]),locale:currentLanguage,show:cameraSheet,error:msg=>{cameraError=msg;paintLookup();}});}});
+    const scan=button('outline',T('امسح الباركود','Scan barcode'),'scan-barcode',{onclick:()=>{closeCamera();camera=new AbortController();return scanWithCamera(setScan,{signal:AbortSignal.any([signal,camera.signal]),locale:currentLanguage,show:cameraSheet,error:msg=>{cameraError=msg;paintLookup();}});}});
     const search=h('form',{class:'mk-price-search',onsubmit:e=>{e.preventDefault();if(!catalog)return;const hit=catalog.scan(query);if(hit.state!=='missing')setScan(query);else paintLookup();}},field(T('بحث في الأصناف','Search products'),q),scan);
     warehouseSelect=h('select',{id:'price-warehouse',dir:'auto',onchange:e=>{warehouse=e.target.value;paintLookup();}});
     lookupStatus=stateText('','info',{role:'status'});

@@ -1,3 +1,4 @@
+import {actionIssue} from './mikyal-action-feedback.js';
 import {mikyalMark,pilotNav,pilotMore,salesRoute} from './mikyal-pilot-ui.js';
 import { warehouseLabel,h,today, norm, errText } from './util.js';
 import { iconEl as icon } from './icons.js';
@@ -305,20 +306,22 @@ export function mountSale(container, ctx, {
       h('p',{},lang==='ar'?'الحفظ على الجهاز أولًا. ما بنقول إنها تسجّلت إلا بعد تأكيد مكيال.':'Saved on this device first. Only the server can confirm posting.'));
     if(!confirmation)return;
     const cancel=confirmation.querySelector('[data-sheet-close]');cancel.replaceChildren(lang==='ar'?'إلغاء':'Cancel');cancel.className='mk-secondary';cancel.setAttribute('aria-label',lang==='ar'?'إلغاء':'Cancel');
-    confirmation.append(h('div',{class:'ms-pilot-dialog-actions'},button(okLabel,()=>{confirmation.close();commit(check);},'mk-primary',{id:'ms-confirm'})));
+    const saveBtn=button(okLabel,ev=>commit(check,ev.currentTarget,confirmation),'mk-primary',{id:'ms-confirm','data-action-progress':lang==='ar'?'جارٍ حفظ الفاتورة…':'Saving invoice…'});
+    confirmation.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});
+    confirmation.append(h('div',{class:'ms-pilot-dialog-actions'},saveBtn));
   }
-  async function commit(check) {
+  async function commit(check,button,confirmation) {
     if(busy||op||dead)return;
     const current=review();
-    if(current.error){error(current.error);current.focus?.focus();return;}
+    if(current.error){actionIssue(button,t[current.error]||current.error,lang==='ar'?'ارجع وعدّل تفاصيل الفاتورة قبل ما تحفظ.':'Go back and fix the invoice details before saving.');return;}
     check=current;busy=true;
-    node.formFields.disabled=true; node.save.disabled=true;
-    node.storeStatus.textContent=t.storage;
+    node.formFields.disabled=true; node.save.disabled=true;const back=confirmation.querySelector('[data-sheet-close]');back.disabled=true;button.disabled=true;
     // Existing single sale pipeline. Await the durable outbox write separately from transport.
     try { op=await sync.enqueue('sale',check.payload,`${t.title} ${format.format(check.total)}`); }
-    catch { if (!dead) {error('localError');node.storeStatus.textContent='';} }
-    finally { busy=false; if (!dead && !op) {node.formFields.disabled=false;update();} }
+    catch { if (!dead)actionIssue(button,t.localError,lang==='ar'?'افحص سجل الجهاز والمساحة المتاحة قبل المحاولة.':'Check Device activity and free storage before trying again.'); }
+    finally {busy=false;back.disabled=false;button.disabled=false;if (!dead && !op) {node.formFields.disabled=false;update();}}
     if (!op) return;
+    confirmation.close();
     if (!dead) { updateResult(); updateNetwork(); node.statusTitle?.focus(); refreshResult(); }
     // Any delivery exception leaves the SAME operation in the outbox. No second enqueue.
     Promise.resolve().then(()=>sync.flush()).then(refreshResult,refreshResult);
@@ -345,8 +348,8 @@ export function mountSale(container, ctx, {
       const {openVerifiedSaleCopy,copyErrorText}=await import('./mikyal-copy.js');
       if(dead)return;
       try {await openVerifiedSaleCopy({business:biz,id,host:root,lang,read,signal:listeners.signal});}
-      catch(e){if(!dead)error(copyErrorText(e,lang));}
-    } catch {if(!dead)error('outputError');}
+      catch(e){if(!dead)actionIssue(btn,copyErrorText(e,lang),lang==='ar'?'تأكد من الاتصال وافتح الفاتورة من جديد.':'Check your connection and reopen the invoice.');}
+    } catch {if(!dead)actionIssue(btn,t.outputError,lang==='ar'?'أعد فتح الفاتورة قبل المحاولة.':'Reopen the invoice before trying again.');}
     finally {btn.disabled=false;}
   }
   function updateResult() {
@@ -439,7 +442,7 @@ export function mountSale(container, ctx, {
     // Include controls in one form; Enter in catalog search never submits the invoice.
     node.formFields=h('fieldset',{class:'ms-form-fields',disabled:!!op || busy},details,items,h('div',{class:'ms-right'},payment,summary));
     const clearInvalid=e=>e.target.removeAttribute('aria-invalid');
-    const form=h('form',{id:'ms-sale-form',onsubmit:store,oninput:clearInvalid,onchange:clearInvalid,novalidate:true},node.formFields,h('div',{class:'ms-commit'},node.error,node.storeStatus,h('div',{class:'ms-commit-bar'},node.quickAmount,node.save),node.receipt));
+    const form=h('form',{id:'ms-sale-form',onsubmit:store,oninput:clearInvalid,onchange:clearInvalid,novalidate:true},node.formFields,h('div',{class:'ms-commit'},h('div',{class:'ms-commit-bar'},node.quickAmount,node.save),node.error,node.storeStatus,node.receipt));
     shell.append(form);root.replaceChildren(header,nav,shell,more);
     drawLines();drawPayment();update();updateNetwork();if(model.q && !op && node.fast.open)search();
   }
@@ -455,7 +458,7 @@ export function mountSale(container, ctx, {
   },{capture:true,signal:listeners.signal});
   window.addEventListener('beforeunload',e=>{if(changed()){e.preventDefault();e.returnValue='';}},{signal:listeners.signal});
   draw();
-  if (focus) root.querySelector('h1')?.focus();
+  if (focus) root.querySelector('h1')?.focus({preventScroll:true});
   let lastGuard=guard(), lastOverride=override();
   window.addEventListener('syncstate',()=>{if(dead)return;const g=guard(),o=override();if((g!==lastGuard || o!==lastOverride) && !busy && !op){lastGuard=g;lastOverride=o;draw();}updateNetwork();refreshResult();},{signal:listeners.signal});
   for (const e of ['online','offline']) window.addEventListener(e,updateNetwork,{signal:listeners.signal});

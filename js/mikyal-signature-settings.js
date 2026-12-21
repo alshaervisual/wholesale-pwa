@@ -1,3 +1,4 @@
+import {actionIssue, buttonAction} from './mikyal-action-feedback.js';
 import {h} from './util.js';
 import {confirmBox} from './ui.js';
 import {getSession,rpc,writeSaleSignature} from './api.js';
@@ -43,15 +44,15 @@ export function saleSignatureCard(business,{text:T=(ar)=>ar,node:N=(ar)=>ar,bind
   const file=selected,before=active;
   if(removing&&!(await confirmBox(T('توقف التوقيع للفواتير الجديدة؟ الفواتير السابقة بتحتفظ بتوقيعها.','Turn off the signature for new invoices? Previous invoices will keep their signatures.'),{locale:T('ar','en')})))return;
   if(!alive()||!navigator.onLine||working||before!==active||(!removing&&file!==selected))return;
-  working=true;controls();message('جارٍ الحفظ…','Saving…');
+  const button=removing?disable:save;working=true;controls();message();
   try{
    const image=removing?null:await prepareSignatureFile(file);if(!alive()||!navigator.onLine)return;
    const result=signatureSetting(await writeSaleSignature({business,expected:before,image},{signal:scope()}));
    if(!alive())return;active=result;clearPreview();render();removing?message('أوقفنا التوقيع للفواتير الجديدة.','Signature turned off for new invoices.'):message('حفظنا التوقيع للفواتير الجديدة.','Signature saved for new invoices.');
   }catch(e){
    if(!alive())return;
-   if(e?.status===422||e?.message==='INVALID_FILE'){message('الصورة غير صالحة. اختَر PNG أو JPG بحجم 1 ميغابايت أو أقل.','This image is not valid. Choose a PNG or JPG up to 1 MB.');clearPreview();}
-   else {clearPreview();await refresh();if(!alive())return;e?.status===409?message('الإعداد تغيّر من مكان ثاني. راجع الحالة واختر الصورة من جديد.','The setting changed elsewhere. Check the current setting and choose the image again.'):message('ما قدرنا نؤكد الحفظ. راجع الحالة قبل إعادة المحاولة.','Could not confirm the save. Check the current setting before trying again.');}
+   if(e?.status===422||e?.message==='INVALID_FILE'){actionIssue(button,T('الصورة غير صالحة.','This image is not valid.'),T('اختَر PNG أو JPG بحجم 1 ميغابايت أو أقل.','Choose a PNG or JPG up to 1 MB.'));clearPreview();}
+   else {clearPreview();await refresh();if(!alive())return;e?.status===409?actionIssue(button,T('الإعداد تغيّر من مكان ثاني.','The setting changed elsewhere.'),T('راجع الحالة واختر الصورة من جديد.','Check the current setting and choose the image again.')):actionIssue(button,T('ما قدرنا نؤكد الحفظ.','Could not confirm the save.'),T('راجع الحالة قبل إعادة المحاولة.','Check the current setting before trying again.'));}
   }finally{working=false;controls();}
  }
  input.addEventListener('change',async()=>{
@@ -61,7 +62,7 @@ export function saleSignatureCard(business,{text:T=(ar)=>ar,node:N=(ar)=>ar,bind
   try{await chosen.decode();if(version!==v||!alive())return;if(chosen.naturalWidth>2048||chosen.naturalHeight>2048||chosen.naturalWidth*chosen.naturalHeight>1048576)throw Error();selected=file;updateCopy();chosen.hidden=false;controls();}
   catch{if(version===v&&alive()){clearPreview();message('ما قدرنا نفتح الصورة. جرّب PNG أو JPG أصغر.','Could not open the image. Try a smaller PNG or JPG.');controls();}}
  });
- retry.addEventListener('click',refresh);save.addEventListener('click',()=>commit(false));disable.addEventListener('click',()=>commit(true));
+ retry.addEventListener('click',buttonAction(retry,refresh));save.addEventListener('click',buttonAction(save,()=>commit(false)));disable.addEventListener('click',buttonAction(disable,()=>commit(true)));
  window.addEventListener('hashchange',()=>{clearPreview();life.abort();},{once:true,signal:life.signal});
  window.addEventListener('offline',()=>{clearPreview();active=undefined;render();message('إعداد التوقيع يحتاج إنترنت.','Signature settings need an internet connection.');},{signal:life.signal});
  window.addEventListener('online',refresh,{signal:life.signal});

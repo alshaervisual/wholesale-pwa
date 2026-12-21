@@ -48,7 +48,7 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   const chips=h('div',{class:'mp-report-chips'});
   const picker=reportFilters({dated:!reportStock,locale:()=>lang,get:()=>({...period,warehouse,type}),defaults:()=>({...filterDefault(),warehouse:'all',type:''}),
     dimensions:()=>reportStock?[['warehouse',L('المستودع',"Warehouse"),[['all',L('كل المستودعات',"All warehouses")],...(catalog?.warehouses||[]).map(w=>[w.id,warehouseLabel(w,catalog.warehouses)])]]]:[['type',L('نوع الحركة',"Movement type"),[['',L('الجرد والتالف',"Stock counts and damage")],['count',L('الجرد فقط',"Counts only")],['damage',L('التالف فقط',"Damage only")]]]],
-    onApply:next=>{period={from:next.from,to:next.to};warehouse=next.warehouse;type=next.type;load();}});
+    onApply:next=>{period={from:next.from,to:next.to};warehouse=next.warehouse;type=next.type;return load();}});
   const sheet=picker.sheet,show=filterAction(L('تصفية وفرز',"Filter and sort"),picker.open,'report-filters');
   const fresh=()=>snapshot&&frame.isConnected&&here()&&navigator.onLine&&Date.now()-checkedAt<120000;
   const exp=filterAction(L('معاينة وتصدير',"Preview and export"),async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;

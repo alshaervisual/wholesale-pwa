@@ -1,3 +1,4 @@
+import {formAction} from './mikyal-action-feedback.js';
 import {h,monthStart,today} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {statementRange} from './mikyal-product-range.js';
@@ -52,13 +53,14 @@ export function reportFilters({title,get,onApply,defaults,dimensions=()=>[],quic
     for(const [key,label,values] of dimensions()){
       const id='filter-'+key,select=h('select',{id},opts(values,current[key]));fields.push(field(id,label,select));boxes.set(key,()=>select.value);
     }
-    const clear=filterAction(T('إعادة الضبط','Reset'),()=>{onApply(defaults());sheet.close();},'report-filter-reset','refresh-cw');
+    const finish=reading=>reading&&typeof reading.then==='function'?reading.then(()=>sheet.close()):sheet.close();
+    const clear=filterAction(T('إعادة الضبط','Reset'),()=>finish(onApply(defaults())),'report-filter-reset','refresh-cw');
     form.replaceChildren(...fields,note,h('div',{class:'mp-report-export-actions'},h('button',{type:'submit',class:'btn mp-primary',id:'report-filter-apply'},T('تطبيق','Apply')),clear));
-    form.onsubmit=e=>{
+    form.onsubmit=formAction(e=>{
       e.preventDefault();const next={...current,...Object.fromEntries([...boxes].map(([k,read])=>[k,read()]))};
       if(dated&&!statementRange(next.from,next.to)||extraDate&&!statementRange(next.f2||(optionalSecond?next.from:''),next.t2||(optionalSecond?next.to:''))){note.textContent=T('اختَر تاريخ بداية قبل أو نفس تاريخ النهاية.','The start date must be on or before the end date.');return;}
-      onApply(next,{shortcut:!!form.querySelector('#filter-quick-dates')?.value});sheet.close();
-    };
+      return finish(onApply(next,{shortcut:!!form.querySelector('#filter-quick-dates')?.value}));
+    });
     if(!sheet.open)sheet.showModal();
     if(inAppChoices){sheet.scrollTop=0;sheet.querySelector('header button').focus({preventScroll:true});}
   }

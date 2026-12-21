@@ -13,6 +13,7 @@
 @font-face{font-family:'Mikyal Inter';src:url('fonts/mikyal/inter-latin.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap}
 :root{--mk-load-ground:#f6f6f3;--mk-load-ink:#171b1a;--mk-load-dim:#515956;--mk-load-brand:#006452;--mk-load-on:#fff;--mk-load-paper:#fff;--mk-load-rule:#d9ddd9;--mk-skeleton-highlight:color-mix(in srgb,var(--mk-load-brand) 14%,transparent)}
 html,body{margin:0;background:var(--mk-load-ground)}
+html{scrollbar-gutter:stable}
 :root[data-theme=dark]{color-scheme:dark;--mk-load-ground:#1c1f20;--mk-load-ink:#f1f4f2;--mk-load-dim:#b8c1bd;--mk-load-brand:#96e6c6;--mk-load-on:#12251f;--mk-load-paper:#232627;--mk-load-rule:#3e4543;--mk-skeleton-highlight:color-mix(in srgb,var(--mk-load-brand) 17%,transparent)}
 #mk-launch[hidden],#mk-route-status[hidden]{display:none!important}
 #mk-launch{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:var(--mk-load-ground);color:var(--mk-load-ink);text-align:center;font-family:"Mikyal Arabic","Mikyal Inter",system-ui,sans-serif}
@@ -28,8 +29,9 @@ html,body{margin:0;background:var(--mk-load-ground)}
 html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
 #mk-route-status{z-index:9;position:fixed;inset-inline:12px;inset-block-start:calc(74px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);min-height:44px;margin-inline:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--mk-load-rule);border-radius:12px;padding:10px 14px;background:var(--mk-load-paper);color:var(--mk-load-ink);font-size:.9rem;font-weight:720;pointer-events:none;box-shadow:0 2px 10px #101e1916}
 #mk-route-status:not([data-shown]){opacity:0}
-#app:empty~#mk-route-status,#app:has(.mk-route-placeholder)~#mk-route-status{inset-block-start:calc(74px + env(safe-area-inset-top))}
-.mk-route-placeholder{min-block-size:12rem;padding:54px 0 0;display:grid;align-content:start}
+.mk-route-placeholder{position:fixed;inset-block-start:max(120px,calc(env(safe-area-inset-top) + 110px));inset-inline:16px;z-index:8;margin-inline:auto;max-inline-size:460px;display:block;pointer-events:none}
+.mk-route-placeholder:has(.mk-content-skeleton:not([hidden])){border:1px solid var(--mk-load-rule);border-radius:16px;padding:10px 14px;background:var(--mk-load-paper)}
+#app[aria-busy=true]{overflow-anchor:none}
 /* Branded progress on launch and while signing in. No wireframes outside the workspace. */
 .mk-brand-progress{inline-size:min(10rem,100%);block-size:4px;border-radius:99px;background:var(--mk-load-rule);overflow:hidden;direction:ltr}
 .mk-brand-progress::after{content:"";display:block;inline-size:31%;block-size:100%;border-radius:inherit;background:var(--mk-load-brand)}
@@ -46,7 +48,7 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
   :is(.mk-launch-static,.mk-entry-loading-glyph)>path:nth-child(2){--spread:0px;--gather:0px;--tuck:0px}
   :is(.mk-launch-static,.mk-entry-loading-glyph)>path:nth-child(3){--spread:5px;--gather:-1.9px;--tuck:.55px}
   @keyframes mk-brand-layers{0%,10%,100%{transform:none} 32%{transform:translateY(var(--spread)) scaleX(1.07)} 58%{transform:translateY(var(--gather)) scaleX(.95)} 75%{transform:translateY(var(--tuck)) scaleX(1.015)}}
-  :is(#mk-launch:not([data-startup-error]),.mk-entry-progress) .mk-brand-progress::after{animation:mk-brand-progress 1.62s ease-in-out 2}
+  #mk-launch:not([data-startup-error]) .mk-brand-progress::after{animation:mk-brand-progress 1.62s ease-in-out 2}
   @keyframes mk-brand-progress{0%{transform:translateX(-110%)}100%{transform:translateX(332%)}}
 }
 </style>
@@ -129,7 +131,7 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
     status.setAttribute('role', 'alert');
     const retry = document.createElement('button');
     retry.type = 'button'; retry.textContent = en ? 'Try again' : 'حاول مرة ثانية';
-    retry.addEventListener('click', () => location.reload());
+    retry.addEventListener('click', () => {retry.disabled=true;retry.setAttribute('aria-busy','true');retry.textContent=en?'Reloading…':'جارٍ إعادة التحميل…';location.reload();});
     status.after(retry);
   }
 </script>

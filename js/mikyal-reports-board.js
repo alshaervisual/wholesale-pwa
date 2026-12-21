@@ -79,7 +79,7 @@ export function mountReportsBoard({ctx,business,active,permitted,read,select,app
       ...(view==='balances'?[['type',L('نوع الجهة'),[['',L('كل الجهات')],['customer',L('عملاء')],['supplier',L('موردون')],['both',L('جهات بالصفتين')]]]]:view==='expenses'?[['type',L('نوع المصروف'),[['',L('كل المصروفات')],['landed',L('مرتبطة بالمخزون')],['operating',L('تشغيلية')]]]]:[]),
       ...(['balances','expenses','product-profit'].includes(view)?[['sort',L('الترتيب'),[['source',L('ترتيب التقرير')],['name',L('حسب الاسم')]]]]:[])],
     onApply:next=>{a={from:next.from,to:next.to};b={from:next.f2,to:next.t2};cashChoice=next.cash;dimension=next.type;sort=next.sort;drawScope();
-      if(dated){const p=new URLSearchParams({from:a.from,to:a.to,...(isTwo?{f2:b.from,t2:b.to}:{})});history.replaceState(history.state,'',url(view)+'?'+p);}load();}});
+      if(dated){const p=new URLSearchParams({from:a.from,to:a.to,...(isTwo?{f2:b.from,t2:b.to}:{})});history.replaceState(history.state,'',url(view)+'?'+p);}return load();}});
   const sheet=picker.sheet;
   const getTitle=()=>!view?L('التقارير'):view==='report-unavailable'?L('حالات التقارير'):view==='balances'?L('حسابات إلنا وعلينا'):(cfg&&L(cfg[0]))||L('التقارير');
   const getLead=()=>!view?L('اختَر التقرير بحسب المصدر والفترة والصلاحية.'):view==='report-unavailable'?L('أربع حالات منفصلة، والأرقام بتظهر بعد اكتمال قراءة التقرير.'):view==='pnl'?L('أرقام الفترة اللي اخترتها.'):view==='comparison'?L('إجماليات لكل نطاق، وليست سلسلة يومية.'):cfg?L(cfg[1]):null;

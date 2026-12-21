@@ -1,3 +1,4 @@
+import {actionIssue} from './mikyal-action-feedback.js';
 // مستند الفاتورة: عرض مطبوع (A4 أو حراري 80مم) بترويسة المحل وباركود CODE128 وختم، مع طباعة وPDF وPNG ومشاركة وواتساب وSMS وبريد ونسخ وتصدير Excel/CSV.
 // بلا مكتبات خارجية (يعمل دون اتصال): الصورة تُرسم على canvas، والـPDF يُبنى من صورة JPEG داخل ملف PDF بسيط.
 // فواتير البيع تعرض أسعار البيع فقط — لا تكلفة ولا ربح في أي مخرج.
@@ -136,12 +137,12 @@ export async function showInvoiceDoc(inv, kind, { phone = '', lang = currentLang
   const d = normInv({ ...inv, phone: inv.phone || phone }, kind, store,lang), t=copy(d); let thermal = !!store.thermal_default;
   const box = h('div', { class: 'inv-box' }); const draw = () => box.replaceChildren(paper(d, thermal)); draw();
   const fname = `${kind === 'sale' ? 'sale' : 'purchase'}-${d.no}`;
-  const run = fn => async ev => { if (!isCurrent()) return; const b = ev.currentTarget; b.disabled = true; try { await fn(); } catch (e) { if (e?.name !== 'AbortError') toast(lang==='en'?'Could not complete the action. Please try again.':errText(e), 'error',lang); } finally { b.disabled = false; } };
+  const run = fn => async ev => { if (!isCurrent()) return; const b = ev.currentTarget; b.disabled = true; try { await fn(); } catch (e) { if (e?.name !== 'AbortError') actionIssue(b,t('المتصفح ما قدر يكمل العملية.','The browser could not finish the action.'),t('جرّب تنزيل PDF أو الصورة ومشاركتها من جهازك.','Download the PDF or image and share it from your device.')); } finally { b.disabled = false; } };
   const file = async type => { const cv = await toCanvas(d, thermal); return type === 'pdf' ? new File([await toPdf(cv, thermal)], fname + '.pdf', { type: 'application/pdf' }) : new File([await canvasBlob(cv)], fname + '.png', { type: 'image/png' }); };
   const phoneLabel=t('جوال للإرسال (واتساب / SMS)','Mobile number (WhatsApp / SMS)'), emailLabel=t('بريد إلكتروني (اختياري)','Email address (optional)');
   const phoneI = h('input', { id: 'inv-phone', type: 'tel', inputmode: 'tel', dir: 'ltr', placeholder: phoneLabel, 'aria-label': phoneLabel, value: d.phone, oninput: e => { d.phone = e.target.value; } });
   const emailI = h('input', { id: 'inv-email', type: 'email', dir: 'ltr', placeholder: emailLabel, 'aria-label': emailLabel });
-  const B = (id, t, fn, cls = 'sec') => h('button', { class: 'btn sm ' + cls, id, type: 'button', onclick: run(fn) }, t);
+  const B = (id, t, fn, cls = 'sec') => h('button', { class: 'btn sm ' + cls, id, type: 'button', 'data-action-progress':t('جارٍ التجهيز…','Preparing…'), onclick: run(fn) }, t);
   const m = modal(h('div', { id: 'invoice-doc',lang,dir:lang==='en'?'ltr':'rtl' }, h('header',{class:'inv-action-head noprint'},h('h3',{id:'inv-doc-title'},t('طباعة / مشاركة / تصدير','Print / share / export')),h('button',{type:'button',class:'btn sec',onclick:()=>m.close()},t('إغلاق','Close'))),h('div', { class: 'inv-actions noprint' },
     h('div', { class: 'row inv-downloads' }, B('inv-print', [iconEl('printer'),t('طباعة','Print')], async () => window.print(), ''), B('inv-pdf', 'PDF', async () => download(fname + '.pdf', await toPdf(await toCanvas(d, thermal), thermal))), B('inv-png', t('صورة PNG','PNG image'), async () => download(fname + '.png', await canvasBlob(await toCanvas(d, thermal)))),
       B('inv-xlsx', 'Excel', async () => download(fname + '.xlsx', toXlsx(sheetRows(d), t('فاتورة','Invoice')))), B('inv-csv', 'CSV', async () => download(fname + '.csv', toCsv(sheetRows(d)))), B('inv-txt', t('نص .txt','Text (.txt)'), async () => download(fname + '.txt', invText(d), 'text/plain;charset=utf-8'))),

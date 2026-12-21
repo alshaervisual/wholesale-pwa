@@ -24,7 +24,7 @@ export async function showReportExport(model,{fresh,signal,businessId,read}){
   const preview=h('dialog',{class:'mp-report-export mrb-export-preview',dir,lang,'aria-labelledby':'report-export-title'},header,pagesNode,notice,packet);
   const expired=()=>T('النتيجة تغيّرت. أعد فتح المعاينة من التقرير.','The results have changed. Open the preview again from the report.');
   const optionNote=h('p',{role:'status',class:'mp-report-export-note'});
-  const link=(label,fn,id,glyph)=>btn(label,()=>{if(!fresh()||signal?.aborted){(options.open?optionNote:files.open?sheetNote:notice).textContent=expired();return;}fn();},id,glyph);
+  const link=(label,fn,id,glyph)=>btn(label,()=>{if(!fresh()||signal?.aborted){(options.open?optionNote:files.open?sheetNote:notice).textContent=expired();return;}return fn();},id,glyph);
   const xls=link('Excel',()=>download(model.name+'.xlsx',toXlsx(reportSheetRows(model),T('تقرير','Report'),{rtl:lang==='ar'})),'report-xlsx','layout-grid');
   const csv=link('CSV',()=>download(model.name+'.csv',reportCsv(model)),'report-csv','list');
   const sheetNote=h('p',{role:'status',class:'mp-report-export-note'});
@@ -66,7 +66,7 @@ export async function showReportExport(model,{fresh,signal,businessId,read}){
     const share=file=>{
       if(!fresh()||signal?.aborted){sheetNote.textContent=T('النتيجة تغيّرت. أعد فتح المعاينة.','The results have changed. Open the preview again.');return;}
       const fallback=()=>{sheetNote.textContent=T('المشاركة المباشرة غير متاحة هنا. احفظ الملف وشاركه من جهازك.','Direct sharing is not available here. Save the file, then share it from your device.');};
-      try{if(!navigator.share||!navigator.canShare?.({files:[file]})){fallback();return;}navigator.share({title:model.title,files:[file]}).then(()=>files.close()).catch(e=>{if(e?.name!=='AbortError')fallback();});}catch{fallback();}
+      try{if(!navigator.share||!navigator.canShare?.({files:[file]})){fallback();return;}return navigator.share({title:model.title,files:[file]}).then(()=>files.close()).catch(e=>{if(e?.name!=='AbortError')fallback();});}catch{fallback();}
     };
     files.insertBefore(h('div',{class:'mp-report-share-actions'},btn(T('مشاركة PDF','Share PDF'),()=>share(pdf),'report-share-pdf'),png?btn(T('مشاركة صورة','Share image'),()=>share(png),'report-share-image'):h('p',{class:'mp-report-export-note'},T('التقرير فيه أكثر من صفحة، شاركه PDF.','This report has more than one page. Share it as a PDF.')),link(T('حفظ PDF','Save PDF'),save,'report-share-save'),png?link(T('حفظ صورة','Save image'),()=>download(png.name,png),'report-image-save'):null),sheetNote);
     const directShare=link(T('مشاركة','Share'),()=>{if(options.open)options.close();files.showModal();},'report-share','share-2');

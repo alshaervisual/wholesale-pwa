@@ -133,3 +133,6 @@ body:has(.mk-purchase){background:var(--ground)}
 .mk-supplier-pay .mp-status>a{display:block;width:fit-content;margin-block-start:4px}
 
 .mp-archive-row .mp-bill-state[data-quiet-status]{background:transparent;padding-inline:0}
+
+/* The register description can wrap where the new-invoice description does not. */
+@media(max-width:540px){.mk-purchase-workspace .mp-head>p{min-block-size:2lh}}

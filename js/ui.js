@@ -11,7 +11,8 @@ export function tabs(list, start, render) {
   const box = h('div', {}); const body = h('div', {}); let cur = start;
   const bar = h('div', { class: 'tabs' });
   let seq = 0;   // يتجاهل رسماً قديماً تأخر (نقر سريع على تبويب آخر لا يُستبدل بنتيجة التبويب السابق)
-  const draw = async () => { const my = ++seq; bar.replaceChildren(...list.map(([k, t, href]) => h('button', { type: 'button', class: k === cur ? 'on' : '', dataset: { tab: k }, onclick: () => { if(href){location.hash=href;return;}cur = k; draw(); } }, t))); const out = await render(cur); if (my === seq) body.replaceChildren(out); };
+  const draw = async () => { const my = ++seq;for(const tab of bar.children)tab.classList.toggle('on',tab.dataset.tab===cur);const out=await render(cur);if(my===seq)body.replaceChildren(out); };
+  bar.append(...list.map(([k,t,href])=>h('button',{type:'button',dataset:{tab:k},onclick:()=>{if(href){location.hash=href;return;}cur=k;return draw();}},t)));
   box.append(bar, body); draw(); return box;
 }
 export function modal(content, opts = {}) {

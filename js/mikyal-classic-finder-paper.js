@@ -18,7 +18,7 @@ export function classicFinderPaper({ctx,business,copy,applyTheme,kind,allowed,on
   const names={sale:['فواتير البيع','Sales invoices'],purchase:['فواتير الشراء','Purchase invoices']};
   const types=A(h('div',{class:'mcf-types',role:'group'}),'aria-label','نوع الفاتورة','Invoice type');
   function syncTypes(){for(const button of types.children){const type=button.dataset.tab;button.hidden=!allowed(type);button.setAttribute('aria-pressed',type===kind()?'true':'false');}}
-  for(const [type,labels] of Object.entries(names).filter(([type])=>allowed(type)))types.append(finderAction(N(...labels),{dataset:{tab:type},click:()=>{if(type===kind()||!allowed(type))return;onKind(type);syncTypes();}}));
+  for(const [type,labels] of Object.entries(names).filter(([type])=>allowed(type)))types.append(finderAction(N(...labels),{dataset:{tab:type},click:()=>{if(type===kind()||!allowed(type))return;const reading=onKind(type);syncTypes();return reading;}}));
   const searchGroup=h('div',{class:'mcf-search'},frameField(N('بحث','Search'),search,'search'),scan);
   const {field:status,sheet}=classicChoicePicker({copy,base:'fnd-status',triggerId:'fnd-status',labelText:['الحالة','Payment state'],title:['اختَر حالة الدفع','Choose a payment state'],
     choices:[['all','كل الحالات','All payment states','layers'],['open','عليها متبقي','Balance remaining','wallet'],['partial','دفع جزئي','Partly unpaid','chart-bar'],['debt','آجلة (بلا دفع)','Full amount unpaid','receipt'],['paid','مدفوعة بالكامل','Paid in full','check']],

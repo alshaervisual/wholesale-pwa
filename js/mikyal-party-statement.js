@@ -87,7 +87,7 @@ export function mountPartyStatement({ctx,biz,company,id,supplier:originSupplier,
   const labelOf=key=>T(movementLabels[key],movementsEn[key]),sortOf=key=>T(sortLabels[key],sortEn[key]);
   let filters={...range,source:'all',sort:'oldest'},snapshot=null,checkedAt=0,exporting=false;
   const rangeShown=h('span',{class:'mp-register-range',role:'status'});
-  const picker=reportFilters({get:()=>filters,defaults:()=>({...filterDefault(),source:'all',sort:'oldest'}),onApply:next=>{filters=next;range={from:next.from,to:next.to};load();},locale:()=>lang,dimensions:()=>[['source',T('نوع الحركة','Movement type'),Object.keys(movementLabels).map(k=>[k,labelOf(k)])],['sort',T('الترتيب','Sort order'),Object.keys(sortLabels).map(k=>[k,sortOf(k)])]]});
+  const picker=reportFilters({get:()=>filters,defaults:()=>({...filterDefault(),source:'all',sort:'oldest'}),onApply:next=>{filters=next;range={from:next.from,to:next.to};return load();},locale:()=>lang,dimensions:()=>[['source',T('نوع الحركة','Movement type'),Object.keys(movementLabels).map(k=>[k,labelOf(k)])],['sort',T('الترتيب','Sort order'),Object.keys(sortLabels).map(k=>[k,sortOf(k)])]]});
   const period=picker.sheet,periodBtn=filterAction('تصفية وفرز',picker.open,'report-filters');periodBtn.setAttribute('aria-haspopup','dialog');
   const fresh=()=>snapshot&&active()&&shell.isConnected&&!signal.aborted&&navigator.onLine&&Date.now()-checkedAt<120000;
   const expBtn=filterAction('معاينة وتصدير',async()=>{if(!fresh()||exporting)return;const doc=snapshot;exporting=true;

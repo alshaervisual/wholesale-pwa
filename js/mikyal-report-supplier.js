@@ -28,7 +28,7 @@ export function mountSupplierReport({ctx,business,active,applyTheme,kind,read,se
     try{const {showReportExport}=await import('./mikyal-report-export.js');if(fresh()&&frozen===snapshot)await showReportExport(frozen,{fresh:()=>fresh()&&snapshot===frozen,signal:life.signal,businessId:business.id,read});}
     finally{exporting=false;}
   },'report-export','download');exportBtn.disabled=true;
-  const picker=reportFilters({get:()=>filters,defaults,locale:()=>lang,onApply:next=>{filters=next;const p=new URLSearchParams(filters);history.replaceState(history.state,'','#/reports/'+nameFor[kind]+'?'+p);load();},
+  const picker=reportFilters({get:()=>filters,defaults,locale:()=>lang,onApply:next=>{filters=next;const p=new URLSearchParams(filters);history.replaceState(history.state,'','#/reports/'+nameFor[kind]+'?'+p);return load();},
     dimensions:()=>[['supplier',T('المورد','Supplier'),[['',anySupplier()],...uniqueOptions(choices.suppliers)]],['place',placeTitle(),[['',anyPlace()],...uniqueOptions(choices.places)]],['sort',T('الترتيب','Sort order'),Object.keys(sortNames).map(key=>[key,sortLabel(key)])]]});
   const reload=()=>filterAction(T('أعد التحميل','Reload'),load,null,'refresh-cw');
   const back=h('a',{class:'mp-text-btn mp-sp-back',href:'#/reports'},icon('left'),h('span'));

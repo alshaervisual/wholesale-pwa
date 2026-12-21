@@ -111,7 +111,7 @@ export function datedPeriodControls({N,bind,from,to,secondFrom,secondTo,quickDat
   const copy=(ar,en)=>currentLanguage()==='en'?en:ar;
   const filter=reportFilters({title:()=>comparable?copy('فترتا المقارنة','Comparison periods'):copy('الفترة','Date range'),locale:currentLanguage,
     get,defaults:()=>({...filterDefault(),...(comparable&&{f2:'',t2:''})}),quickDates,extraDate:comparable,optionalSecond:comparable,inAppChoices:true,
-    onApply:(next,choice)=>{const old=get(),changed=Object.keys(old).some(key=>old[key]!==next[key]);from.value=next.from;to.value=next.to;if(comparable){secondFrom.value=next.f2;secondTo.value=next.t2;}refresh();if(autoRunShortcut&&choice?.shortcut)run();else if(changed)onPeriodChange();}});
+    onApply:(next,choice)=>{const old=get(),changed=Object.keys(old).some(key=>old[key]!==next[key]);from.value=next.from;to.value=next.to;if(comparable){secondFrom.value=next.f2;secondTo.value=next.t2;}refresh();if(autoRunShortcut&&choice?.shortcut)return run();if(changed)return onPeriodChange();}});
   const filterButton=filterAction(comparable?N('تحديد الفترتين','Set comparison periods'):N('تحديد الفترة','Set date range'),filter.open,'rdp-filter-period','funnel');
   const controls=h('div',{class:'rdp-period-block'+(comparable?' rdp-comparison-periods':'')},
     comparable?h('div',{},h('span',{},N('الفترة الأولى','First period')),selected,h('span',{},N('الفترة الثانية','Second period')),selectedSecond):h('div',{},h('span',{},N('الفترة','Date range')),selected),filterButton);

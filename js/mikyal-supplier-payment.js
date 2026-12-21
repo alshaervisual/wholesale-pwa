@@ -1,3 +1,4 @@
+import {actionIssue} from './mikyal-action-feedback.js';
 import {h, today, errText, uuid, loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {latin, numInput} from './fields.js';
@@ -218,30 +219,31 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
     const key=JSON.stringify(draft);if(key!==lastKey){lastId=uuid();lastKey=key;}const payload={...draft,id:lastId};
     const row=(title,value)=>h('div',{},h('dt',{},title),h('dd',{},value));
     const sheet=h('dialog',{class:receipt?'mp-review mp-receipt-review':'mp-review',dir:currentLanguage()==='en'?'ltr':'rtl',lang:currentLanguage(),'aria-labelledby':'mp-sp-review-title'});reviewSheet=sheet;
-    const reviewWarning=h('p',{class:'mp-register-error',role:'alert'});
-    const confirm=h('button',{type:'button',id:'mp-sp-confirm',class:'btn mp-primary',onclick:async()=>{
-      if(exactPreview||saving||!matches(snapshot)||!canPost()){reviewWarning.textContent=T('ما قدرنا نثبت صلاحية الحفظ أو تغيّرت المسودة.');return;}
+    const issue=(reason,next)=>actionIssue(confirm,T(reason),next?mkText(...next,currentLanguage()):undefined);
+    const confirm=h('button',{type:'button',id:'mp-sp-confirm',class:'btn mp-primary','data-action-progress':mkText('جارٍ تسجيل الحركة…','Recording transaction…',currentLanguage()),onclick:async()=>{
+      if(exactPreview||saving)return;
+      if(!matches(snapshot)||!canPost())return issue('ما قدرنا نثبت صلاحية الحفظ أو تغيّرت المسودة.',['ارجع وراجع البيانات والصلاحية.','Go back and check the details and your access.']);
       saving=true;review.disabled=true;confirm.disabled=true;
       try{
         if(receipt&&needsRead){
-          let fresh;try{fresh=await findFresh(snapshot.party_id);}catch{reviewWarning.textContent=T('ما قدرنا نتحقق من الفواتير الآن. ما تسجّل شي.');return;}
-          if(!matches(snapshot)||!canPost()){reviewWarning.textContent=T('تغيّرت المسودة أو صلاحية الحفظ. ما تسجّل شي.');return;}
+          let fresh;try{fresh=await findFresh(snapshot.party_id);}catch{return issue('ما قدرنا نتحقق من الفواتير الآن. ما تسجّل شي.',['تحقّق من الاتصال وبعدين راجع الفواتير.','Check your connection, then verify the invoices.']);}
+          if(!matches(snapshot)||!canPost())return issue('تغيّرت المسودة أو صلاحية الحفظ. ما تسجّل شي.',['ارجع وراجع البيانات والصلاحية.','Go back and check the details and your access.']);
           const newer=calc(snapshot.rawAmount,snapshot.selected,fresh,snapshot.mode);invoices=fresh;repaintInvoices();
-          if(newer.error||JSON.stringify(newer.allocations)!==JSON.stringify(draft.allocations)){reviewWarning.textContent=T('تغيّر المتبقي أو التوزيع. أغلق المراجعة وراجع الأرقام الجديدة. ما تسجّل شي.');return;}
+          if(newer.error||JSON.stringify(newer.allocations)!==JSON.stringify(draft.allocations))return issue('تغيّر المتبقي أو التوزيع. أغلق المراجعة وراجع الأرقام الجديدة. ما تسجّل شي.');
         }
-        sheet.close();
         const op=await submit('payment',payload,receipt?'قبض من عميل':'دفعة لمورّد');if(!currentScope())return;
-        const stamp=renderResult(op,payload.id);if(!stamp.bad){if(!stamp.success&&op.op_id)tracked={opId:op.op_id,id:payload.id};values.clear();amount.value='';modeChoice.value='manual';lastKey='';lastId='';load();}else if(op.status==='conflict'){load();}
-      }catch(e){if(currentScope())warning.textContent=T('ما قدرنا نتأكد من الحفظ. افحص سجل المزامنة قبل إعادة المحاولة.');}
+        const stamp=renderResult(op,payload.id,!['rejected','conflict'].includes(op.status));if(!stamp.bad){sheet.close();if(!stamp.success&&op.op_id)tracked={opId:op.op_id,id:payload.id};values.clear();amount.value='';modeChoice.value='manual';lastKey='';lastId='';load();}else{actionIssue(confirm,result.querySelector('strong').textContent,mkText('ارجع وراجع تفاصيل العملية بسجل المزامنة قبل المحاولة.','Go back and check Device activity before trying again.',currentLanguage()));if(op.status==='conflict')load();}
+      }catch(e){if(currentScope())issue('ما قدرنا نتأكد من الحفظ. افحص سجل المزامنة قبل إعادة المحاولة.');}
       finally{saving=false;review.disabled=false;confirm.disabled=false;}
     }},receipt?T('تأكيد القبض'):T('تأكيد الحفظ'));
     const title=h('h2',{id:'mp-sp-review-title'},receipt?T('مراجعة القبض'):T('راجع دفعة المورّد'));
     const reviewRows=()=>[row(T(noun),parties.find(p=>p.id===draft.party_id)?.name),row(T('الصندوق'),cashAccounts.find(c=>c.id===draft.cash_account_id)?.name),row(T('تاريخ الحركة'),h('bdi',{dir:'ltr'},draft.date))];
     if(receipt){
-      sheet.append(h('div',{class:'mp-receipt-review-head'},title,outline(T('إغلاق'),()=>sheet.close(),{autofocus:true})),h('p',{class:'mp-receipt-review-story'},mkText('المبلغ ','Amount: '),money(validated.amount),'. ',validated.allocations.length?validated.allocations.map((a,i)=>[i?mkText('، ', '; '):mkText('منه ','Allocated: '),money(a.amount),mkText(' للفاتورة ',' to invoice '),h('bdi',{dir:'ltr'},eligible(a[invoiceKey])?.doc_no)]):null,validated.allocations.length?mkText('، و','. '):'',money(validated.unallocated),mkText(' غير موزّع. المراجعة ما بتسجّل أي حركة.',' unallocated. Reviewing does not record a transaction.')),h('dl',{class:'mp-receipt-review-context'},reviewRows()),reviewWarning,h('div',{class:'mp-review-actions'},exactPreview?h('p',{role:'status'},T('هذي معاينة فقط. الحفظ من الفاتورة غير مفعّل حتى يتحقّق الخادم من النسخة عند التسجيل.')):confirm));
+      sheet.append(h('div',{class:'mp-receipt-review-head'},title,outline(T('إغلاق'),()=>{if(!saving)sheet.close();},{autofocus:true})),h('p',{class:'mp-receipt-review-story'},mkText('المبلغ ','Amount: '),money(validated.amount),'. ',validated.allocations.length?validated.allocations.map((a,i)=>[i?mkText('، ', '; '):mkText('منه ','Allocated: '),money(a.amount),mkText(' للفاتورة ',' to invoice '),h('bdi',{dir:'ltr'},eligible(a[invoiceKey])?.doc_no)]):null,validated.allocations.length?mkText('، و','. '):'',money(validated.unallocated),mkText(' غير موزّع. المراجعة ما بتسجّل أي حركة.',' unallocated. Reviewing does not record a transaction.')),h('dl',{class:'mp-receipt-review-context'},reviewRows()),h('div',{class:'mp-review-actions'},exactPreview?h('p',{role:'status'},T('هذي معاينة فقط. الحفظ من الفاتورة غير مفعّل حتى يتحقّق الخادم من النسخة عند التسجيل.')):confirm));
     }else{
-      sheet.append(title,h('dl',{},reviewRows(),row(T('الدفعة'),money(validated.amount)),validated.allocations.map(a=>row(eligible(a[invoiceKey])?.doc_no,money(a.amount))),row(T('بلا فاتورة'),money(validated.unallocated))),reviewWarning,h('div',{class:'mp-review-actions'},outline(T('ارجع للتعديل'),()=>sheet.close(),{autofocus:true}),confirm));
+      sheet.append(title,h('dl',{},reviewRows(),row(T('الدفعة'),money(validated.amount)),validated.allocations.map(a=>row(eligible(a[invoiceKey])?.doc_no,money(a.amount))),row(T('بلا فاتورة'),money(validated.unallocated))),h('div',{class:'mp-review-actions'},outline(T('ارجع للتعديل'),()=>{if(!saving)sheet.close();},{autofocus:true}),confirm));
     }
+    sheet.addEventListener('cancel',ev=>{if(saving)ev.preventDefault();});
     sheet.addEventListener('close',()=>{sheet.remove();if(reviewSheet===sheet)reviewSheet=null;if(review.isConnected)review.focus();},{once:true});document.body.append(sheet);sheet.showModal();
   }
   window.addEventListener('syncstate',async()=>{const t=tracked;if(!t||!currentScope())return;const op=await readOp(t.opId);if(t===tracked&&op&&currentScope()&&['processed','conflict','rejected'].includes(op.status)){tracked=null;renderResult(op,t.id);load();}},{signal});
@@ -249,7 +251,7 @@ export function mountSupplierPayment({ctx,business,active,canPost,parties,cashAc
   const mode=h('button',{class:'mp-theme','aria-label':T('تبديل الوضع الداكن'),type:'button',onclick:()=>{applyTheme();mode.replaceChildren(icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));}},icon(document.documentElement.dataset.theme==='dark'?'sun':'moon'));
   const brand=h('div',{class:'mp-brandbar'},h('div',{class:'mp-brand'},h('span',{class:'mp-brand-mark'},mikyalMark()),h('div',{},h('strong',{},label('مكيال')),h('small',{},business.name))),mode);
   const more=pilotMore('ar',ctx), nav=pilotNav('more','ar',e=>more.openMore(e.currentTarget));nav.querySelector('button').setAttribute('aria-current','page');nav.querySelector('a[href="#/sales/list"]').href='#/purchases/list';
-  const review=h('button',{id:'mp-sp-review',type:'button',class:'btn mp-primary',onclick:openReview},icon('check'),exactPreview?label('معاينة الدفعة'):label('مراجعة الحركة'));
+  const review=h('button',{id:'mp-sp-review',type:'button',class:'btn mp-primary','data-action-progress':mkText('جارٍ التحقق…','Checking…',currentLanguage()),onclick:openReview},icon('check'),exactPreview?label('معاينة الدفعة'):label('مراجعة الحركة'));
   const title=h('header',{class:'mp-head'},h('a',{class:'mp-text-btn mp-sp-back',href:backHref},icon('left'),label('رجوع '),h('span',{},' · ',label(...backLabel))),h('h1',{},label(titleText)),h('p',{class:'muted'},exactPreview?label('المبلغ يتراجع على نفس الفاتورة فقط. الحفظ من هالمسار مش مفعّل.'):label('الدفعة منفصلة. فيك تحسب جزء منها على فاتورة محددة.')));
   const section=(title,...content)=>h('section',{},h('div',{class:'mp-section-name'},h('h2',{},title)),content);
   const shell=h('div',{class:'mk-purchase mk-supplier-pay'+(receipt?' mk-customer-receipt':''),dir:currentLanguage()==='en'?'ltr':'rtl',lang:currentLanguage()},brand,h('div',{class:'mp-body'},title,result,

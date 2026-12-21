@@ -70,7 +70,7 @@ export async function openCopyDialog(host,d,lang,{fresh=()=>false,signal,savedIm
    if(which==='png'&&!built.png)return void(sheetNote.textContent=t.multi);
    const file=built[which];if(!supports(file))return void(sheetNote.textContent=t.unsupported);
    // Invoke sharing directly within the click, with a file already prepared.
-   try { navigator.share({files:[file],title:`${t.sale} ${d.docNo}`}).then(()=>sheet.close()).catch(e=>{if(e?.name!=='AbortError')sheetNote.textContent=t.unsupported;}); }
+   try { return navigator.share({files:[file],title:`${t.sale} ${d.docNo}`}).then(()=>sheet.close()).catch(e=>{if(e?.name!=='AbortError')sheetNote.textContent=t.unsupported;}); }
    catch {sheetNote.textContent=t.unsupported;}
  }
  function doPrint(){

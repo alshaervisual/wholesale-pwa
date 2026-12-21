@@ -1,4 +1,5 @@
 import { iconEl } from './icons.js';
+import { buttonAction, formAction } from './mikyal-action-feedback.js';
 // أدوات عامة: DOM، تنسيق، معرّفات، رسائل الأخطاء بالعربية
 export const $ = (s, r = document) => r.querySelector(s);
 export function h(tag, attrs, ...kids) {
@@ -7,7 +8,7 @@ export function h(tag, attrs, ...kids) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k === 'dataset') Object.assign(el.dataset, v);
-    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2),k==='onclick'&&(tag==='button'||attrs?.role==='button')?buttonAction(el,v):k==='onsubmit'&&tag==='form'?formAction(v):v);
     else if (k === 'value') el.value = v;
     else if (v === true) el.setAttribute(k, '');
     else el.setAttribute(k, v);

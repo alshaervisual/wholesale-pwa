@@ -1,4 +1,4 @@
-import {WIREFRAME_DELAY} from './util.js';
+import {h, loadingSkeleton, WIREFRAME_DELAY} from './util.js';
 const launch = () => document.getElementById('mk-launch');
 const routeStatus = () => document.getElementById('mk-route-status');
 const app = () => document.getElementById('app');
@@ -10,7 +10,7 @@ const words = {
 };
 function locale(){try{return localStorage.getItem('mikyal.home.language')==='en'?'en':'ar';}catch{return 'ar';}}
 function word(key){const t=words[locale()];return t[key]||t.start;}
-let slowTimer, routeDelay, finishRequested=false;
+let slowTimer,routeDelay,routePreview,heldContent,heldWasInert,finishRequested=false;
 export function beginLaunch(){
   const node=launch();if(!node||node.hidden)return;
   clearTimeout(slowTimer);
@@ -23,16 +23,25 @@ export function finishLaunch(){
     node.hidden=true;node.removeAttribute('aria-busy');if(app())app().inert=false;clearTimeout(slowTimer);
   });
 }
-export function beginRouteLoading(name){
+function releaseRouteFrame(){
+  routePreview?.remove();routePreview=null;
+  if(heldContent)heldContent.inert=heldWasInert;heldContent=null;
+}
+export function beginRouteLoading(name,kind='list'){
   const node=routeStatus();if(!node)return;
   const lang=locale();node.lang=lang;node.dir=lang==='en'?'ltr':'rtl';
+  releaseRouteFrame();
+  const host=app();heldContent=['.ms-shell','.mk-reg-main','.mp-body','.mk-content','#main'].map(selector=>host?.querySelector(selector)).find(Boolean);
+  if(heldContent){heldWasInert=heldContent.inert;heldContent.inert=true;}
+  routePreview=h('div',{class:'mk-route-placeholder','aria-hidden':'true',dir:node.dir},loadingSkeleton(kind));
+  document.body.append(routePreview);
   clearTimeout(routeDelay);delete node.dataset.shown;node.hidden=false;
   routeDelay=setTimeout(()=>{if(!node.hidden)node.dataset.shown='';},WIREFRAME_DELAY);
   node.querySelector('span:last-child').textContent=word(name);
   app()?.setAttribute('aria-busy','true');
 }
 export function finishRouteLoading(){
-  clearTimeout(routeDelay);
+  clearTimeout(routeDelay);releaseRouteFrame();
   const node=routeStatus();if(node){node.hidden=true;delete node.dataset.shown;node.querySelector('span:last-child').textContent='';}
   app()?.removeAttribute('aria-busy');
 }

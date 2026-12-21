@@ -21,7 +21,7 @@ async function raw(path, opts = {}) {
   try { r = await fetch(c.supabaseUrl.replace(/\/$/, '') + path, { ...opts, headers: { 'Content-Type': 'application/json', apikey: c.supabaseAnonKey, ...(opts.headers || {}) } }); }
   catch (e) { if (opts.signal?.aborted) throw opts.signal.reason; throw new ApiError('لا يوجد اتصال بالخادم', 0, 'OFFLINE', true); }
   let body = null; try { body = await r.json(); } catch {}
-  if (!r.ok) throw new ApiError((body && (body.message || body.error_description || body.msg)) || ('HTTP ' + r.status), r.status, body && (body.code || body.error), false);
+  if (!r.ok) throw new ApiError((body && (body.message || body.error_description || body.msg)) || ('HTTP ' + r.status), r.status, body && (body.code || body.error_code || body.error), false);
   return body;
 }
 function tokens(b) { return { access_token: b.access_token, refresh_token: b.refresh_token, expires_at: Date.now() + (b.expires_in || 3600) * 1000 - 30000, user: b.user }; }
