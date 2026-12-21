@@ -1,6 +1,6 @@
 import {currentLanguage,mkText} from './mikyal-more.js';
 import {purchaseRangeLabel} from './mikyal-purchase-register.js';
-import {h,monthStart,today,warehouseLabel} from './util.js';
+import {h,monthStart,today,warehouseLabel,loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {mikyalMark,pilotNav,pilotMore} from './mikyal-pilot-ui.js';
 import {verifiedStockCatalog,stockItems,verifiedStockCosts} from './mikyal-stock.js';
@@ -68,7 +68,8 @@ export function mountInventoryReport({ctx,business,active,kind,read,select,apply
   function draw(){
     show.disabled=reportStock&&!catalog;scopeLabel.textContent=reportStock?(warehouse==='all'?L('كل المستودعات',"All warehouses"):catalog?warehouseLabel(catalog.warehouses.find(w=>w.id===warehouse),catalog.warehouses):''):lang==='en'?purchaseRangeLabel(period.from,period.to,lang):validProductRangeLabel(period);
     chips.replaceChildren(...(!reportStock&&type?[filterChip(L('نوع الحركة',"Movement type"),type==='count'?L('الجرد فقط',"Counts only"):L('التالف فقط',"Damage only"))]:[]));
-    if(state!=='ready'){body.replaceChildren(empty(state==='loading'?L('جارٍ تحميل التقرير…',"Loading report…"):state==='offline'?L('التقرير المؤكد يحتاج إنترنت.',"A verified report needs an internet connection."):L('ما قدرنا نتحقق من التقرير.',"Could not verify the report."),state!=='loading'));return;}
+    if(state==='loading'){body.replaceChildren(h('p',{role:'status',class:'mk-wireframe-status'},L('جارٍ تحميل التقرير…',"Loading report…")),loadingSkeleton(reportStock?'report':'table'));return;}
+    if(state!=='ready'){body.replaceChildren(empty(state==='offline'?L('التقرير المؤكد يحتاج إنترنت.',"A verified report needs an internet connection."):L('ما قدرنا نتحقق من التقرير.',"Could not verify the report."),true));return;}
     if(reportStock){
       const items=stockItems(catalog,warehouse),total=[...value.values()].reduce((a,v)=>a+v.value,0);
       make([L('الصنف',"Product"),L('الكمية الأساسية',"Base quantity"),L('القيمة بالتكلفة',"Value at cost")],items.map(i=>[i.name,i.qty,value.get(i.id)?.value??L('غير متاح',"Unavailable")]),[[L('إجمالي قيمة المخزون بالتكلفة',"Total inventory value at cost"),total]]);

@@ -215,9 +215,11 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     }
     readMark.replaceChildren();
     const fallback = { idle:['loading','refresh-cw'], loading:['loading','refresh-cw'], offline:['offlineSummary','info'], restricted:['restricted','lock'], unknown:['verify','info'], error:['error','triangle-alert'] }[kind];
-    summaryBody.replaceChildren(n('state-panel', bodyStatus(t(fallback[0]), fallback[1]),
+    const pending=kind==='idle'||kind==='loading';
+    const stateCopy=bodyStatus(t(fallback[0]), fallback[1]);if(pending)stateCopy.classList.add('mk-wireframe-status');
+    summaryBody.replaceChildren(n('state-panel', stateCopy,
       kind==='error'?h('button',{type:'button',class:'mk-secondary',onclick:()=>{heading.focus({preventScroll:true});refreshHome(true);}},t('retry')):null,
-      kind==='unknown'?linkTo('sync/local',{class:'mk-text-link'},t('openQueue'),arrow()):null,kind==='idle'||kind==='loading'?loadingSkeleton('summary'):null));
+      kind==='unknown'?linkTo('sync/local',{class:'mk-text-link'},t('openQueue'),arrow()):null,kind==='idle'||kind==='loading'?loadingSkeleton('dashboard'):null));
   }
   function paintQueue() {
     const {kind,values}=queue;
@@ -226,7 +228,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const anchor=raise?summary:readMark;
     const hadFocus=syncPanel.contains(document.activeElement);
     if(syncPanel.nextElementSibling!==anchor)main.insertBefore(syncPanel,anchor);
-    if(kind!=='ok'){queueBody.replaceChildren(bodyStatus(t(kind==='error'?'queueError':'queueLoad'),kind==='error'?'triangle-alert':'refresh-cw'));if(hadFocus)heading.focus({preventScroll:true});return;}
+    if(kind!=='ok'){const failure=kind==='error';queueBody.replaceChildren(failure?bodyStatus(t('queueError'),'triangle-alert'):h('p',{role:'status',class:'mk-wireframe-status'},t('queueLoad')),...(failure?[]:[loadingSkeleton('compact')]));if(hadFocus)heading.focus({preventScroll:true});return;}
     const row=(k,v)=>n('queue-row',h('dt',{},t(k)),h('dd',{},fmt(v,true)));
     const warn=values.failed>0||values.unattributed,headline=values.failed>0?(locale==='ar'?'عمليات تحتاج مراجعة: ':'Operations needing review: ')+fmt(values.failed,true):values.pending>0?t('waiting'):values.unattributed?t('olderQueue'):t('noQueue');
     const detail=values.failed||values.pending?[t('local'),' · ',t('waiting'),': ',h('bdi',{dir:'ltr'},fmt(values.pending,true))]:null;
@@ -251,7 +253,7 @@ export function mountHome(container, ctx, { applyTheme, focus = false, read = rp
     const latestHead=sectionTitle('latest','receipt');
     if(visible.length&&visible.every(x=>x.date===visible[0].date))latestHead.firstChild.append(h('p',{},date(dateFrom(visible[0].date),{day:'numeric',month:'long',year:'numeric'}),visible.length===2?(locale==='ar'?' · بيع وشراء':' · Sales and purchases'):null));
     latestBody.replaceChildren(...[latestHead,visible.length?h('div',{class:'mk-board-latest-list'},visible.map(x=>h('a',{class:'mk-board-latest-row',href:x.href},n('tile',icon(x.kind==='sale'?'arrow-up-right':'arrow-down-left')),n('board-latest-label',h('strong',{},t(x.kind==='sale'?'saleLabel':'purchaseLabel')),h('small',{},x.party??t('unnamedSale'),' · ',h('bdi',{dir:'ltr'},x.code),' · ',date(dateFrom(x.date),{day:'numeric',month:'short'}))),renderMoney(x.total,x.currency)))):null,
-      waiting?h('p',{role:'status'},t('loading')):failed?h('p',{role:'status'},t('documentsWarning')):!visible.length?h('p',{role:'status'},t('noDocuments')):null].filter(Boolean));
+      waiting?h('p',{role:'status',class:'mk-wireframe-status'},t('loading')):failed?h('p',{role:'status'},t('documentsWarning')):!visible.length?h('p',{role:'status'},t('noDocuments')):null,waiting?loadingSkeleton('compact'):null].filter(Boolean));
   }
   function loadSupplements(force=false){
     const scope=roles(),reachable=enhanced&&sameUser()&&isOnline()&&sync.pullAccess?.business===biz&&currency;

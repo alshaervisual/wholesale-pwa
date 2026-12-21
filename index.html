@@ -11,14 +11,15 @@
 @font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-600.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
 @font-face{font-family:'Mikyal Arabic';src:url('fonts/mikyal/ibm-plex-sans-arabic-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FEFC,U+102E0-102FB,U+10E60-10E7E,U+10EC0-10EFF,U+1EE00-1EEFF}
 @font-face{font-family:'Mikyal Inter';src:url('fonts/mikyal/inter-latin.woff2') format('woff2');font-style:normal;font-weight:400 700;font-display:swap}
-:root{--mk-load-ground:#f6f6f3;--mk-load-ink:#171b1a;--mk-load-dim:#515956;--mk-load-brand:#006452;--mk-load-on:#fff;--mk-load-paper:#fff;--mk-load-rule:#d9ddd9}
+:root{--mk-load-ground:#f6f6f3;--mk-load-ink:#171b1a;--mk-load-dim:#515956;--mk-load-brand:#006452;--mk-load-on:#fff;--mk-load-paper:#fff;--mk-load-rule:#d9ddd9;--mk-skeleton-highlight:color-mix(in srgb,var(--mk-load-brand) 14%,transparent)}
 html,body{margin:0;background:var(--mk-load-ground)}
-:root[data-theme=dark]{color-scheme:dark;--mk-load-ground:#1c1f20;--mk-load-ink:#f1f4f2;--mk-load-dim:#b8c1bd;--mk-load-brand:#96e6c6;--mk-load-on:#12251f;--mk-load-paper:#232627;--mk-load-rule:#3e4543}
+:root[data-theme=dark]{color-scheme:dark;--mk-load-ground:#1c1f20;--mk-load-ink:#f1f4f2;--mk-load-dim:#b8c1bd;--mk-load-brand:#96e6c6;--mk-load-on:#12251f;--mk-load-paper:#232627;--mk-load-rule:#3e4543;--mk-skeleton-highlight:color-mix(in srgb,var(--mk-load-brand) 17%,transparent)}
 #mk-launch[hidden],#mk-route-status[hidden]{display:none!important}
 #mk-launch{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:var(--mk-load-ground);color:var(--mk-load-ink);text-align:center;font-family:"Mikyal Arabic","Mikyal Inter",system-ui,sans-serif}
 .mk-launch-content{display:grid;justify-items:center;gap:14px;max-width:24rem}
 .mk-launch-mark{position:relative;display:grid;place-items:center;width:76px;height:76px;background:var(--mk-load-brand);color:var(--mk-load-on);border-radius:24px}
-.mk-launch-static{width:38px;height:38px}.mk-launch-lottie{position:absolute;inset:12px}.mk-launch-lottie:empty{display:none}#mk-launch:not([data-animated]) .mk-launch-lottie{visibility:hidden}#mk-launch[data-animated] .mk-launch-static{visibility:hidden}
+.mk-launch-static{width:38px;height:38px;overflow:visible}
+.mk-entry-loading-glyph{width:24px;height:24px;overflow:visible;color:var(--mk-load-brand)}
 #mk-intro-verse{display:grid;inline-size:min(100%,23rem);font-size:clamp(1.1rem,4.7vw,1.34rem);line-height:1.85;font-weight:600}
 #mk-intro-verse p{grid-area:1/1;margin:0}.mk-intro-typed{display:none}
 #mk-intro-verse[data-playing] .mk-intro-full{color:transparent}#mk-intro-verse[data-playing] .mk-intro-typed{display:block}
@@ -26,12 +27,28 @@ html,body{margin:0;background:var(--mk-load-ground)}
 .mk-launch-word{font-size:clamp(2rem,8vw,2.5rem);font-weight:700;line-height:1.1}.mk-launch-status{font:inherit;font-size:.95rem;color:var(--mk-load-dim);margin:0;min-block-size:1.6em}
 html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
 #mk-route-status{z-index:9;position:fixed;inset-inline:12px;inset-block-start:calc(74px + env(safe-area-inset-top));width:max-content;max-width:calc(100% - 24px);min-height:44px;margin-inline:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--mk-load-rule);border-radius:12px;padding:10px 14px;background:var(--mk-load-paper);color:var(--mk-load-ink);font-size:.9rem;font-weight:720;pointer-events:none;box-shadow:0 2px 10px #101e1916}
+#mk-route-status:not([data-shown]){opacity:0}
 #app:empty~#mk-route-status,#app:has(.mk-route-placeholder)~#mk-route-status{inset-block-start:calc(74px + env(safe-area-inset-top))}
 .mk-route-placeholder{min-block-size:12rem;padding:54px 0 0;display:grid;align-content:start}
-.mk-launch-skeleton{display:grid;gap:8px;inline-size:min(100%,17rem);padding-block-start:4px}
-.mk-launch-skeleton i,.mk-route-mark{display:block;background:var(--mk-load-paper);border:1px solid var(--mk-load-rule);border-radius:var(--r-control,10px)}
-.mk-launch-skeleton i{block-size:35px}.mk-launch-skeleton i:first-child{inline-size:56%;block-size:12px;border-radius:4px}
-.mk-route-mark{inline-size:18px;block-size:12px;border-radius:4px;flex:none}
+/* Branded progress on launch and while signing in. No wireframes outside the workspace. */
+.mk-brand-progress{inline-size:min(10rem,100%);block-size:4px;border-radius:99px;background:var(--mk-load-rule);overflow:hidden;direction:ltr}
+.mk-brand-progress::after{content:"";display:block;inline-size:31%;block-size:100%;border-radius:inherit;background:var(--mk-load-brand)}
+#mk-launch[data-startup-error] .mk-brand-progress{visibility:hidden}
+.mk-route-mark{display:block;inline-size:32px;block-size:8px;border-radius:4px;flex:none;background:var(--mk-load-rule)}
+:is(.mk-wireframe-status,[data-wireframe-status],#mk-route-status>span:last-child){position:absolute!important;inline-size:1px;block-size:1px;padding:0!important;margin:-1px!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0!important}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :is(#mk-route-status[data-shown] .mk-route-mark,.mk-content-skeleton>i){position:relative;overflow:hidden;--mk-skeleton-start:-110%;--mk-skeleton-end:110%}
+  :is(#mk-route-status[data-shown] .mk-route-mark,.mk-content-skeleton>i):dir(rtl){--mk-skeleton-start:110%;--mk-skeleton-end:-110%}
+  :is(#mk-route-status[data-shown] .mk-route-mark,.mk-content-skeleton>i)::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 18%,var(--mk-skeleton-highlight) 50%,transparent 82%);animation:mk-skeleton-sweep 2.15s cubic-bezier(.38,.12,.58,.92) .18s 2 both}
+  @keyframes mk-skeleton-sweep{from{transform:translateX(var(--mk-skeleton-start))}to{transform:translateX(var(--mk-skeleton-end))}}
+  :is(#mk-launch:not([data-startup-error]) .mk-launch-static,.mk-entry-loading-glyph)>path{transform-box:fill-box;transform-origin:center;animation:mk-brand-layers 2.55s cubic-bezier(.26,.58,.28,1) .14s both}
+  :is(.mk-launch-static,.mk-entry-loading-glyph)>path:nth-child(1){--spread:-5px;--gather:1.9px;--tuck:-.55px}
+  :is(.mk-launch-static,.mk-entry-loading-glyph)>path:nth-child(2){--spread:0px;--gather:0px;--tuck:0px}
+  :is(.mk-launch-static,.mk-entry-loading-glyph)>path:nth-child(3){--spread:5px;--gather:-1.9px;--tuck:.55px}
+  @keyframes mk-brand-layers{0%,10%,100%{transform:none} 32%{transform:translateY(var(--spread)) scaleX(1.07)} 58%{transform:translateY(var(--gather)) scaleX(.95)} 75%{transform:translateY(var(--tuck)) scaleX(1.015)}}
+  :is(#mk-launch:not([data-startup-error]),.mk-entry-progress) .mk-brand-progress::after{animation:mk-brand-progress 1.62s ease-in-out 2}
+  @keyframes mk-brand-progress{0%{transform:translateX(-110%)}100%{transform:translateX(332%)}}
+}
 </style>
 <script>
 (() => {
@@ -64,14 +81,14 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
 <body>
 <div id="app" aria-live="polite"></div>
 <div id="mk-launch"><div class="mk-launch-content">
-  <div class="mk-launch-mark" aria-hidden="true"><svg class="mk-launch-static" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18C12.57 2.06 12.29 2 12 2C11.71 2 11.43 2.06 11.17 2.18L2.6 6.08C2.42 6.16 2.27 6.29 2.17 6.45C2.06 6.61 2 6.8 2 6.99C2 7.19 2.06 7.38 2.17 7.54C2.27 7.7 2.42 7.83 2.6 7.91L11.18 11.82C11.44 11.94 11.72 12 12.01 12C12.3 12 12.58 11.94 12.84 11.82L21.42 7.92C21.6 7.84 21.75 7.71 21.85 7.55C21.96 7.39 22.02 7.19 22.02 7C22.02 6.81 21.96 6.62 21.85 6.46C21.75 6.3 21.6 6.17 21.42 6.09L12.83 2.18Z"/><path d="M2 12C2 12.19 2.05 12.38 2.16 12.54C2.26 12.7 2.41 12.83 2.58 12.91L11.18 16.82C11.44 16.94 11.72 17 12 17C12.29 17 12.57 16.94 12.83 16.82L21.41 12.92C21.59 12.84 21.74 12.71 21.84 12.55C21.95 12.38 22 12.19 22 12"/><path d="M2 17C2 17.19 2.05 17.38 2.16 17.54C2.26 17.7 2.41 17.83 2.58 17.91L11.18 21.82C11.44 21.94 11.72 22 12 22C12.29 22 12.57 21.94 12.83 21.82L21.41 17.92C21.59 17.84 21.74 17.71 21.84 17.55C21.95 17.38 22 17.19 22 17"/></svg><div class="mk-launch-lottie"></div></div>
+  <div class="mk-launch-mark" aria-hidden="true"><svg class="mk-launch-static" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18C12.57 2.06 12.29 2 12 2C11.71 2 11.43 2.06 11.17 2.18L2.6 6.08C2.42 6.16 2.27 6.29 2.17 6.45C2.06 6.61 2 6.8 2 6.99C2 7.19 2.06 7.38 2.17 7.54C2.27 7.7 2.42 7.83 2.6 7.91L11.18 11.82C11.44 11.94 11.72 12 12.01 12C12.3 12 12.58 11.94 12.84 11.82L21.42 7.92C21.6 7.84 21.75 7.71 21.85 7.55C21.96 7.39 22.02 7.19 22.02 7C22.02 6.81 21.96 6.62 21.85 6.46C21.75 6.3 21.6 6.17 21.42 6.09L12.83 2.18Z"/><path d="M2 12C2 12.19 2.05 12.38 2.16 12.54C2.26 12.7 2.41 12.83 2.58 12.91L11.18 16.82C11.44 16.94 11.72 17 12 17C12.29 17 12.57 16.94 12.83 16.82L21.41 12.92C21.59 12.84 21.74 12.71 21.84 12.55C21.95 12.38 22 12.19 22 12"/><path d="M2 17C2 17.19 2.05 17.38 2.16 17.54C2.26 17.7 2.41 17.83 2.58 17.91L11.18 21.82C11.44 21.94 11.72 22 12 22C12.29 22 12.57 21.94 12.83 21.82L21.41 17.92C21.59 17.84 21.74 17.71 21.84 17.55C21.95 17.38 22 17.19 22 17"/></svg></div>
   <strong class="mk-launch-word"><span class="mk-launch-ar" lang="ar">مكيال</span><span class="mk-launch-en" lang="en">Mikyal</span></strong>
   <div id="mk-intro-verse" lang="ar" dir="rtl">
     <p class="mk-intro-full">﴿وَأَوْفُوا الْكَيْلَ إِذَا كِلْتُمْ وَزِنُوا بِالْقِسْطَاسِ الْمُسْتَقِيمِ ۚ ذَٰلِكَ خَيْرٌ وَأَحْسَنُ تَأْوِيلًا﴾</p>
     <p class="mk-intro-typed" aria-hidden="true"></p>
   </div>
   <p class="mk-launch-status" role="status"><span class="mk-launch-ar">جارٍ التحميل…</span><span class="mk-launch-en">Loading…</span></p>
-  <div class="mk-launch-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="mk-brand-progress" aria-hidden="true"></div>
 </div></div>
 <div id="mk-route-status" role="status" hidden><span class="mk-route-mark" aria-hidden="true"></span><span></span></div>
 <noscript><style>#mk-launch{display:none}</style><p role="alert">فعّل JavaScript عشان يفتح مكيال. Enable JavaScript to open Mikyal.</p></noscript>
@@ -106,6 +123,7 @@ html[lang=en] .mk-launch-ar,html:not([lang=en]) .mk-launch-en{display:none}
   function showStartupError() {
     const status = document.querySelector('.mk-launch-status');
     if (!status || status.getAttribute('role') === 'alert') return;
+    document.getElementById('mk-launch').dataset.startupError = '';
     const en = document.documentElement.lang === 'en';
     status.textContent = en ? 'Could not open Mikyal.' : 'ما قدرنا نفتح مكيال.';
     status.setAttribute('role', 'alert');

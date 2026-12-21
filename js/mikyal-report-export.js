@@ -1,4 +1,4 @@
-import {h,fmt} from './util.js';
+import {h,fmt,loadingSkeleton} from './util.js';
 import {iconEl as icon} from './icons.js';
 import {download,toCsv,toXlsx} from './export.js';
 import {pdfFromPages,encodeCanvas} from './mikyal-copy-paper.js';
@@ -14,10 +14,11 @@ export async function showReportExport(model,{fresh,signal,businessId,read}){
   const lang=localeOf(model),dir=lang==='en'?'ltr':'rtl',T=(ar,en)=>lang==='en'?en:ar;
   const balances=model.visual?.kind==='balances';
   const own=new AbortController(),renderSignal=signal?AbortSignal.any([own.signal,signal]):own.signal;
-  const notice=h('p',{class:'mp-report-export-note',role:'status'},T('جارٍ إعداد الملف…','Preparing the file…'));
+  const notice=h('p',{class:'mp-report-export-note',role:'status','data-wireframe-status':true},T('جارٍ إعداد الملف…','Preparing the file…'));
   const zoom=btn(T('تكبير الورقة','Zoom in'),()=>{const on=pagesNode.classList.toggle('is-zoom');zoom.setAttribute('aria-pressed',String(on));zoom.textContent=on?T('تصغير الورقة','Zoom out'):T('تكبير الورقة','Zoom in');},'report-preview-zoom');zoom.hidden=true;zoom.setAttribute('aria-pressed','false');
   const summary=h('dl',{class:'mp-report-preview-summary'},model.totals.map(([label,value])=>h('div',{},h('dt',{},label),h('dd',{},h('bdi',{dir:balances?'ltr':'auto'},balances?fmt(value,6)+' '+model.visual.company.currency:value)))));
-  const paper=h('div',{class:'mp-report-paper-pages'}),pagesNode=h('div',{class:'mp-report-paper'},h('div',{class:'mp-report-preview-meta'},h('div',{class:'mrb-preview-context'},h('p',{},balances?[model.visual.summaryScope[0].val,' · ',model.visual.summaryScope[1].val]:model.scope[0]||''),zoom),summary),paper);
+  const loading=loadingSkeleton('detail');
+  const paper=h('div',{class:'mp-report-paper-pages'},loading),pagesNode=h('div',{class:'mp-report-paper'},h('div',{class:'mp-report-preview-meta'},h('div',{class:'mrb-preview-context'},h('p',{},balances?[model.visual.summaryScope[0].val,' · ',model.visual.summaryScope[1].val]:model.scope[0]||''),zoom),summary),paper);
   const header=h('header',{},h('div',{},h('h2',{id:'report-export-title'},T('معاينة التقرير','Report preview')),h('small',{dir:'auto'},model.title)),btn(T('إغلاق','Close'),()=>preview.close(),null,'x'));
   const packet=h('div',{class:'mp-report-export-actions'});
   const preview=h('dialog',{class:'mp-report-export mrb-export-preview',dir,lang,'aria-labelledby':'report-export-title'},header,pagesNode,notice,packet);
@@ -80,5 +81,5 @@ export async function showReportExport(model,{fresh,signal,businessId,read}){
       },'report-download-'+fmt,'download');
       choices.append(savePdf,printAction,image('png'),image('svg'),directShare);
     }
-  }catch{if(preview.open)notice.textContent=fresh()?T('ما قدرنا نجهّز المعاينة أو PDF. جرّب فترة أقصر، أو استخدم Excel أو CSV.','Could not prepare the preview or PDF. Try a shorter date range, or use Excel or CSV.'):T('النتيجة تغيّرت. أعد فتح المعاينة من التقرير.','The results have changed. Open the preview again from the report.');}
+  }catch{loading.remove();notice.removeAttribute('data-wireframe-status');if(preview.open)notice.textContent=fresh()?T('ما قدرنا نجهّز المعاينة أو PDF. جرّب فترة أقصر، أو استخدم Excel أو CSV.','Could not prepare the preview or PDF. Try a shorter date range, or use Excel or CSV.'):T('النتيجة تغيّرت. أعد فتح المعاينة من التقرير.','The results have changed. Open the preview again from the report.');}
 }

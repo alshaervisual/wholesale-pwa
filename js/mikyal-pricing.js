@@ -1,4 +1,4 @@
-import { h } from './util.js';
+import { h, loadingSkeleton } from './util.js';
 import { iconEl as icon } from './icons.js';
 import { mikyalMark, pilotNav, pilotMore } from './mikyal-pilot-ui.js';
 import { currentLanguage, mkText } from './mikyal-more.js';
@@ -86,6 +86,7 @@ export function mountPricing(ctx,{applyTheme,focus=false}={}){
   }
   function paintLookup(){
     if(mode!=='lookup'||!lookupRows)return;
+    lookupStatus.toggleAttribute('data-wireframe-status',loadState==='loading'&&!scanFeedback&&!cameraError&&scope());
     if(!scope()){lookupRows.replaceChildren();lookupStatus.lastElementChild.textContent=T('تغيّر الحساب أو المنشأة.','The account or business changed.');return;}
     if(warehouseSelect){
       const warehouses=catalog?.warehouses??[];
@@ -99,7 +100,7 @@ export function mountPricing(ctx,{applyTheme,focus=false}={}){
     lookupRows.replaceChildren(...(found.length?found.map(p=>{
       const us=scanUnit?p.units.filter(u=>u.id===scanUnit):p.units;
       return h('article',{class:'mk-price-item',dataset:{pricingProduct:p.id}},h('header',{class:'pricing-item-head'},h('span',{class:'pricing-product-mark','aria-hidden':'true'},icon('package')),h('div',{},h('h3',{},h('bdi',{},p.name)),p.sku?h('small',{},numeric(p.sku)):null),h('span',{class:'pricing-stock'},T('المخزون الأساسي: ','Base units in stock: '),numeric(p.qty===null?T('غير متاح','Unavailable'):String(p.qty)))),us.length?h('div',{class:'mk-price-units'},us.map(u=>h('section',{class:'mk-price-unit',dataset:{pricingUnit:u.id}},h('h4',{},h('bdi',{},u.unit_name)),facts([[T('وحدات أساسية','Base units'),u.conversion],[T(...priceLabels.sale),display(u.sale)],...(caps?[[T(...priceLabels.purchase),display(u.purchase??null)]]:[])],'pricing-unit-facts'),button('quiet pricing-use',T('استخدم في الحاسبة','Use in calculator'),'chart-bar',{disabled:u.conversion===null||parsePricingDecimal(u.conversion)<1000000n||u.sale===null,onclick:()=>useRow(u)})))):h('p',{class:'pricing-empty'},T('لا توجد وحدات فعّالة مسجّلة لهذا الصنف.','No active units are recorded for this product.')));
-    }):empty?[empty]:[]));
+    }):empty?[empty]:loadState==='loading'?[loadingSkeleton('catalog')]:[]));
   }
   function cameraSheet(video){
     const close=button('quiet',T('إلغاء','Cancel'),'x',{onclick:()=>sheet.close()});

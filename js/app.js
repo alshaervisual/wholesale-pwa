@@ -170,7 +170,8 @@ function renderLogin(mode='login', preserved=null) {
   const eye=h('button',{type:'button',class:'eye',id:'pw-eye','aria-label':t('إظهار كلمة المرور','Show password'),'aria-pressed':'false',onclick:()=>{const show=pw.type==='password';pw.type=show?'text':'password';eye.setAttribute('aria-pressed',String(show));eye.setAttribute('aria-label',show?t('إخفاء كلمة المرور','Hide password'):t('إظهار كلمة المرور','Show password'));eye.replaceChildren(icon(show?'eye-off':'eye'));}},icon('eye'));
   const buttonText=mode==='login'?t('دخول','Sign in'):t('إنشاء الحساب','Create account');
   const label=h('span',{class:'mk-entry-submit-label'},buttonText);
-  const pending=h('p',{class:'mk-entry-progress',role:'status',id:'mk-entry-progress',hidden:true},h('span',{class:'mk-route-mark','aria-hidden':'true'}),t('جارٍ التحقق من تسجيل الدخول…','Checking your sign-in…'));
+  const glyph=$('#mk-launch .mk-launch-static')?.cloneNode(true);glyph?.setAttribute('class','mk-entry-loading-glyph');
+  const pending=h('div',{class:'mk-entry-progress',role:'status',id:'mk-entry-progress',hidden:true},glyph,h('div',{class:'mk-entry-progress-copy'},h('span',{},t('جارٍ التحقق من تسجيل الدخول…','Checking your sign-in…')),h('div',{class:'mk-brand-progress','aria-hidden':'true'})));
   const failure=e=>e.offline?t('يلزم اتصال بالإنترنت لتسجيل الدخول','Sign-in requires an internet connection.'):lang==='en'?(e.code==='invalid_credentials'?'Wrong email or password.':'Could not complete the request. Check your details and try again.'):errText(e);
   let waiting=false;
   const f=h('form',{class:'mk-entry-form',onsubmit:async ev=>{
@@ -422,7 +423,8 @@ async function renderRoute(epoch) {
   if (!$('#main')) renderShell();
   markNavCurrent();
   const main = $('#main'); const routeName = current;
-  main.replaceChildren(h('div',{class:'mk-route-placeholder','aria-hidden':'true'},loadingSkeleton(routeName==='reports'?'summary':'list')));
+  const routeWireframe={dashboard:'dashboard',register:'list',sales:'detail',purchases:sub==='list'?'list':'detail',items:'catalog',inventory:'catalog',reports:'report',finance:'form',invoices:'list',sync:'table',settings:'form'};
+  main.replaceChildren(h('div',{class:'mk-route-placeholder','aria-hidden':'true'},loadingSkeleton(routeWireframe[routeName]||'list')));
   try {
     const [{ views }] = await Promise.all([import('./views.js'), readyForCatalog.then(loadCatalog)]);
     if (epoch !== navigation) return;

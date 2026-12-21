@@ -45,7 +45,7 @@ export function mountSupplierReport({ctx,business,active,applyTheme,kind,read,se
     snapshot=null;exportBtn.disabled=true;filterBtn.disabled=!choices;
     const knownChoices=choices&&(!filters.supplier||choices.suppliers.has(filters.supplier))&&(!filters.place||choices.places.has(filters.place));
     chips.replaceChildren(...(knownChoices?scope().map(([label,value])=>filterChip(label,value)):[]));
-    if(phase!=='ready'||!verified){result.replaceChildren(h('p',{role:'status',class:'mp-register-blank'},T(...statuses[phase])),phase==='loading'?loadingSkeleton():reload());return;}
+    if(phase!=='ready'||!verified){result.replaceChildren(h('p',{role:'status',class:'mp-register-blank','data-wireframe-status':phase==='loading'},T(...statuses[phase])),phase==='loading'?loadingSkeleton('table'):reload());return;}
     const {rows,totals}=verified;
     const summary=[[T('عدد المستندات','Documents'),String(rows.length)],...[...totals].map(([c,v])=>[T('المجموع (','Total (')+c+')',reportDecimal(v)])];
     snapshot={locale:lang,title:title(),business:business.name,name:nameFor[kind]+'-'+filters.from+'-'+filters.to,scope:scope().map(([label,value])=>label+': '+value),totals:summary,columns:lang==='en'?enCols[kind]:detailCols[kind],rows:rows.map(row=>[row.date,row.doc,row.supplier,row.place,reportDecimal(row.amount),row.currency])};

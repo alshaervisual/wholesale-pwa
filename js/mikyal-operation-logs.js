@@ -111,7 +111,7 @@ export function mountOperationLogs({onLanguage,ctx,business,actor,device,mode,ki
   async function load(){
     if(!here())return;if(mode==='history'){dashboard();return;}if(mode==='revisions'&&!id){picker();return;}
     if(mode==='server'&&!mayServer()||mode==='audit'&&!mayAudit()||mode==='revisions'&&!mayInvoice(kind)){area.replaceChildren(note(T("حسابك ما معه صلاحية قراءة هالسجل.","Your account cannot read this log."),'warn'));return;}
-    request?.abort();const r=new AbortController();request=r;area.replaceChildren(empty(T("جارٍ قراءة السجل…","Loading the log…")),loadingSkeleton());const o={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(13000)])};
+    request?.abort();const r=new AbortController();request=r;area.replaceChildren(h('p',{class:'mk-wireframe-status',role:'status'},T("جارٍ قراءة السجل…","Loading the log…")),loadingSkeleton('table'));const o={signal:AbortSignal.any([signal,r.signal,AbortSignal.timeout(13000)])};
     if(mode!=='local'&&!navigator.onLine){area.replaceChildren(empty(T("السجل المؤكد يحتاج إنترنت.","Connect to the internet to read the confirmed log."),action(T("أعد التحميل","Try again"),load)));return;}
     try{
       if(mode==='local'){

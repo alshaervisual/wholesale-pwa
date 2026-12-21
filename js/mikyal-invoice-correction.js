@@ -1,4 +1,4 @@
-import {h,uuid} from './util.js';
+import {h,uuid,loadingSkeleton} from './util.js';
 import {currentLanguage,mkText,useLanguage} from './mikyal-more.js';
 import {iconEl as icon} from './icons.js';
 import {verifiedStockCatalog} from './mikyal-stock.js';
@@ -46,7 +46,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
   const origin=mode==='edit'&&kind==='purchase'&&params.get('origin')==='purchase-detail'?classic(id):'';
   const money=(value,ccy=inv?.meta.currency_code||business.currency)=>amt(ccy,value);
   const docText=()=>inv?[bdi(inv.doc_no),' · ',inv.party??T('بيع نقدي',"Cash sale")]:null;
-  const title=(head,desc,backTo,backText)=>header.replaceChildren(navBack(backTo,backText),h('h1',{},head),h('p',{class:'muted'},desc));
+  const title=(head,desc,backTo,backText)=>header.replaceChildren(navBack(backTo,backText),h('h1',{},head),...(desc==null?[]:[h('p',{class:'muted'},desc)]));
   const readInvoice=(key=id,limit=opts())=>readCorrectionInvoice({read,select,business:business.id,kind,id:key,opts:limit});
   const getEdit=(key=id,limit=opts())=>read('get_invoice_for_edit',{p_business:business.id,p_kind:kind,p_id:key},limit);
   const editTitle=()=>kind==='sale'?T('تعديل فاتورة بيع',"Edit sales invoice"):T('تعديل فاتورة شراء',"Edit purchase invoice");
@@ -66,7 +66,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
   }
   function validLog(r){return r&&Number.isInteger(r.revision_no)&&r.revision_no>0&&typeof r.edited_at==='string'&&Number.isFinite(Date.parse(r.edited_at))&&stringOk(r.reason)&&goodId(r.original_invoice_id)&&goodId(r.replacement_invoice_id)&&amountOk(r.old_total)&&amountOk(r.new_total);}
   async function renderHistory(){
-    title(T('سجل التعديلات',"Revision history"),[bdi(inv.doc_no),T(' · النسخة السابقة للقراءة فقط.'," · The previous version is read-only.")],invoiceLink('current'),T('الفاتورة',"Invoice"));content.replaceChildren(empty(T('جارٍ تحميل سجل التعديلات…',"Loading revision history…")));
+    title(T('سجل التعديلات',"Revision history"),[bdi(inv.doc_no),T(' · النسخة السابقة للقراءة فقط.'," · The previous version is read-only.")],invoiceLink('current'),T('الفاتورة',"Invoice"));content.replaceChildren(h('p',{role:'status',class:'mk-wireframe-status'},T('جارٍ تحميل سجل التعديلات…',"Loading revision history…")),loadingSkeleton('table'));
     const old=inv.meta.superseded_by;const root=old?inv.doc_no.replace(/~[1-9][0-9]*$/,''):inv.doc_no;
     let rows,cat=null;
     if(canCost()){
@@ -212,7 +212,7 @@ export function mountInvoiceCorrection({ctx,business,kind,id,mode,params,active,
     }catch{if(here())waitState(T('وصل رد، لكن النسخة الجديدة لسه ما أمكن التحقق منها. راجع المزامنة أو افحص الفاتورة مجدداً.',"A response arrived, but the new version could not be verified yet. Check Sync or reopen the invoice."));}
   }
   async function load(){
-    if(!here())return;title(mode==='edit'?editTitle():mode==='history'?T('سجل التعديلات',"Revision history"):T('الفاتورة',"Invoice"),T('جارٍ التحقق من الفاتورة…',"Verifying the invoice…"));content.replaceChildren(empty(T('جارٍ التحميل…',"Loading…")));
+    if(!here())return;title(mode==='edit'?editTitle():mode==='history'?T('سجل التعديلات',"Revision history"):T('الفاتورة',"Invoice"),null);content.replaceChildren(h('p',{role:'status',class:'mk-wireframe-status'},T('جارٍ التحقق من الفاتورة…',"Verifying the invoice…")),loadingSkeleton(mode==='edit'?'form':mode==='history'?'table':'detail'));
     if(!navigator.onLine){showBlock('permission');return;}
     if(mode==='edit'&&!mayEdit(kind)){showBlock('permission');return;}
     check=(check||0)+1;const ticket=check;

@@ -59,7 +59,7 @@ export function createPurchaseRegister({biz,active,read,readRevision,showMoney,o
     list.setAttribute('aria-busy',String(status==='loading'));
     const period=purchaseRangeLabel(range.from,range.to,lang);
     meta.textContent=status==='ready'?period+T(' · ضمن النتائج المحمّلة',' · searches loaded results')+(data.length===LIMIT?T(" (آخر 15 فاتورة)"," (last 15 invoices)"):''):period;
-    if(status==='loading'){list.replaceChildren(h('p',{class:'mp-register-blank',role:'status'},T("جارٍ تحميل فواتير الشراء…","Loading purchase invoices\u2026")),loadingSkeleton());return;}
+    if(status==='loading'){list.replaceChildren(h('p',{class:'mk-wireframe-status',role:'status'},T("جارٍ تحميل فواتير الشراء…","Loading purchase invoices\u2026")),loadingSkeleton('list'));return;}
     if(status==='offline'||status==='error'){
       list.replaceChildren(h('div',{class:'mp-register-blank'},h('p',{role:'status'},status==='offline'?T("السجل المؤكّد يحتاج إنترنت. الفواتير غير المرسلة موجودة في سجل هذا الجهاز.","Connect to the internet to read posted purchases. Unsent invoices are in Device Activity."):T('ما قدرنا نحمّل السجل. جرّب مرة ثانية.','Could not load the register. Try again.')),h('button',{class:'mp-outline',type:'button',onclick:load},T("أعد التحميل","Try again"))));return;
     }

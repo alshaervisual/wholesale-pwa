@@ -123,7 +123,7 @@ export function mountRegister(container,ctx,{detail=null,applyTheme,focus=false,
   if(!mayRead()){status.textContent=t('ما عندك صلاحية تشوف الفاتورة أو السجل.','You do not have permission to view this invoice or list.');return;}
   if(!navigator.onLine){status.textContent=t('اتصل بالإنترنت لعرض الفواتير المسجّلة. الشغل المحلي موجود في سجل هذا الجهاز.','Connect to view posted invoices. Local work is in This device.');if(!detail)listFooter.hidden=false;return;}
   if(detail&&!saleId(detail)){status.textContent=t('رابط الفاتورة غير صحيح. ارجع للسجل.','This invoice link is invalid. Return to the list.');return;}
-  status.textContent=t('جارٍ التحميل…','Loading…');status.append(loadingSkeleton(detail?'summary':'list'));
+  status.replaceChildren(h('span',{class:'mk-wireframe-status'},t('جارٍ التحميل…','Loading…')),loadingSkeleton(detail?'detail':'list'));
   try{
    if(detail){
     const inv=saleDetail(await request('get_invoice',{p_kind:'sale',p_id:detail},req),detail);

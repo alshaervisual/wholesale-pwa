@@ -18,7 +18,23 @@ export function h(tag, attrs, ...kids) {
   }
   return el;
 }
-export const loadingSkeleton = (kind='list') => h('div',{class:'mk-content-skeleton',dataset:{kind},'aria-hidden':'true'},h('i'),h('i'),h('i'),h('i'));
+export const WIREFRAME_DELAY = 340;
+// Fast requests never paint a wireframe. Removal cancels the timer on success, errors or navigation.
+if(globalThis.customElements&&!customElements.get('mikyal-wireframe')){
+  customElements.define('mikyal-wireframe',class extends HTMLElement {
+    #reveal;
+    connectedCallback(){
+      this.hidden=true;
+      this.#reveal=setTimeout(()=>{
+        if(!this.isConnected)return;
+        if(!this.firstChild)this.append(...Array.from({length:this.dataset.kind==='compact'?1:4},()=>h('i')));
+        this.hidden=false;
+      },WIREFRAME_DELAY);
+    }
+    disconnectedCallback(){clearTimeout(this.#reveal);}
+  });
+}
+export const loadingSkeleton = (kind='list') => h('mikyal-wireframe',{class:'mk-content-skeleton',dataset:{kind},'aria-hidden':'true',hidden:true});
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 export const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const monthStart = () => today().slice(0, 8) + '01';
